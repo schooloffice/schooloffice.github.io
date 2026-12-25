@@ -9,9 +9,10 @@ const ArtRtf = (() => {
       const fr = new FileReader();
       fr.onload = () => {
         try {
+          if (!/^\s*\{\s*\\rtf/.test(fr.result)) throw new Error('Не вдалося прочитати .rtf: файл пошкоджено або це не документ RTF.');
           const { rtf, headerFooter } = _extractHeaderFooter(fr.result);
-          const html = _rtfToHtml(rtf);
-          resolve({ html, meta: { format: 'rtf', fileName: file.name, ...(headerFooter ? { headerFooter } : {}) } });
+          const { html, notices } = _rtfToHtml(_upgradeOldExport(rtf));
+          resolve({ html, meta: { format: 'rtf', fileName: file.name, notices, ...(headerFooter ? { headerFooter } : {}) } });
         } catch (e) {
           reject(e);
         }
@@ -86,120 +87,290 @@ const ArtRtf = (() => {
     return CP1251_EXTRA[code] ?? '';
   }
 
-  // Символи, що мають значення в HTML чи в синтаксисі RTF, після декодування пишемо сутностями,
-  // щоб наступні заміни не прийняли їх за розмітку.
-  function _htmlChar(ch) {
-    return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '{': '&#123;', '}': '&#125;', '\\': '&#92;' }[ch] || ch;
-  }
-
-  // Юнікодні символи RTF: uN — 16-бітне ціле зі знаком (від'ємне — код понад 32767). Після нього
-  // стоять замінні символи для старих читачів; їх кількість задає ucN (типово 1), а замінним
-  // символом вважається один знак або одна послідовність 'xx. Екранований зворотний скісний
-  // лишається для наступних замін.
-  // Решта тексту файлу теж може містити <, > чи &: екрануємо їх тут, після пропуску замінних символів.
-  // Знак одразу після зворотного скісного лишаємо: його екранує _rtfToHtml.
-  function _decodeUnicodeEscapes(source) {
-    const literal = text => text.replace(/(?<!\\)[&<>]/g, _htmlChar);
-    const pattern = /\\(?:uc(\d+) ?|u(-?\d+) ?|\\)/g;
-    let result = '';
-    let index = 0;
-    let fallback = 1;
-    let match;
-    while ((match = pattern.exec(source))) {
-      result += literal(source.slice(index, match.index));
-      index = pattern.lastIndex;
-      if (match[1] !== undefined) {
-        fallback = Math.min(Number(match[1]), 8);
-      } else if (match[2] !== undefined) {
-        const code = Number(match[2]);
-        if (code >= -32768 && code <= 65535) result += _htmlChar(String.fromCharCode(code < 0 ? code + 65536 : code));
-        for (let skipped = 0; skipped < fallback && index < source.length; skipped += 1) {
-          if (source[index] === '\\' && source[index + 1] === "'") index += 4;
-          else if (source[index] === '\\' || source[index] === '{' || source[index] === '}') break;
-          else index += 1;
-        }
-        pattern.lastIndex = index;
-      } else {
-        result += match[0];
-      }
-    }
-    return result + literal(source.slice(index));
-  }
-
   // Групи, вміст яких не є текстом документа. Групи {\*…} пропускаються так само.
   const SKIPPED_GROUPS = new Set([
     'fonttbl', 'colortbl', 'stylesheet', 'info', 'filetbl', 'pict', 'nonshppict', 'objdata',
     'fldinst', 'listtext', 'pntext', 'xe', 'tc'
   ]);
-  const STYLE_TAGS = { b: 'b', i: 'i', ul: 'u', strike: 's' };
-  const PAGE_BREAK_HTML = '<hr style="break-after: page;">';
+  // Накреслення: слово RTF → ключ стану. Подвійні й хвилясті лінії редактор показує звичайною.
+  const STYLE_WORDS = {
+    b: 'b', i: 'i', strike: 's', striked: 's',
+    ul: 'u', uld: 'u', uldb: 'u', ulw: 'u', ulth: 'u', uldash: 'u', uldashd: 'u', uldashdd: 'u', ulwave: 'u'
+  };
+  const ALIGN_WORDS = { ql: '', qc: 'center', qr: 'right', qj: 'justify', qd: 'justify' };
+  const SYMBOL_WORDS = {
+    tab: '\u00a0\u00a0\u00a0\u00a0', emdash: '—', endash: '–', lquote: '‘', rquote: '’', ldblquote: '“', rdblquote: '”',
+    bullet: '•', emspace: '\u2003', enspace: '\u2002'
+  };
+  // Типовий вигляд аркуша (.page-content у style.css): його не записуємо в стилі тексту.
+  const DEFAULT_FONT = 'Times New Roman';
+  const DEFAULT_HALF_POINTS = 28;
+  const HEADING_HALF_POINTS = [0, 56, 43, 35, 29];
+  // Розмір, який має текст RTF без \fsN.
+  const RTF_HALF_POINTS = 24;
+  const MAX_GROUP_DEPTH = 1000;
+  const MAX_IMPORTED_NODES = 50_000;
+  // Абзац і символи без власного оформлення (\pard і \plain).
+  const PLAIN_PARAGRAPH = { align: '', style: 0, outline: 9 };
+  const PLAIN_TEXT = { b: false, i: false, u: false, s: false, hidden: false, font: null, size: RTF_HALF_POINTS, color: 0, highlight: 0, shading: 0 };
 
-  // Читаємо RTF послідовно: накреслення діє до кінця своєї групи, тож стан зберігаємо в стеку.
-  // Текст будь-якої іншої групи ({\b слово}, {\f1\fs28 слово}) лишається в документі.
-  function _rtfToHtml(rtf) {
-    const source = _decodeUnicodeEscapes(rtf);
-    const token = /\{\s*\\(\*|[a-zA-Z]+)|[{}]|\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([^])|[^{}\\]+/g;
+  // Файли, збережені до переносу оформлення, оголошували основним шрифтом Arial (у редакторі це
+  // Times New Roman), а заголовок позначали лише розміром. Дописуємо те, що вони мали на увазі.
+  function _upgradeOldExport(rtf) {
+    const mark = '\\widowctrl\\hyphauto\\f1\\fs28';
+    if (!rtf.includes(mark)) return rtf;
+    return rtf.replace(mark, '\\widowctrl\\hyphauto\\f0\\fs28')
+      .replace(/\\pard\\sb(240\\sa120|200\\sa100|160\\sa80|120\\sa60)\{\\b\\fs(?:48|40|32|28) /g, (_, spacing) => {
+        const level = ['240', '200', '160', '120'].indexOf(spacing.slice(0, 3)) + 1;
+        return `\\pard\\outlinelevel${level - 1}{\\b\\fs${HEADING_HALF_POINTS[level]} `;
+      });
+  }
+
+  // Після \uN стоять замінні символи для старих читачів: один знак або одна послідовність 'xx.
+  function _skipFallback(source, start, count) {
+    let index = start;
+    for (let skipped = 0; skipped < count && index < source.length;) {
+      const ch = source[index];
+      if (ch === '\\' && source[index + 1] === "'") index += 4;
+      else if (ch === '\\' || ch === '{' || ch === '}') break;
+      else index += 1;
+      if (ch !== '\r' && ch !== '\n') skipped += 1;
+    }
+    return index;
+  }
+
+  // \uN — 16-бітне ціле зі знаком: від'ємне означає код понад 32767.
+  function _unicodeChar(number) {
+    const code = Number(number) < 0 ? Number(number) + 65536 : Number(number);
+    return code >= 32 && code <= 65535 ? String.fromCharCode(code) : '';
+  }
+
+  const _tokens = () => /\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([^])|([{}])|([^{}\\]+)/g;
+
+  // Службова таблиця (шрифти, кольори, стилі) → записи { words: { слово: число }, name }.
+  // Запис закінчується крапкою з комою; вкладені групи {\*…} (panose, falt) не читаємо.
+  function _tableEntries(source, table) {
+    const found = new RegExp(`\\{\\s*\\\\${table}(?![a-zA-Z])`).exec(source);
+    if (!found) return [];
+    const end = _groupEnd(source, found.index);
+    const token = _tokens();
+    token.lastIndex = found.index + found[0].length;
+    const entries = [];
+    let entry = { words: {}, name: '' };
+    const push = () => {
+      entries.push({ words: entry.words, name: entry.name.trim() });
+      entry = { words: {}, name: '' };
+    };
+    let match;
+    while ((match = token.exec(source)) && match.index < end) {
+      const [, word, number, hex, , brace, text] = match;
+      if (word === 'u') {
+        entry.name += _unicodeChar(number);
+        token.lastIndex = _skipFallback(source, token.lastIndex, 1);
+      } else if (word) entry.words[word] = number === undefined ? 1 : Number(number);
+      else if (hex) entry.name += _decodeCp1251(parseInt(hex, 16));
+      else if (brace === '{' && /^\{\s*\\\*/.test(source.slice(match.index, match.index + 8))) token.lastIndex = _groupEnd(source, match.index);
+      else if (brace === '}' && entry.name.trim()) push();
+      else if (text) {
+        text.replace(/[\r\n]/g, '').split(';').forEach((part, index) => {
+          if (index) push();
+          entry.name += part;
+        });
+      }
+    }
+    return entries;
+  }
+
+  // Назва шрифту йде в CSS, тож пропускаємо лише безпечні знаки. «Arial CYR» — той самий Arial.
+  function _readFonts(source) {
+    const fonts = new Map();
+    _tableEntries(source, 'fonttbl').forEach(({ words, name }) => {
+      const clean = name.replace(/ (?:CYR|CE|Greek|Tur|Baltic|\((?:Hebrew|Arabic|Vietnamese)\))$/i, '');
+      if (words.f !== undefined && /^[\p{L}\p{N} _.\-]{1,60}$/u.test(clean)) fonts.set(words.f, clean);
+    });
+    return fonts;
+  }
+
+  // Порожній запис (зазвичай нульовий) — автоматичний колір.
+  function _readColors(source) {
+    return _tableEntries(source, 'colortbl').map(({ words }) => {
+      const parts = [words.red, words.green, words.blue];
+      if (parts.every(part => part === undefined)) return '';
+      return '#' + parts.map(part => Math.min(255, Math.max(0, part || 0)).toString(16).padStart(2, '0')).join('');
+    });
+  }
+
+  // Стилі абзаців, які редактор має своїми: номер стилю → тег. Word пише назви англійською.
+  function _readStyles(source) {
+    const styles = new Map();
+    _tableEntries(source, 'stylesheet').forEach(({ words, name }) => {
+      const heading = /^(?:heading|заголовок) ([1-9])(?:,|$)/i.exec(name);
+      if (heading) styles.set(words.s, `h${Math.min(4, Number(heading[1]))}`);
+      else if (/^(?:quote|цитата)(?:,|$)/i.test(name)) styles.set(words.s, 'blockquote');
+    });
+    return styles;
+  }
+
+  // Читаємо RTF послідовно: оформлення діє до кінця своєї групи, тож стан зберігаємо в стеку.
+  // Текст будь-якої іншої групи ({\b слово}, {\f1\fs28 слово}) лишається в документі. Результат
+  // складаємо вузлами DOM: знаки <, > і & у тексті файлу ніколи не стають розміткою.
+  function _rtfToHtml(source) {
+    const fonts = _readFonts(source);
+    const colors = _readColors(source);
+    const styles = _readStyles(source);
+    const defaultFont = Number(/\\deff(\d+)/.exec(source)?.[1] ?? -1);
+    const template = document.createElement('template');
+    const root = template.content;
+    const owner = root.ownerDocument;
+    const token = _tokens();
+    const destination = /\{\s*\\(\*|[a-zA-Z]+)/y;
     const stack = [];
-    let style = {};
-    let openTags = [];
-    let html = '';
+    let state = { ...PLAIN_PARAGRAPH, ...PLAIN_TEXT, fallback: 1 };
+    let block = owner.createDocumentFragment();
+    let nodes = 0;
+    let wrappers = [];      // оформлення поточного стану; null — стан змінився, треба порахувати
+    let openKey = null;     // оформлення відкритого фрагмента
+    let inner = null;
+    let buffer = '';
+    let afterBreak = false;
+    let eastAsian = false;  // шрифт після \dbch стосується лише ієрогліфів
     let match;
 
-    const closeTags = () => {
-      html += openTags.reverse().map(tag => `</${tag}>`).join('');
-      openTags = [];
+    const add = (parent, tag, css) => {
+      nodes += 1;
+      if (nodes > MAX_IMPORTED_NODES) throw new Error(`RTF містить забагато елементів. Максимум — ${MAX_IMPORTED_NODES}.`);
+      const node = parent.appendChild(owner.createElement(tag));
+      if (css) node.setAttribute('style', css);
+      return node;
+    };
+    const blockTag = () => styles.get(state.style) || (state.outline >= 0 && state.outline < 9 ? `h${Math.min(4, state.outline + 1)}` : 'p');
+    const textWrappers = () => {
+      const heading = Number(/^h(\d)$/.exec(blockTag())?.[1] || 0);
+      const css = [];
+      const font = fonts.get(state.font ?? defaultFont);
+      const background = colors[state.highlight] || colors[state.shading];
+      if (font && font !== DEFAULT_FONT) css.push(`font-family:'${font}'`);
+      if (state.size > 0 && state.size !== (HEADING_HALF_POINTS[heading] || DEFAULT_HALF_POINTS)) css.push(`font-size:${state.size / 2}pt`);
+      if (colors[state.color]) css.push(`color:${colors[state.color]}`);
+      if (background) css.push(`background-color:${background}`);
+      // Заголовок редактора жирний завжди.
+      const tags = ['b', 'i', 'u', 's'].filter(tag => state[tag] && !(tag === 'b' && heading)).map(tag => [tag]);
+      return css.length ? [...tags, ['span', css.join(';')]] : tags;
+    };
+    const flush = () => {
+      if (buffer) inner.appendChild(owner.createTextNode(buffer));
+      buffer = '';
+    };
+    // Відкриває фрагмент з оформленням поточного стану, якщо воно змінилося.
+    const openInline = () => {
+      wrappers = wrappers || textWrappers();
+      const key = JSON.stringify(wrappers);
+      if (inner && key === openKey) return;
+      flush();
+      openKey = key;
+      inner = wrappers.reduce((parent, [tag, css]) => add(parent, tag, css), block);
     };
     const addText = text => {
-      if (!text) return;
-      const wanted = Object.keys(STYLE_TAGS).filter(word => style[word]).map(word => STYLE_TAGS[word]);
-      if (wanted.join() !== openTags.join()) {
-        closeTags();
-        openTags = wanted;
-        html += wanted.map(tag => `<${tag}>`).join('');
-      }
-      html += text;
+      if (!text || state.hidden) return;
+      if (!wrappers || !inner) openInline();
+      buffer += text;
+      afterBreak = false;
     };
-    // Теги накреслення не перетинають меж абзацу; наступний текст відкриє їх знову.
-    const endParagraph = (between = '') => {
-      closeTags();
-      html += `</p>${between}<p>`;
+    const closeInline = () => {
+      flush();
+      inner = null;
+      wrappers = null;
+    };
+    // Кінець абзацу. Порожній лишається порожнім рядком, крім половини біля розриву сторінки.
+    const endParagraph = (keepEmpty = true) => {
+      closeInline();
+      const empty = !block.childNodes.length;
+      if (!empty || (keepEmpty && !afterBreak)) {
+        const node = add(root, blockTag(), state.align ? `text-align:${state.align}` : '');
+        if (empty) add(node, 'br');
+        else node.appendChild(block);
+      }
+      afterBreak = false;
     };
 
     while ((match = token.exec(source))) {
-      const [text, groupWord, word, number, hex, symbol] = match;
-      if (groupWord !== undefined) {
-        if (groupWord === '*' || SKIPPED_GROUPS.has(groupWord)) {
-          token.lastIndex = _groupEnd(source, match.index);
-        } else {
-          stack.push({ ...style });
-          // Керівне слово після дужки розбираємо наступним кроком разом із його числом.
-          token.lastIndex = match.index + text.lastIndexOf('\\');
-        }
-      } else if (text === '{') {
-        stack.push({ ...style });
-      } else if (text === '}') {
-        style = stack.pop() || {};
-      } else if (word !== undefined) {
-        if (word in STYLE_TAGS) style[word] = number === undefined || Number(number) !== 0;
-        else if (word === 'ulnone') style.ul = false;
-        else if (word === 'plain') style = {};
-        else if (word === 'par') endParagraph();
-        else if (word === 'line') addText('<br>');
-        // Розділи RTF не переносяться: новий розділ стає розривом сторінки.
-        else if (word === 'page' || word === 'sect') endParagraph(PAGE_BREAK_HTML);
-        else if (word === 'tab') addText('&nbsp;&nbsp;&nbsp;&nbsp;');
-        // Решту керівних слів, зокрема розмір шрифту (fsN), не переносимо.
+      const [, word, number, hex, symbol, brace, text] = match;
+      const value = Number(number);
+      const on = number === undefined || value !== 0;
+      if (text !== undefined) {
+        // Кінець рядка у файлі RTF не є текстом, а знак табуляції — це \tab.
+        addText(text.replace(/[\r\n]/g, '').replace(/\t/g, SYMBOL_WORDS.tab));
       } else if (hex !== undefined) {
         // Escaped символи 'xx — однобайтові знаки кодової сторінки 1251.
         addText(_decodeCp1251(parseInt(hex, 16)));
+      } else if (brace === '{') {
+        destination.lastIndex = match.index;
+        const group = destination.exec(source)?.[1];
+        if (group === '*' || SKIPPED_GROUPS.has(group)) token.lastIndex = _groupEnd(source, match.index);
+        else if (stack.push(state) > MAX_GROUP_DEPTH) throw new Error('RTF має надто глибоку вкладеність груп.');
+        else state = { ...state };
+      } else if (brace === '}') {
+        // Абзац без \par у кінці файлу закриваємо, поки діють його властивості.
+        if (stack.length === 1) endParagraph(false);
+        state = stack.pop() || state;
+        wrappers = null;
+        if (!stack.length) break;
+      } else if (symbol !== undefined) {
+        if (symbol === '\r' || symbol === '\n') endParagraph();
+        else if (symbol === '~') addText('\u00a0');
+        else if (symbol === '_') addText('\u2011');
+        else if (symbol === '-') addText('\u00ad');
+        else addText(symbol);
+      } else if (word === 'u') {
+        addText(_unicodeChar(number));
+        token.lastIndex = _skipFallback(source, token.lastIndex, state.fallback);
+      } else if (word in SYMBOL_WORDS) addText(SYMBOL_WORDS[word]);
+      else if (word === 'par' || word === 'row' || word === 'nestrow') endParagraph();
+      // Таблиці не переносяться: рядок стає абзацом, між клітинками лишається відступ.
+      else if (word === 'cell' || word === 'nestcell') addText(SYMBOL_WORDS.tab);
+      else if (word === 'line') {
+        openInline();
+        flush();
+        add(inner, 'br');
+        afterBreak = false;
+      } else if (word === 'page' || word === 'sect') {
+        // Розділи RTF не переносяться: новий розділ стає розривом сторінки.
+        endParagraph(false);
+        add(root, 'hr', 'break-after: page;');
+        afterBreak = true;
       } else {
-        addText(symbol !== undefined ? _htmlChar(symbol) : text);
+        if (word === 'dbch') eastAsian = true;
+        else if (eastAsian && (word === 'f' || word === 'af')) {
+          eastAsian = false;
+          continue;
+        } else if (word in STYLE_WORDS) state[STYLE_WORDS[word]] = on;
+        else if (word in ALIGN_WORDS) state.align = ALIGN_WORDS[word];
+        else if (word === 'ulnone') state.u = false;
+        else if (word === 'v') state.hidden = on;
+        else if (word === 'plain') Object.assign(state, PLAIN_TEXT);
+        else if (word === 'pard') Object.assign(state, PLAIN_PARAGRAPH);
+        else if (number === undefined) continue;
+        else if (word === 'uc') state.fallback = Math.min(Math.max(0, value), 8);
+        else if (word === 'f') state.font = value;
+        else if (word === 'fs') state.size = value;
+        else if (word === 'cf') state.color = value;
+        else if (word === 'highlight') state.highlight = value;
+        else if (word === 'chcbpat') state.shading = value;
+        else if (word === 's') state.style = value;
+        else if (word === 'outlinelevel') state.outline = value;
+        else continue;
+        // Наступний текст порахує своє оформлення заново. Решту керівних слів не переносимо.
+        wrappers = null;
       }
     }
-    closeTags();
+    if (stack.length) endParagraph(false);
+    if (!root.childNodes.length) add(add(root, 'p'), 'br');
 
-    // Теги тут лише наші, а весь текст файлу екрановано; редактор ще пропускає результат через ArtSanitize.
-    return `<p>${html.trim()}</p>`;
+    // Редактор ще пропускає результат через ArtSanitize.
+    return {
+      html: template.innerHTML,
+      notices: stack.length ? ['Файл RTF обірваний: відкрито лише ту частину, що збереглася.'] : []
+    };
   }
 
   // Позиція одразу після дужки, що закриває групу з початком у start.
@@ -220,19 +391,19 @@ const ArtRtf = (() => {
     div.innerHTML = html;
     let body = '';
     const documentPage = _sectionSettings(null, meta);
-    const context = { tocTabTwips: _contentWidthTwips(meta), section: documentPage };
+    const context = { tocTabTwips: _contentWidthTwips(meta), section: documentPage, fonts: [DEFAULT_FONT, 'Arial', 'Calibri'], colors: ['0;0;0'] };
     div.childNodes.forEach(n => { body += _nodeToRtf(n, context); });
     const bands = _headerFooterRtf(meta.headerFooter);
 
     return [
       '{\\rtf1\\ansi\\ansicpg1251\\uc1\\deff0',
       '{\\fonttbl',
-      '{\\f0\\froman\\fcharset204 Times New Roman;}',
-      '{\\f1\\fswiss\\fcharset204 Arial;}',
-      '{\\f2\\fswiss\\fcharset204 Calibri;}',
+      ...context.fonts.map((name, index) => `{\\f${index}${{ 'Times New Roman': '\\froman', Arial: '\\fswiss', Calibri: '\\fswiss' }[name] || '\\fnil'}\\fcharset204 ${_encodeRtf(name)};}`),
       '}',
-      '{\\colortbl;\\red0\\green0\\blue0;}',
-      '\\widowctrl\\hyphauto\\f1\\fs28',
+      `{\\colortbl;${context.colors.map(color => color.split(';').map((part, index) => `\\${['red', 'green', 'blue'][index]}${part}`).join('') + ';').join('')}}`,
+      // Стилі потрібні, щоб Word і редактор упізнали заголовки й цитати.
+      `{\\stylesheet{\\s0\\f0\\fs${DEFAULT_HALF_POINTS} Normal;}${[1, 2, 3, 4].map(level => `{\\s${level}${HEADING_SPACING[level]}\\outlinelevel${level - 1}\\b\\f0\\fs${HEADING_HALF_POINTS[level]}\\sbasedon0\\snext0 heading ${level};}`).join('')}{\\s${QUOTE_STYLE}\\li720\\sa160\\f0\\fs${DEFAULT_HALF_POINTS}\\sbasedon0\\snext0 Quote;}}`,
+      `\\widowctrl\\hyphauto\\f0\\fs${DEFAULT_HALF_POINTS}`,
       _pageGeometryRtf(documentPage, false),
       // Колонки першого розділу — властивість розділу, тож задаються через \sectd.
       ...(documentPage.columns > 1 ? [`\\sectd${_columnsRtf(documentPage)}`] : []),
@@ -240,6 +411,47 @@ const ArtRtf = (() => {
       body,
       '}',
     ].join('\n');
+  }
+
+  const HEADING_SPACING = ['', '\\sb240\\sa120', '\\sb200\\sa100', '\\sb160\\sa80', '\\sb120\\sa60'];
+  const QUOTE_STYLE = 5;
+
+  // Номер у таблиці шрифтів чи кольорів; нове значення дописуємо в кінець.
+  function _tableIndex(list, value) {
+    const index = list.indexOf(value);
+    return index >= 0 ? index : list.push(value) - 1;
+  }
+
+  // Колір CSS → «r;g;b»; прозорий чи незрозумілий — порожній рядок.
+  function _rgb(value) {
+    const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
+    if (hex) return hex.slice(1).map(part => parseInt(part, 16)).join(';');
+    const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?/i.exec(value);
+    return rgb && Number(rgb[4] ?? 1) > 0 ? rgb.slice(1, 4).map(part => Math.min(255, Number(part))).join(';') : '';
+  }
+
+  // Шрифт, розмір і кольори самого елемента керівними словами. Знятий колір (initial, transparent)
+  // скасовує колір зовнішнього елемента. Колір під текстом пишемо заливкою символів: виділення
+  // (\highlight) Word показує лише шістнадцятьма своїми кольорами.
+  function _charFormat(node, context) {
+    const style = node.style;
+    if (!style || !context.fonts) return '';
+    let words = '';
+    const font = style.fontFamily.split(',')[0].replace(/["'{}\\;]/g, '').trim();
+    if (font && !/^(?:initial|inherit|unset|revert)$/i.test(font)) words += `\\f${_tableIndex(context.fonts, font)}`;
+    const size = /^([\d.]+)(pt|px)$/.exec(style.fontSize);
+    if (size) words += `\\fs${Math.max(2, Math.round(Number(size[1]) * (size[2] === 'pt' ? 2 : 1.5)))}`;
+    const color = _rgb(style.color);
+    if (color) words += `\\cf${_tableIndex(context.colors, color) + 1}`;
+    else if (style.color === 'initial') words += '\\cf0';
+    if (!/^t[dh]$/i.test(node.tagName)) {
+      const background = _rgb(style.backgroundColor);
+      if (background) {
+        const index = _tableIndex(context.colors, background) + 1;
+        words += `\\chshdng0\\chcbpat${index}\\cb${index}`;
+      } else if (style.backgroundColor === 'transparent') words += '\\chshdng0\\chcbpat0\\cb0';
+    }
+    return words;
   }
 
   // Колонтитули всього документа: текст по центру, номер сторінки — поле PAGE праворуч.
@@ -339,36 +551,36 @@ const ArtRtf = (() => {
     if (node.nodeType !== Node.ELEMENT_NODE) return '';
 
     const tag = node.tagName.toLowerCase();
-    const inner = () => Array.from(node.childNodes).map(child => _nodeToRtf(child, context)).join('');
-
-    // Група обмежує жирний і розмір самим заголовком: \pard скидає лише властивості абзацу.
-    const headings = {
-      h1: '\\pard\\sb240\\sa120{\\b\\fs48 ',
-      h2: '\\pard\\sb200\\sa100{\\b\\fs40 ',
-      h3: '\\pard\\sb160\\sa80{\\b\\fs32 ',
-      h4: '\\pard\\sb120\\sa60{\\b\\fs28 ',
+    const content = () => Array.from(node.childNodes).map(child => _nodeToRtf(child, context)).join('');
+    // Група обмежує оформлення самим елементом: \pard скидає лише властивості абзацу.
+    const styled = (word = '') => {
+      const words = word + _charFormat(node, context);
+      return words ? `{${words} ${content()}}` : content();
     };
+    const align = { center: '\\qc', right: '\\qr', end: '\\qr', justify: '\\qj' }[node.style?.textAlign] || '';
 
     if (tag === 'p' && node.hasAttribute('data-art-toc')) return _tocRtf(node, context);
     if (tag === 'hr' && node.hasAttribute('data-art-section')
       && (node.style.breakAfter === 'page' || node.style.pageBreakAfter === 'always')) return _sectionRtf(node, context);
 
     switch (tag) {
-      case 'b': case 'strong': return `{\\b ${inner()}}`;
-      case 'i': case 'em':    return `{\\i ${inner()}}`;
-      case 'u':               return `{\\ul ${inner()}}`;
-      case 's': case 'strike':return `{\\strike ${inner()}}`;
-      case 'h1': case 'h2': case 'h3': case 'h4':
-        return `${headings[tag]}${inner()}}\\par\n`;
-      case 'p':  return `\\pard\\sa160 ${inner()}\\par\n`;
+      case 'b': case 'strong': return styled('\\b');
+      case 'i': case 'em':    return styled('\\i');
+      case 'u':               return styled('\\ul');
+      case 's': case 'strike':return styled('\\strike');
+      case 'h1': case 'h2': case 'h3': case 'h4': {
+        const level = Number(tag[1]);
+        return `\\pard\\s${level}${align}${HEADING_SPACING[level]}\\outlinelevel${level - 1}${styled(`\\b\\fs${HEADING_HALF_POINTS[level]}`)}\\par\n`;
+      }
+      case 'p':  return `\\pard${align}\\sa160 ${styled()}\\par\n`;
       case 'br': return '\\line\n';
-      case 'li': return `\\pard\\sa100 \\bullet  ${inner()}\\par\n`;
-      case 'blockquote': return `\\pard\\li720\\sa160 ${inner()}\\par\n`;
+      case 'li': return `\\pard${align}\\sa100 \\bullet  ${styled()}\\par\n`;
+      case 'blockquote': return `\\pard\\s${QUOTE_STYLE}${align}\\li720\\sa160 ${styled()}\\par\n`;
       case 'hr':
         // Явний розрив сторінки редактора → \page; звичайна лінія — нижня межа абзацу.
         if (node.style.breakAfter === 'page' || node.style.pageBreakAfter === 'always') return '\\page\n';
         return '\\pard\\brdrb\\brdrs\\brdrw10 \\par\n';
-      default:   return inner();
+      default:   return styled();
     }
   }
 

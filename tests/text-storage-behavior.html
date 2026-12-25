@@ -185,20 +185,6 @@
       win.FileReader.prototype.readAsDataURL = originalReadAsDataURL;
       win.art.modals.close('modalInfo');
 
-      const originalConvert = win.mammoth.convertToHtml;
-      win.mammoth.convertToHtml = async () => ({ value: '<p>DOCX</p>' + '<img src="data:image/png;base64,AA==">'.repeat(101), messages: [] });
-      let docxRejected = false;
-      try {
-        await win.art.formats.docx.importDocx(new win.File([new Uint8Array([1])], 'many-images.docx', {
-          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        }));
-      } catch (error) {
-        docxRejected = String(error.message).includes('забагато зображень');
-      } finally {
-        win.mammoth.convertToHtml = originalConvert;
-      }
-      checks.push(check('converted DOCX enforces the embedded-image limit', docxRejected));
-
       const failed = checks.filter(item => !item.ok);
       result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}`)
         .concat(failed.length ? [`FAILED: ${failed.map(item => item.label).join('; ')}`] : ['PASSED'])

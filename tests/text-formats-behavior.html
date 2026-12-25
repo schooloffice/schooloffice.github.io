@@ -72,6 +72,7 @@
     async function runRtfChecks(win, doc) {
       const diagnostics = {};
       const B = String.fromCharCode(92);
+      const NBSP = String.fromCharCode(160);
       const lines = html => paragraphLines(doc, html).filter(Boolean);
       const readRtf = async source => (await win.art.formats.rtf.importRtf(new win.File([source], 'check.rtf', { type: 'application/rtf' }))).html;
       const unicodeLine = 'Ґанок, їжак, «лапки» — тире € 😀 5 < 6 & 7 > 3';
@@ -98,7 +99,7 @@
       // cp1251: «Перша» та українські «і», «ї», «є», «ґ».
       let crafted = { lines: [], error: null };
       try {
-        const rtf = `{${B}rtf1${B}ansi${B}ansicpg1251 ${B}u-21504?${B}par`
+        const rtf = `{${B}rtf1${B}ansi${B}ansicpg1251${B}fs28 ${B}u-21504?${B}par`
           + `${B}uc2 ${B}u1071??${B}uc0 ${B}u1041 1${B}par`
           + `${B}uc1 ${B}'cf${B}'e5${B}'f0${B}'f8${B}'e0 ${B}'b3${B}'bf${B}'ba${B}'b4${B}par}`;
         const imported = await readRtf(rtf);
@@ -115,8 +116,8 @@
         + '<p><b>Увесь абзац</b></p><p>Звичайний {у дужках}</p>';
       // Чужі файли: текст у групі зі шрифтом і розміром, накреслення через \b0 та \plain, жирний
       // через межу абзацу; службові групи (*, pict, mmathPr) тексту не дають.
-      const foreignSource = `{${B}rtf1{${B}fonttbl{${B}f0 Arial;}}{${B}*${B}generator Test{x};}{${B}pict 0102}{${B}mmathPr${B}mmathFont34}`
-        + `{${B}f0${B}fs28 abc}{${B}b def${B}b0  ghi}${B}par ${B}b one${B}par two${B}plain  three${B}par}`;
+      const foreignSource = `{${B}rtf1${B}fs28{${B}fonttbl{${B}f0 Times New Roman;}}{${B}*${B}generator Test{x};}{${B}pict 0102}{${B}mmathPr${B}mmathFont34}`
+        + `{${B}f0${B}fs28 abc}{${B}b def${B}b0  ghi}${B}par ${B}b one${B}par two${B}plain${B}fs28  three${B}par}`;
       const headingSource = [1, 2, 3, 4].map(level => `<h${level}>Тема ${level}</h${level}><p>текст ${level}</p>`).join('');
       // Знаки HTML у тексті учня — це текст: порівняння без пробілів, приклад коду, записані сутності.
       const literalLines = ['якщо a<b і c>d то', '<button onclick="go()">Так</button>', '<script>alert(1)<\/script> кінець', 'AT&T &lt; &amp; край', 'шлях C:' + B + '<тека>'];
@@ -138,18 +139,102 @@
       const shape = html => {
         const box = doc.createElement('div');
         box.innerHTML = html;
-        return Array.from(box.querySelectorAll('p')).map(p => p.innerHTML.trim()).filter(Boolean).join('|');
+        return Array.from(box.querySelectorAll('p,h1,h2,h3,h4')).map(p => (p.tagName === 'P' ? p.innerHTML : p.outerHTML).trim()).filter(Boolean).join('|');
       };
       try {
         styles.exported = shape(await readRtf(win.art.formats.rtf.exportRtf(styledSource)));
         // Жирний і розмір заголовка не мають переходити на наступні абзаци.
         styles.headings = shape(await readRtf(win.art.formats.rtf.exportRtf(headingSource)));
-        styles.headingGroups = (win.art.formats.rtf.exportRtf(headingSource).match(/\{\\b\\fs(?:48|40|32|28) [^{}]*\}\\par/g) || []).length;
+        styles.headingGroups = (win.art.formats.rtf.exportRtf(headingSource).match(/\{\\b\\fs(?:56|43|35|29) [^{}]*\}\\par/g) || []).length;
         styles.foreign = shape(await readRtf(foreignSource));
       } catch (error) {
         styles.error = error && error.message ? error.message : String(error);
       }
       diagnostics.styles = styles;
+
+      // 5. Вигляд: шрифт, розмір, кольори, вирівнювання й заголовки. Порівнюємо «текст → оформлення»,
+      // щоб перевірка не залежала від того, як вкладено елементи.
+      const describe = html => {
+        const box = doc.createElement('div');
+        box.innerHTML = html;
+        const rows = [];
+        const visit = (node, look, block) => {
+          if (node.nodeType === 3) {
+            const text = node.data;
+            if (!text) return;
+            const last = rows[rows.length - 1];
+            const key = [block, ...['bold', 'font', 'size', 'color', 'back'].map(name => look[name] || '')].join('/');
+            if (last && last[2] === block && last[1] === key) last[0] += text;
+            else rows.push([text, key, block]);
+            return;
+          }
+          const style = node.style;
+          const next = { ...look };
+          if (/^(b|strong)$/i.test(node.tagName)) next.bold = 'b';
+          if (style.fontFamily) next.font = style.fontFamily.replace(/["']/g, '');
+          if (style.fontSize) next.size = style.fontSize;
+          if (style.color) next.color = style.color === 'initial' ? '' : style.color;
+          if (style.backgroundColor) next.back = style.backgroundColor === 'transparent' ? '' : style.backgroundColor;
+          node.childNodes.forEach(child => visit(child, next, block));
+        };
+        [...box.children].forEach((node, index) => visit(node, {}, `${index}:${node.tagName}${node.style.textAlign ? ':' + node.style.textAlign : ''}`));
+        return rows.map(([text, key]) => `${text}=${key}`);
+      };
+      const looks = { source: [], back: [], twice: [], word: [], legacy: [], broken: '', cut: null, hostile: '', error: null };
+      try {
+        const { exportRtf, importRtf } = win.art.formats.rtf;
+        const lookSource = '<h1 style="text-align: center;">Назва <span style="color: rgb(220, 38, 38);">червона</span></h1>'
+          + '<h2>Друга</h2><h3 style="text-align: right;">Третя</h3><h4>Четверта</h4>'
+          + '<p style="text-align: justify;">а <span style="font-family: &quot;Courier New&quot;;">код</span> '
+          + '<span style="font-size: 10.5pt;">малий <b>жирний</b></span> <span style="background-color: rgb(254, 240, 138);">жовте '
+          + '<span style="color: rgb(37, 99, 235);">синє</span><span style="background-color: transparent;"> без</span></span></p>'
+          + '<p style="text-align: right;"><span style="color: rgb(220, 38, 38);">знову <span style="color: initial;">звичайний</span></span></p>'
+          + '<p style="text-align: center;"><b>по центру</b></p><blockquote>Цитата</blockquote><p>Кінець</p>';
+        const rtf = exportRtf(lookSource);
+        const imported = await readRtf(rtf);
+        looks.source = describe(lookSource);
+        looks.back = describe(imported);
+        looks.twice = describe(await readRtf(exportRtf(imported)));
+
+        // Так пише Word: багато службових слів навколо тексту, шрифти з варіантами кодувань,
+        // стилі за назвою, \highlight чи \chcbpat, повтор оформлення для складного письма (\rtlch).
+        const word = String.raw`{\rtf1\adeflang1025\ansi\ansicpg1251\uc1\adeff31507\deff0\stshfdbch31505
+{\fonttbl{\f0\fbidi \froman\fcharset204\fprq2{\*\panose 02020603050405020304}Times New Roman;}{\f31506\fbidi \fswiss\fcharset204\fprq2{\*\panose 020f0502020204030204}Calibri;}
+{\f38\fbidi \fswiss\fcharset204\fprq2 Verdana Cyr{\*\falt Tahoma};}}{\colortbl;\red0\green0\blue0;\red255\green255\blue0;
+\ctextaccent1\ctint255\cshade191\red47\green84\blue150;}{\*\defchp \f31506\fs22 }
+{\stylesheet{\ql \li0\ri0\sa160 \f31506\fs22 \snext0 \sqformat \spriority0 Normal;}{\s1\qc \keepn\outlinelevel0 \b\fs32 \sbasedon0 \snext0 \slink15 \sqformat heading 1;}
+{\*\cs10 \additive Default Paragraph Font;}{\s7\ql \sbasedon0 \'c0\'e1\'e7\'e0\'f6;}}
+\paperw11906\paperh16838 \pard\plain \ltrpar\s1\qc \li0\ri0\sb240\keepn\outlinelevel0\itap0 \rtlch\fcs1 \ab\af0\afs32\alang1025 \ltrch\fcs0 \b\fs32\cf3
+{\rtlch\fcs1 \af0 \ltrch\fcs0 \insrsid1 \u1058\'d2\u1077\'e5\u1084\'ec\u1072\'e0\par }\pard\plain \ltrpar\qj \li0\ri0\sa160
+\rtlch\fcs1 \af0\afs22 \ltrch\fcs0 \f31506\fs22 {\rtlch\fcs1 \af0 \ltrch\fcs0 \insrsid2 \'e7\'e2 }{\rtlch\fcs1 \af0 \ltrch\fcs0 \f38\fs28\highlight2\insrsid2 \loch\af38\hich\af38\dbch\f31506 A\rquote B}{\f0\fs28\chshdng0\chcbpat3 C}
+\par {\v \'cf}{\f0\fs28\highlight2\highlight0 D\~E}\par\pard \qr\outlinelevel1 \f0\fs28 F\cell G\cell\row\pard \plain H\par }`;
+        looks.word = describe(await readRtf(word));
+
+        // Файл, збережений до появи оформлення: основний шрифт записано як Arial, заголовки — лише розміром.
+        const oldHead = String.raw`{\rtf1\ansi\ansicpg1251\uc1\deff0
+{\fonttbl
+{\f0\froman\fcharset204 Times New Roman;}
+{\f1\fswiss\fcharset204 Arial;}
+{\f2\fswiss\fcharset204 Calibri;}
+}
+{\colortbl;\red0\green0\blue0;}
+\widowctrl\hyphauto\f1\fs28
+\paperw11906\paperh16838\margl1701\margr850\margt1134\margb1134
+`;
+        looks.legacy = describe(await readRtf(oldHead + String.raw`\pard\sb240\sa120{\b\fs48 One}\par
+\pard\sa160 text\par
+
+}`));
+
+        looks.broken = await readRtf('це не RTF').then(() => '', error => error.message);
+        const cut = await importRtf(new win.File([rtf.slice(0, -40)], 'cut.rtf'));
+        looks.cut = { notices: cut.meta.notices || [], first: describe(cut.html)[0] };
+        // Назва шрифту з файлу не може дописати свій CSS чи атрибут.
+        looks.hostile = await readRtf(String.raw`{\rtf1\deff0{\fonttbl{\f0 x';background:url(https://example.org/a)"><img src=x>;}}\fs28 t}`);
+      } catch (error) {
+        looks.error = error && error.message ? error.message : String(error);
+      }
+      diagnostics.looks = looks;
 
       return {
         diagnostics,
@@ -168,9 +253,28 @@
             !literal.error && JSON.stringify(literal.lines) === JSON.stringify(literalLines) && literal.tags === false && literal.fallback === 'ЯБ a<b'),
           check('RTF export limits heading weight and size to the heading',
             !styles.error && styles.headingGroups === 4
-              && styles.headings === [1, 2, 3, 4].map(level => `<b>Тема ${level}</b>|текст ${level}`).join('|')),
+              && styles.headings === [1, 2, 3, 4].map(level => `<h${level}>Тема ${level}</h${level}>|текст ${level}`).join('|')),
           check('RTF import keeps text of font groups and ends formatting where the file ends it',
             !styles.error && styles.foreign === 'abc<b>def</b> ghi|<b>one</b>|<b>two</b> three'),
+          check('RTF round trip keeps font, size, colours, alignment and headings',
+            !looks.error && looks.back.length > 10 && JSON.stringify(looks.back) === JSON.stringify(looks.source)),
+          check('RTF second round trip changes nothing', !looks.error && looks.twice.length > 10 && JSON.stringify(looks.twice) === JSON.stringify(looks.back)),
+          check('RTF import reads the look of a Word file',
+            JSON.stringify(looks.word) === JSON.stringify([
+              'Тема=0:H1:center///16pt/rgb(47, 84, 150)/',
+              'зв =1:P:justify//Calibri/11pt//',
+              'A’B=1:P:justify//Verdana///rgb(255, 255, 0)',
+              'C=1:P:justify/////rgb(47, 84, 150)',
+              `D${NBSP}E=2:P:justify/////`,
+              `F${NBSP.repeat(4)}G${NBSP.repeat(4)}=3:H2:right///14pt//`,
+              'H=4:P///12pt//'
+            ])),
+          check('RTF saved by earlier versions opens without a foreign font and with headings',
+            JSON.stringify(looks.legacy) === JSON.stringify(['One=0:H1/////', 'text=1:P/////'])),
+          check('RTF import rejects a file that is not RTF in plain words', /RTF/.test(looks.broken) && /пошкоджен/.test(looks.broken)),
+          check('RTF import opens a cut-off file and says so',
+            !!looks.cut && looks.cut.first === looks.source[0] && looks.cut.notices.some(note => /обірван/.test(note))),
+          check('RTF import ignores a font name that carries markup', looks.hostile === '<p>t</p>'),
           check('RTF import leaves no unclosed font-size spans',
             roundTrip.spans === 0 && crafted.spans === 0)
         ]

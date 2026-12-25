@@ -53,15 +53,13 @@ const ArtDocxImport = (() => {
     embedded: 'Вставлений документ не перенесено.'
   };
 
+  // Повідомлення цієї помилки показуємо користувачеві; решту помилок formats/docx.js називає сам.
   class DocxImportError extends Error {
-    // safety: файл небезпечний для відкриття, запасний шлях для нього не пробуємо.
-    constructor(message, { safety = false } = {}) {
+    constructor(message) {
       super(message);
       this.name = 'DocxImportError';
-      this.safety = safety;
     }
   }
-  const unsafe = message => new DocxImportError(message, { safety: true });
 
   // ── ZIP ─────────────────────────────────────
   function _openZip(buffer) {
@@ -71,7 +69,7 @@ const ArtDocxImport = (() => {
     while (end >= Math.max(0, bytes.length - 65557) && view.getUint32(end, true) !== 0x06054b50) end -= 1;
     if (end < 0 || view.getUint32(end, true) !== 0x06054b50) throw new DocxImportError('файл не є архівом DOCX або пошкоджений');
     const count = view.getUint16(end + 10, true);
-    if (count > LIMITS.MAX_ENTRIES) throw unsafe('файл містить забагато внутрішніх частин');
+    if (count > LIMITS.MAX_ENTRIES) throw new DocxImportError('файл містить забагато внутрішніх частин');
     const entries = new Map();
     const decoder = new TextDecoder();
     let offset = view.getUint32(end + 16, true);
@@ -88,7 +86,7 @@ const ArtDocxImport = (() => {
       };
       total += entry.size;
       if (total > LIMITS.MAX_TOTAL_BYTES || (entry.size > MB && entry.size > entry.packed * LIMITS.MAX_COMPRESSION_RATIO)) {
-        throw unsafe('розпакований вміст файлу завеликий');
+        throw new DocxImportError('розпакований вміст файлу завеликий');
       }
       entries.set(decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLength)), entry);
       offset += 46 + nameLength + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
@@ -101,7 +99,7 @@ const ArtDocxImport = (() => {
     const entry = zip.entries.get(name);
     if (!entry) return null;
     if (entry.encrypted) throw new DocxImportError('зашифровані файли не підтримуються');
-    if (entry.size > maxBytes) throw unsafe('частина файлу завелика');
+    if (entry.size > maxBytes) throw new DocxImportError('частина файлу завелика');
     if (entry.local + 30 > zip.bytes.length) throw new DocxImportError('архів пошкоджено');
     const start = entry.local + 30 + zip.view.getUint16(entry.local + 26, true) + zip.view.getUint16(entry.local + 28, true);
     const packed = zip.bytes.subarray(start, start + entry.packed);
@@ -116,7 +114,7 @@ const ArtDocxImport = (() => {
       length += value.byteLength;
       if (length > maxBytes) {
         await reader.cancel().catch(() => {});
-        throw unsafe('розпакований вміст файлу завеликий');
+        throw new DocxImportError('розпакований вміст файлу завеликий');
       }
       chunks.push(value);
     }
@@ -131,8 +129,8 @@ const ArtDocxImport = (() => {
     if (!bytes) return null;
     const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) ? 'utf-16le' : (bytes[0] === 0xfe && bytes[1] === 0xff) ? 'utf-16be' : 'utf-8';
     const source = new TextDecoder(utf16).decode(bytes);
-    if (/<!(?:DOCTYPE|ENTITY)/i.test(source)) throw unsafe('файл містить оголошення, яких не може бути в DOCX');
-    if ((source.match(/</g) || []).length > LIMITS.MAX_XML_NODES * 2) throw unsafe('документ надто складний');
+    if (/<!(?:DOCTYPE|ENTITY)/i.test(source)) throw new DocxImportError('файл містить оголошення, яких не може бути в DOCX');
+    if ((source.match(/</g) || []).length > LIMITS.MAX_XML_NODES * 2) throw new DocxImportError('документ надто складний');
     const xml = new DOMParser().parseFromString(source, 'application/xml');
     if (xml.getElementsByTagName('parsererror').length) throw new DocxImportError(`частину ${name} пошкоджено`);
     return xml.documentElement;
@@ -559,7 +557,7 @@ const ArtDocxImport = (() => {
     }
 
     function readBlocks(parent, flow, depth, onSection) {
-      if (depth > LIMITS.MAX_DEPTH) throw unsafe('документ має надто глибоку вкладеність');
+      if (depth > LIMITS.MAX_DEPTH) throw new DocxImportError('документ має надто глибоку вкладеність');
       kids(parent).forEach(node => {
         switch (node.localName) {
           case 'p': readParagraph(node, flow, depth, onSection); break;
@@ -672,7 +670,7 @@ const ArtDocxImport = (() => {
     }
 
     function readInline(parent, context, depth, link) {
-      if (depth > LIMITS.MAX_DEPTH) throw unsafe('документ має надто глибоку вкладеність');
+      if (depth > LIMITS.MAX_DEPTH) throw new DocxImportError('документ має надто глибоку вкладеність');
       kids(parent).forEach(node => {
         switch (node.localName) {
           case 'r': readRun(node, context, depth, link); break;
@@ -705,7 +703,7 @@ const ArtDocxImport = (() => {
 
     // Формула одним рядком: дріб, степінь і корінь мають лишитися собою, інакше ½ стане 12.
     function mathLine(node, depth) {
-      if (depth > LIMITS.MAX_DEPTH) throw unsafe('документ має надто глибоку вкладеність');
+      if (depth > LIMITS.MAX_DEPTH) throw new DocxImportError('документ має надто глибоку вкладеність');
       const line = item => (item ? mathLine(item, depth + 1) : '');
       const part = name => line(kid(node, name));
       const group = text => ([...text].length > 1 && !/^(?:[\p{L}\p{N}.,]+|\(.*\))$/u.test(text) ? `(${text})` : text);
