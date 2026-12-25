@@ -983,6 +983,19 @@ const ArtEditor = (() => {
       return;
     }
 
+    // У списку Tab на початку пункту й Shift+Tab змінюють рівень, як у Word.
+    if (e.key === 'Tab' && ArtLists.inList(_editor) && (e.shiftKey || ArtLists.atItemStart(_editor))) {
+      e.preventDefault();
+      ArtToolbar.applyCommand(e.shiftKey ? 'outdent' : 'indent');
+      return;
+    }
+
+    if (e.key === 'Backspace' && ArtSelection.getRange(_editor)?.collapsed && ArtLists.inNestedList(_editor) && ArtLists.atItemStart(_editor)) {
+      e.preventDefault();
+      ArtToolbar.applyCommand('outdent');
+      return;
+    }
+
     if (e.key === 'Tab') {
       e.preventDefault();
       ArtSelection.insertText(_editor, '    ');
@@ -1375,36 +1388,11 @@ const ArtEditor = (() => {
 
   function _handleListEnter(e) {
     const range = ArtSelection.getRange(_editor);
-    if (!range) return false;
-    let node = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
-    const li = node?.closest?.('li');
-    if (!li || !_editor.contains(li) || !range.collapsed) return false;
-    const plain = (li.textContent || '').replace(/​/g, '').trim();
+    if (!range?.collapsed || !ArtLists.inList(_editor)) return false;
     e.preventDefault();
-    if (!plain) {
-      const list = li.parentElement;
-      const p = document.createElement('p');
-      p.innerHTML = '<br>';
-      if (list.nextSibling) list.parentNode.insertBefore(p, list.nextSibling);
-      else list.parentNode.appendChild(p);
-      li.remove();
-      if (!list.children.length) list.remove();
-      ArtSelection.normalizeEditor(_editor);
-      const range2 = document.createRange();
-      range2.selectNodeContents(p);
-      range2.collapse(true);
-      ArtSelection.restore(range2);
-      _queueRepaginate(true);
-      return true;
-    }
-    const newLi = document.createElement('li');
-    newLi.innerHTML = '<br>';
-    li.insertAdjacentElement('afterend', newLi);
-    const range2 = document.createRange();
-    range2.selectNodeContents(newLi);
-    range2.collapse(true);
-    ArtSelection.restore(range2);
-    _queueRepaginate(true);
+    ArtLists.enter(_editor);
+    ArtSelection.normalizeEditor(_editor);
+    _editor.dispatchEvent(new Event('input', { bubbles: true }));
     return true;
   }
 
@@ -1416,6 +1404,12 @@ const ArtEditor = (() => {
       return;
     }
     clearSelectedImage();
+    // Звичайне клацання ставить курсор, щоб текст посилання можна було правити.
+    const link = (e.ctrlKey || e.metaKey) && e.target.closest('a[href]');
+    if (link) {
+      e.preventDefault();
+      ArtInsert.openAddress(link);
+    }
   }
 
   function _handlePointerDown(e) {

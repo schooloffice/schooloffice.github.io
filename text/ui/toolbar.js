@@ -133,8 +133,8 @@ const ArtToolbar = (() => {
         case 'italic': ArtSelection.toggleInlineTag(_editor, 'em'); break;
         case 'underline': ArtSelection.toggleInlineTag(_editor, 'u'); break;
         case 'strikeThrough': ArtSelection.toggleInlineTag(_editor, 's'); break;
-        case 'insertUnorderedList': ArtSelection.toggleList(_editor, 'ul'); break;
-        case 'insertOrderedList': ArtSelection.toggleList(_editor, 'ol'); break;
+        case 'insertUnorderedList': ArtLists.toggle(_editor, 'ul'); break;
+        case 'insertOrderedList': ArtLists.toggle(_editor, 'ol'); break;
         case 'indent': ArtSelection.indent(_editor); break;
         case 'outdent': ArtSelection.outdent(_editor); break;
       }

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Text lists, links and symbols smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="textFrame" src="../text/index.html" title="ПЛЮС Текст"></iframe>
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('textFrame');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await wait(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => {
+      const same = JSON.stringify(got) === JSON.stringify(expected);
+      checks.push({ label, ok: same, got, expected });
+    };
+
+    async function run() {
+      await waitFor(() => frame.contentWindow.art?.editor && frame.contentDocument.querySelector('#editor .page-content'), 'Text boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const editor = doc.getElementById('editor');
+      const page = () => editor.querySelector('.page-content');
+      const { rtf, docx } = win.art.formats;
+
+      // Список → «- a / -- б / 1 в»: рівень, тип, власний текст пункту.
+      const outline = root => {
+        const rows = [];
+        const visit = (node, depth) => [...node.children].forEach(child => {
+          if (child.tagName === 'UL' || child.tagName === 'OL') visit(child, depth + 1);
+          else if (child.tagName === 'LI') {
+            const own = [...child.childNodes].filter(part => !/^[UO]L$/.test(part.nodeName)).map(part => part.textContent).join('');
+            rows.push(`${depth}${node.tagName === 'OL' ? '#' : '*'}${own.replace(/\u200b/g, '')}`);
+            visit(child, depth);
+          } else if (child.matches('p,h1,h2,h3,h4,blockquote')) rows.push(child.textContent.replace(/\u200b/g, ''));
+          else visit(child, depth);
+        });
+        visit(root, 0);
+        return rows;
+      };
+      const parse = html => { const box = doc.createElement('div'); box.innerHTML = html; return box; };
+      const set = async html => {
+        page().innerHTML = html;
+        editor.dispatchEvent(new win.Event('input', { bubbles: true }));
+        await wait(60);
+        win.art.history.pushNow();
+      };
+      const textNode = text => {
+        const walker = doc.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) if (walker.currentNode.data.includes(text)) return walker.currentNode;
+        throw new Error(`No text «${text}»`);
+      };
+      const select = async (from, start, to = from, end = start) => {
+        editor.focus();
+        const range = doc.createRange();
+        range.setStart(typeof from === 'string' ? textNode(from) : from, start);
+        range.setEnd(typeof to === 'string' ? textNode(to) : to, end);
+        win.getSelection().removeAllRanges();
+        win.getSelection().addRange(range);
+        win.ArtSelection?.remember?.(editor);
+        doc.dispatchEvent(new win.Event('selectionchange'));
+        await wait(20);
+      };
+      const press = async (key, init = {}) => {
+        const event = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        editor.dispatchEvent(event);
+        await wait(80);
+        return event.defaultPrevented;
+      };
+      const command = async name => { doc.querySelector(`[data-cmd="${name}"]`).click(); await wait(80); };
+      const caretText = () => win.getSelection().anchorNode?.textContent || '';
+
+      // ── Вкладені пункти ──
+      await set('<ol><li>a</li><li>b</li><li>c</li></ol><p>end</p>');
+      await select('b', 0);
+      await press('Tab');
+      check('Tab at the start of an item nests it', outline(page()), ['1#a', '2#b', '1#c', 'end']);
+      check('nesting keeps the caret in the item', caretText(), 'b');
+      await select('c', 1);
+      await command('indent');
+      check('the indent button nests an item next to its sibling', outline(page()), ['1#a', '2#b', '2#c', 'end']);
+      await press('Tab', { shiftKey: true });
+      check('Shift+Tab returns the item', outline(page()), ['1#a', '2#b', '1#c', 'end']);
+      await select('b', 1);
+      await command('outdent');
+      check('the outdent button returns the item', outline(page()), ['1#a', '1#b', '1#c', 'end']);
+
+      await set('<ul><li>a<ul><li>b</li><li>c</li><li>d</li></ul></li></ul>');
+      await select('b', 0);
+      await press('Tab', { shiftKey: true });
+      check('outdent keeps following items under the moved one', outline(page()), ['1*a', '1*b', '2*c', '2*d']);
+
+      await set('<ul><li>a</li><li>b</li><li>c</li><li>d</li></ul>');
+      await select('b', 0, 'c', 1);
+      await press('Tab');
+      check('Tab nests all selected items', outline(page()), ['1*a', '2*b', '2*c', '1*d']);
+      win.art.history.undo();
+      await wait(120);
+      check('undo restores the list', outline(page()), ['1*a', '1*b', '1*c', '1*d']);
+
+      await set('<ul><li>a<ul><li>bc</li></ul></li></ul>');
+      await select('bc', 1);
+      await press('Enter');
+      check('Enter splits an item', outline(page()), ['1*a', '2*b', '2*c']);
+      await select('c', 1);
+      await press('Enter');
+      await press('Enter');
+      check('Enter on an empty nested item returns it one level', outline(page()), ['1*a', '2*b', '2*c', '1*']);
+      await press('Enter');
+      check('Enter on an empty item ends the list', outline(page()), ['1*a', '2*b', '2*c', '']);
+
+      // ── Кнопка списку ──
+      await set('<p>a</p><p>b</p><h2>t</h2>');
+      await select('a', 0, 'b', 1);
+      await command('insertOrderedList');
+      check('the list button takes every selected paragraph', outline(page()), ['1#a', '1#b', 't']);
+      await set('<ul><li>a</li><li>b</li><li>c</li></ul>');
+      await select('b', 0);
+      await command('insertUnorderedList');
+      check('the list button returns a middle item to text in its place', outline(page()), ['1*a', 'b', '1*c']);
+      await set('<table><tbody><tr><td>x</td><td>y</td></tr></tbody></table><p>z</p>');
+      await select('x', 0);
+      await command('insertUnorderedList');
+      check('a list in a table cell keeps the table', [page().querySelectorAll('td').length, page().querySelector('td')?.innerHTML, page().querySelectorAll('td')[1]?.textContent], [2, '<ul><li>x</li></ul>', 'y']);
+
+      // ── Посилання ──
+      const modal = doc.getElementById('modalLink');
+      const field = id => doc.getElementById(id);
+      const openLink = async () => {
+        editor.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'л', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true }));
+        await waitFor(() => modal.classList.contains('active'), 'link dialog');
+        await wait(40);
+      };
+      const submit = async () => { doc.querySelector('[data-link-apply]').click(); await wait(120); };
+      const links = () => [...page().querySelectorAll('a')].map(a => `${a.getAttribute('href')}|${a.innerHTML}`);
+      await set('<p>one <b>two</b> three</p>');
+      await select(textNode('one'), 0, 'three', 6);
+      await openLink();
+      check('the dialog shows the selected text', field('linkText').value, 'one two three');
+      field('linkAddress').value = 'javascript:alert(1)';
+      await submit();
+      check('an unsafe address is refused with a message', [modal.classList.contains('active'), !!field('linkError').textContent.trim(), links().length], [true, true, 0]);
+      field('linkAddress').value = 'itnauka.org/a';
+      await submit();
+      check('a link keeps the formatting of the text and gets https', links(), ['https://itnauka.org/a|one <b>two</b> three']);
+      await select('two', 1);
+      await openLink();
+      check('the dialog opens an existing link', [field('linkText').value, field('linkAddress').value], ['one two three', 'https://itnauka.org/a']);
+      field('linkText').value = 'new';
+      field('linkAddress').value = 'a@b.ua';
+      await submit();
+      check('an existing link changes in place', [links(), page().textContent.trim()], [['mailto:a@b.ua|new'], 'new']);
+      await select('new', 1);
+      await openLink();
+      doc.querySelector('[data-link-remove]').click();
+      await wait(120);
+      check('removing a link keeps its text', [links(), page().textContent.trim()], [[], 'new']);
+      await select('new', 3);
+      await openLink();
+      field('linkText').value = '';
+      field('linkAddress').value = 'https://example.org/';
+      await submit();
+      check('a link without text shows its address', links(), ['https://example.org/|https://example.org/']);
+
+      // ── Символи ──
+      await set('<p>ab</p>');
+      await select('ab', 1);
+      await win.art.menu.dispatch('insert-symbol');
+      await waitFor(() => doc.getElementById('modalSymbol').classList.contains('active'), 'symbol dialog');
+      const buttons = [...doc.querySelectorAll('[data-symbol]')];
+      check('every symbol has a name and appears once', [buttons.length > 50, buttons.every(b => b.title && b.getAttribute('aria-label')), new Set(buttons.map(b => b.dataset.symbol)).size === buttons.length], [true, true, true]);
+      buttons.find(b => b.dataset.symbol === '≤').click();
+      await wait(120);
+      check('a symbol goes to the caret and closes the dialog', [page().textContent, doc.getElementById('modalSymbol').classList.contains('active')], ['a≤b', false]);
+
+      // ── Файли ──
+      const source = '<p>до</p><ol><li>один<ul><li><b>крапка</b></li><li>друга<ol><li>глибоко</li></ol></li></ul></li><li>два</li></ol>'
+        + '<p>між <a href="https://itnauka.org/?a=1&amp;b=2">сай<b>т</b></a> і <a href="mailto:a@b.ua">пошта</a></p><ol><li>знову</li></ol><ul><li>крапка</li></ul>';
+      const rows = outline(parse(source));
+      const hrefs = root => [...root.querySelectorAll('a')].map(a => `${a.getAttribute('href')}|${a.textContent}`);
+      const wantedLinks = hrefs(parse(source));
+      const rtfText = rtf.exportRtf(source);
+      const fromRtf = parse((await rtf.importRtf(new win.File([rtfText], 'a.rtf'))).html);
+      check('RTF keeps list levels and kinds', outline(fromRtf), rows);
+      check('RTF keeps links', hrefs(fromRtf), wantedLinks);
+      check('RTF link text gets no colour or underline of its own', [fromRtf.querySelectorAll('a u, a span').length, fromRtf.querySelectorAll('a b').length], [0, 1]);
+      check('RTF second round trip changes nothing', parse((await rtf.importRtf(new win.File([rtf.exportRtf(fromRtf.innerHTML)], 'a.rtf'))).html).innerHTML, fromRtf.innerHTML);
+      const blob = await docx.exportDocx(source, {});
+      const fromDocx = parse((await docx.importDocx(new win.File([blob], 'a.docx'))).html);
+      check('DOCX keeps list levels and kinds', outline(fromDocx), rows);
+      check('DOCX keeps links', hrefs(fromDocx), wantedLinks);
+      check('DOCX link text gets no colour or underline of its own', fromDocx.querySelectorAll('a u, a span').length, 0);
+
+      // Так пише Word: списки за таблицями, підпис номера в \listtext, поле HYPERLINK із вкладеними групами, закладка \l.
+      const word = String.raw`{\rtf1\ansi\ansicpg1251\deff0{\fonttbl{\f0 Times New Roman;}}{\colortbl;\red5\green99\blue193;}
+{\*\listtable{\list\listtemplateid1\listhybrid{\listlevel\levelnfc0\levelnfcn0\leveljc0\levelstartat1{\leveltext\'02\'00.;}{\levelnumbers\'01;}\fi-360\li720 }{\listlevel\levelnfc23\levelnfcn23{\leveltext\'01o;}{\levelnumbers;}\fi-360\li1440 }{\listname ;}\listid77}}
+{\*\listoverridetable{\listoverride\listid77\listoverridecount0\ls3}}\fs28
+\pard\ls3\ilvl0{\listtext\pard\plain 1.\tab}first\par {\listtext o\tab}\pard\ls3\ilvl1 inner\par \pard\ls0 plain
+{\field\flddirty{\*\fldinst {\rtlch\fcs1 \af0 \ltrch\fcs0 \insrsid1  HYPERLINK "https://example.org/x" }{\fs1 {\*\datafield 00}}}{\fldrslt {\ul\cf1 site}}}{\field{\*\fldinst { HYPERLINK \\l "mark" }}{\fldrslt { mark}}}\par}`;
+      const fromWord = parse((await rtf.importRtf(new win.File([word], 'w.rtf'))).html);
+      check('RTF import reads Word lists and links', [outline(fromWord), hrefs(fromWord), fromWord.querySelectorAll('a u, a span').length],
+        [['1#first', '2*inner', 'plain site mark'.replace(' site', 'site')], ['https://example.org/x|site'], 0]);
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.textListsLinks = 'passed';
+    }).catch(error => {
+      document.body.dataset.textListsLinks = 'failed';
+      result.textContent += `\n${checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}`).join('\n')}\nERROR ${error.message}`;
+    });
+  </script>
+</body>
+</html>

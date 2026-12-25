@@ -855,8 +855,11 @@ const ArtDocxImport = (() => {
         block.normalize();
         return;
       }
-      let inner = block;
-      wrappers.forEach(([tag, value]) => {
+      // Одне посилання з різним накресленням лишається одним елементом.
+      const last = block.lastChild;
+      const sameLink = link && last?.nodeName === 'A' && last.getAttribute('href') === link;
+      let inner = sameLink ? last : block;
+      wrappers.slice(sameLink ? 1 : 0).forEach(([tag, value]) => {
         const wrapper = create(tag);
         if (tag === 'a') wrapper.setAttribute('href', value);
         else if (value) wrapper.setAttribute('style', value);

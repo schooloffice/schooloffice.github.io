@@ -136,6 +136,8 @@ const ArtDocx = (() => {
           ...(text.includes('\t') ? { children: parts } : { text }),
           superScript: fmt.position === 'super' || undefined,
           subScript: fmt.position === 'sub' || undefined,
+          // Стиль Word: без нього посилання мало б вигляд звичайного тексту.
+          style: fmt.link ? 'Hyperlink' : undefined,
           bold: fmt.bold,
           italics: fmt.italics,
           underline: fmt.underline ? { type: UnderlineType.SINGLE } : undefined,
@@ -154,6 +156,7 @@ const ArtDocx = (() => {
         return imgRun ? [imgRun] : [];
       }
       const next = {
+        link: fmt.link,
         bold: fmt.bold || ['b','strong'].includes(tag),
         italics: fmt.italics || ['i','em'].includes(tag),
         underline: fmt.underline || tag === 'u',
@@ -164,9 +167,10 @@ const ArtDocx = (() => {
         color: _cssColorToHex(node.style.color) || fmt.color,
         highlight: _wordHighlight(node.style.backgroundColor) || fmt.highlight
       };
+      const link = tag === 'a' && /^(?:https?:|mailto:)/i.test(node.getAttribute('href') || '') ? node.getAttribute('href') : '';
+      if (link) next.link = true;
       const runs = [...node.childNodes].flatMap(ch => collectRuns(ch, next));
-      const link = tag === 'a' ? node.getAttribute('href') || '' : '';
-      return runs.length && /^(?:https?:|mailto:)/i.test(link) ? [new ExternalHyperlink({ link, children: runs })] : runs;
+      return runs.length && link ? [new ExternalHyperlink({ link, children: runs })] : runs;
     }
 
     function runsOf(node, fmt) {

@@ -153,6 +153,13 @@
         <button class="menu-item" data-action="insert-image" role="menuitem">
           <span><i class="oi oi-image"></i> Зображення…</span>
         </button>
+        <button class="menu-item" data-action="insert-link" role="menuitem">
+          <span><i class="oi oi-link"></i> Посилання…</span>
+          <span class="shortcut">Ctrl+K</span>
+        </button>
+        <button class="menu-item" data-action="insert-symbol" role="menuitem">
+          <span><i class="oi oi-omega"></i> Символ…</span>
+        </button>
         <button class="menu-item" data-action="insert-hr" role="menuitem">
           <span><i class="oi oi-minus"></i> Горизонтальна лінія</span>
         </button>
@@ -360,6 +367,9 @@
       <button class="tb-btn tb-btn-wide" type="button" data-menu-action="insert-table" title="Вставити таблицю">
         <i class="oi oi-table" aria-hidden="true"></i><span class="tb-label">Таблиця</span>
       </button>
+      <button class="tb-btn" type="button" data-menu-action="insert-link" title="Посилання (Ctrl+K)" aria-label="Посилання">
+        <i class="oi oi-link" aria-hidden="true"></i>
+      </button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
@@ -426,6 +436,15 @@
       <span><i class="oi oi-square-dashed-mouse-pointer" aria-hidden="true"></i> Виділити все</span><span class="shortcut">Ctrl+A</span>
     </button>
     <div class="menu-sep" role="separator"></div>
+    <button class="menu-item" type="button" data-context-action="open-link" data-context-link hidden>
+      <span><i class="oi oi-external-link" aria-hidden="true"></i> Відкрити посилання</span><span class="shortcut">Ctrl+клац</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="insert-link">
+      <span><i class="oi oi-link" aria-hidden="true"></i> <span class="context-label">Вставити посилання…</span></span><span class="shortcut">Ctrl+K</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="remove-link" data-context-link hidden>
+      <span><i class="oi oi-unlink" aria-hidden="true"></i> Прибрати посилання</span>
+    </button>
     <button class="menu-item" type="button" data-context-action="insert-table">
       <span><i class="oi oi-table" aria-hidden="true"></i> Вставити таблицю…</span>
     </button>
@@ -594,6 +613,46 @@
         <button class="btn-primary" data-insert-table>
           Вставити
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Посилання -->
+  <div id="modalLink" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalLinkTitle">
+    <div class="modal-box">
+      <div class="modal-title" id="modalLinkTitle">
+        <i class="oi oi-link" aria-hidden="true"></i>
+        <span id="modalLinkTitleText">Вставити посилання</span>
+      </div>
+      <form id="linkForm" novalidate>
+        <div class="find-fields">
+          <label class="find-field" for="linkText">Текст
+            <input type="text" id="linkText" autocomplete="off">
+          </label>
+          <label class="find-field" for="linkAddress">Адреса сайту або пошти
+            <input type="text" inputmode="url" id="linkAddress" placeholder="https://" data-autofocus autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="linkError">
+          </label>
+        </div>
+        <p class="find-status link-error" id="linkError" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn-secondary" type="button" data-link-remove hidden>Прибрати посилання</button>
+          <button class="btn-secondary" type="button" data-close-modal="modalLink">Скасувати</button>
+          <button class="btn-primary" type="submit" data-link-apply>Вставити</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Символ -->
+  <div id="modalSymbol" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalSymbolTitle">
+    <div class="modal-box modal-wide">
+      <div class="modal-title" id="modalSymbolTitle">
+        <i class="oi oi-omega" aria-hidden="true"></i>
+        Вставити символ
+      </div>
+      <div class="symbol-groups" id="symbolGroups"></div>
+      <div class="modal-actions modal-actions-spaced">
+        <button class="btn-secondary" type="button" data-close-modal="modalSymbol">Скасувати</button>
       </div>
     </div>
   </div>
@@ -787,8 +846,9 @@
         <kbd>Ctrl+X</kbd><span>Вирізати</span>
         <kbd>Ctrl+C</kbd><span>Копіювати</span>
         <kbd>Ctrl+V</kbd><span>Вставити</span>
-        <kbd>Tab</kbd><span>Наступна клітинка таблиці</span>
-        <kbd>Shift+Tab</kbd><span>Попередня клітинка таблиці</span>
+        <kbd>Ctrl+K</kbd><span>Посилання</span>
+        <kbd>Tab</kbd><span>Наступна клітинка таблиці; вкладений пункт списку</span>
+        <kbd>Shift+Tab</kbd><span>Попередня клітинка таблиці; пункт на рівень вище</span>
       </div>
       <div class="modal-actions modal-actions-spaced">
         <button class="btn-primary" data-autofocus data-close-modal="modalShortcuts">
@@ -879,6 +939,7 @@
   <script src="core/document-model.js"></script>
   <script src="core/history.js"></script>
   <script src="core/selection.js"></script>
+  <script src="core/lists.js"></script>
   <script src="core/sanitize.js"></script>
   <script src="core/storage.js"></script>
   <script src="formats/txt.js"></script>
@@ -889,6 +950,7 @@
   <script src="ui/toolbar.js"></script>
   <script src="ui/menu.js"></script>
   <script src="ui/find.js"></script>
+  <script src="ui/insert.js"></script>
   <script src="ui/editor.js"></script>
   <script src="ui/page.js"></script>
   <script src="js/app.js"></script>

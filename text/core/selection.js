@@ -326,39 +326,8 @@ const ArtSelection = (() => {
     return true;
   }
 
-  function toggleList(editor, listTag) {
-    const block = getCurrentBlock(editor);
-    const page = getActivePageContent(editor);
-    if (!block || !page || block === page) return false;
-    const item = block.closest('li');
-    const list = block.closest('ul,ol');
-
-    if (list && list.tagName.toLowerCase() === listTag && item) {
-      const p = document.createElement('p');
-      p.innerHTML = item.innerHTML || '<br>';
-      if (item.nextElementSibling) list.parentNode.insertBefore(p, list.nextElementSibling);
-      else list.insertAdjacentElement('afterend', p);
-      item.remove();
-      if (!list.children.length) list.remove();
-      _placeCaretInsideStart(p);
-    } else if (list && item) {
-      const replacement = document.createElement(listTag);
-      replacement.innerHTML = list.innerHTML;
-      list.replaceWith(replacement);
-      _placeCaretInsideStart(replacement.querySelector('li') || replacement);
-    } else {
-      const listEl = document.createElement(listTag);
-      const li = document.createElement('li');
-      li.innerHTML = block.innerHTML || '<br>';
-      listEl.appendChild(li);
-      block.replaceWith(listEl);
-      _placeCaretInsideStart(li);
-    }
-    normalizeEditor(editor);
-    return true;
-  }
-
   function indent(editor, delta = 24) {
+    if (ArtLists.shift(editor, true)) return true;
     const block = getCurrentBlock(editor);
     const page = getActivePageContent(editor);
     if (!block || !page || block === page) return false;
@@ -368,6 +337,7 @@ const ArtSelection = (() => {
   }
 
   function outdent(editor, delta = 24) {
+    if (ArtLists.shift(editor, false)) return true;
     const block = getCurrentBlock(editor);
     const page = getActivePageContent(editor);
     if (!block || !page || block === page) return false;
@@ -441,8 +411,8 @@ const ArtSelection = (() => {
       case 'italic': return !!el.closest('i,em');
       case 'underline': return !!el.closest('u');
       case 'strikeThrough': return !!el.closest('s,strike');
-      case 'insertUnorderedList': return !!el.closest('ul');
-      case 'insertOrderedList': return !!el.closest('ol');
+      case 'insertUnorderedList': return el.closest('ul,ol')?.tagName === 'UL';
+      case 'insertOrderedList': return el.closest('ul,ol')?.tagName === 'OL';
       default: return false;
     }
   }
@@ -476,7 +446,7 @@ const ArtSelection = (() => {
         page.insertBefore(p, page.firstChild);
       }
 
-      page.querySelectorAll('span,strong,b,em,i,u,s,strike').forEach(el => {
+      page.querySelectorAll('span,strong,b,em,i,u,s,strike,a').forEach(el => {
         // Порожні маркери каретки ставить пагінатор — їх чіпати не можна,
         // інакше після переносу абзацу на наступну сторінку губиться курсор.
         if (el.classList.contains('art-sel-marker')) return;
@@ -495,6 +465,40 @@ const ArtSelection = (() => {
         page.appendChild(p);
       }
     });
+  }
+
+  // Робить посиланням виділене (з його накресленням) або новий текст label.
+  function wrapInLink(editor, href, label = null) {
+    const range = getRange(editor);
+    if (!range) return false;
+    const create = () => {
+      const link = document.createElement('a');
+      link.setAttribute('href', href);
+      return link;
+    };
+    if (label === null && _rangeCrossesBlocks(editor, range)) {
+      _wrapSelectedTextNodes(range, target => {
+        const old = target.parentElement?.closest('a');
+        if (old) old.setAttribute('href', href);
+        return old ? null : create();
+      });
+      normalizeEditor(editor);
+      return true;
+    }
+    const link = create();
+    if (label === null) {
+      link.appendChild(range.extractContents());
+      link.querySelectorAll('a').forEach(_unwrap);
+    } else {
+      range.deleteContents();
+      link.textContent = label;
+    }
+    range.insertNode(link);
+    // Порожній рядок тримав <br>, щоб у нього можна було поставити курсор.
+    if (link.nextSibling?.nodeName === 'BR' && !link.nextSibling.nextSibling) link.nextSibling.remove();
+    _placeCaretAfter(link);
+    normalizeEditor(editor);
+    return true;
   }
 
   function insertImage(editor, src, alt = '') {
@@ -795,7 +799,8 @@ const ArtSelection = (() => {
     getPageContents, getActivePageContent,
     insertNode, insertBlockNode, insertHTML, insertText, insertParagraphAfter,
     toggleInlineTag, applyInlineStyle, clearInlineStyle, insertImage,
-    setBlockTag, setAlignment, toggleList, indent, outdent, insertHorizontalRule,
+    wrapInLink, unwrap: _unwrap, placeCaretAfter: _placeCaretAfter, crossesBlocks: _rangeCrossesBlocks,
+    setBlockTag, setAlignment, indent, outdent, insertHorizontalRule,
     copy, cut, pastePlainText, queryState, getCurrentBlock, normalizeEditor, getRange
   };
 })();

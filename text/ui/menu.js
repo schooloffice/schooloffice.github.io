@@ -134,6 +134,10 @@ const ArtMenu = (() => {
       case 'update-toc': ArtEditor.updateToc(); break;
       case 'remove-toc': ArtEditor.removeToc(); break;
       case 'insert-table': ArtModals.open('modalTable'); break;
+      case 'insert-link': ArtInsert.openLink(); break;
+      case 'open-link': ArtInsert.openAddress(); break;
+      case 'remove-link': ArtInsert.removeLink(); break;
+      case 'insert-symbol': ArtInsert.openSymbols(); break;
       case 'insert-image': ArtEditor.openImageDialog(); break;
       case 'shortcuts': ArtModals.open('modalShortcuts'); break;
       case 'about': ArtModals.open('modalAbout'); break;

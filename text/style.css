@@ -259,7 +259,7 @@ body {
   border-radius: var(--office-radius-sm);
   background: var(--white);
   font-family: var(--office-font-family-base);
-  font-weight: 600;
+  font-weight: 400;
   font-size: .8rem;
   color: var(--slate);
   cursor: pointer;
@@ -776,6 +776,12 @@ body {
 
 .page-content li {
   margin-bottom: .15em;
+}
+
+.page-content li > ul,
+.page-content li > ol {
+  margin-top: .15em;
+  margin-bottom: 0;
 }
 
 .page-content blockquote {
@@ -1352,6 +1358,48 @@ body {
 }
 
 .table-inputs input:focus {
+  border-color: var(--accent);
+}
+
+.link-error {
+  color: var(--office-danger, #b91c1c);
+}
+
+.symbol-groups {
+  max-height: min(58vh, 460px);
+  padding-right: .5rem;
+  overflow-y: auto;
+}
+
+.symbol-groups h3 {
+  margin: .7rem 0 .3rem;
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.symbol-groups h3:first-child {
+  margin-top: 0;
+}
+
+.symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 4px;
+}
+
+.symbol-btn {
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--office-radius-sm);
+  background: var(--office-surface, #fff);
+  color: inherit;
+  font: 400 1.15rem/1 var(--office-font-family-base);
+  cursor: pointer;
+}
+
+.symbol-btn:hover,
+.symbol-btn:focus-visible {
   border-color: var(--accent);
 }
 

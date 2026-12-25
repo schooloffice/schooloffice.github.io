@@ -43,12 +43,14 @@ function bindTextContextMenu(editor) {
     menu: 'textContextMenu',
     resolve: () => {
       ArtSelection.remember(editor);
-      return { selection: hasSelection() };
+      return { selection: hasSelection(), link: !!ArtInsert.currentLink() };
     },
     prepare: (menu, context) => {
       menu.querySelectorAll('[data-context-action="cut"], [data-context-action="copy"]').forEach(item => {
         item.disabled = !context.selection;
       });
+      menu.querySelectorAll('[data-context-link]').forEach(item => { item.hidden = !context.link; });
+      menu.querySelector('[data-context-action="insert-link"] .context-label').textContent = context.link ? 'Змінити посилання…' : 'Вставити посилання…';
     },
     anchor: caretPoint,
     onAction: async action => {
@@ -151,6 +153,7 @@ window.TextApp.boot = async () => {
   });
 
   ArtFind.init(editor);
+  ArtInsert.init(editor);
   bindTextContextMenu(editor);
 
   document.querySelectorAll('[data-set-zoom]').forEach(button => {
@@ -189,6 +192,7 @@ window.TextApp.boot = async () => {
       p: () => window.print(),
       f: () => ArtFind.open('find'),
       h: () => ArtFind.open('replace'),
+      k: () => ArtInsert.openLink(),
       a: () => ArtSelection.selectAll(editor)
       // Ctrl+C, Ctrl+X і Ctrl+V тут не перехоплюються: браузер сам надсилає події copy,
       // cut і paste, і їх обробляє ArtEditor. Робота з буфером через navigator.clipboard
