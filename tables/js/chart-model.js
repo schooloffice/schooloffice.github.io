@@ -110,7 +110,7 @@ function chartValueNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   const text = String(value ?? '').trim();
   if (text === '') return null;
-  const number = Number(text.replace(',', '.'));
+  const number = Number(normalizeNumberText(text));
   return Number.isFinite(number) ? number : null;
 }
 

@@ -41,7 +41,9 @@ function exportCSV() {
       }
       row.push(escapeCSV(String(val ?? ''), delim));
     }
-    out.push(row.join(delim));
+    // В одній колонці роздільника немає, тож десяткову кому захищаємо лапками.
+    const single = row.length === 1 && row[0].includes(',') && !row[0].startsWith('"');
+    out.push(single ? `"${row[0]}"` : row.join(delim));
   }
 
   const csv = out.join('\r\n');
@@ -61,6 +63,8 @@ function exportCSV() {
 
 function protectCSVText(value) {
   const text = String(value ?? '');
+  // Від'ємне число — не формула: без апострофа воно лишається числом після повторного відкриття.
+  if (/^-\d/.test(text) && Number.isFinite(Number(normalizeNumberText(text)))) return text;
   return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 }
 
@@ -82,12 +86,25 @@ function triggerCSVImport() {
   inp.click();
 }
 
+// Роздільник CSV: десяткові коми («1 234,5;2,5») не рахуємо як роздільники.
+function detectCSVDelimiter(src) {
+  const lines = src.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+  const firstLine = lines[0];
+  const semiCount = (firstLine.match(/;/g) || []).length;
+  if (semiCount) {
+    const commaCount = (firstLine.match(/,/g) || []).length;
+    const decimalCount = (firstLine.match(/\d,(?=\d)/g) || []).length;
+    return semiCount > commaCount - decimalCount ? ';' : ',';
+  }
+  // Заголовок без роздільників, а далі коми лише всередині чисел — це одна колонка.
+  const oneColumn = !firstLine.includes(',') && !src.includes(';')
+    && lines.every(line => !line.includes(',') || Number.isFinite(Number(normalizeNumberText(line))));
+  return oneColumn ? ';' : ',';
+}
+
 function parseCSV(text) {
   const src = String(text || '');
-  const firstLine = src.split(/\r\n|\n|\r/)[0] || '';
-  const commaCount = (firstLine.match(/,/g) || []).length;
-  const semiCount = (firstLine.match(/;/g) || []).length;
-  const delim = semiCount > commaCount ? ';' : ',';
+  const delim = detectCSVDelimiter(src);
 
   const rows = [];
   let row = [];

@@ -320,6 +320,151 @@
       win.undo();
       check('clipboard: main menu Cut is one undo step', value('A1') === 'a' && value('B1') === 'b');
 
+      // Пакет 3.1: формат клітинок іде разом зі значеннями й формулами.
+      const activeSheetState = () => { const state = win.snapshotState(); return JSON.parse(state.sheets)[state.activeSheet]; };
+      const styleOf = id => activeSheetState().cellStyles[id] || '';
+      const rawOf = id => activeSheetState().cellData[id] ?? '';
+      const TAB = String.fromCharCode(9);
+      const NL = String.fromCharCode(10);
+      // Вставка тим самим буфером, що й скопійовано: копіюємо в DataTransfer і віддаємо його події paste.
+      const nativeCopy = (type = 'copy') => {
+        const data = new win.DataTransfer();
+        doc.body.dispatchEvent(new win.ClipboardEvent(type, { bubbles: true, cancelable: true, clipboardData: data }));
+        return data;
+      };
+      const nativePaste = (data, target = doc.body) => {
+        const event = new win.ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
+        target.dispatchEvent(event);
+        return event;
+      };
+      const textData = (text) => { const data = new win.DataTransfer(); data.setData('text/plain', text); return data; };
+      const richA1 = 'style-text-bold style-text-red style-bg-yellow style-align-center style-border-all';
+      const styled = () => {
+        win.TablesWorkbookFile.applyWorkbookPayload({
+          type: 'art-tables-workbook', version: 5, name: 'Формат', activeSheet: 0,
+          sheets: [sheet('Формат', { A1: 'Сума', B1: '1234.5', A2: '2', B2: '=B1*A2', D5: 'x', E5: 'y', D6: 'z' },
+            { cellStyles: { A1: richA1, B1: 'style-nf-num-2-t', B2: 'style-nf-num-2-t style-text-italic', C3: 'style-bg-green', E5: 'style-text-bold', D6: 'style-bg-red' } }),
+          sheet('Інший', {})]
+        });
+        doc.activeElement?.blur?.();
+        selectRange('A1', 'B2');
+      };
+      const pasteAt = (data, id) => { selectRange(id, id); doc.activeElement?.blur?.(); return nativePaste(data); };
+      const before = () => { const state = activeSheetState(); return json([state.cellData, state.cellStyles]); };
+
+      styled();
+      const initial = before();
+      let data = nativeCopy();
+      pasteAt(data, 'D5');
+      check('paste carries values and shifted formulas', rawOf('D5') === 'Сума' && rawOf('E5') === '1234.5' && rawOf('E6') === '=E5*D6', `${rawOf('D5')}|${rawOf('E5')}|${rawOf('E6')}`);
+      check('paste carries fonts, colours, alignment, borders and number format', styleOf('D5') === richA1 && styleOf('E5') === 'style-nf-num-2-t'
+        && styleOf('E6') === 'style-nf-num-2-t style-text-italic', `${styleOf('D5')}|${styleOf('E5')}|${styleOf('E6')}`);
+      check('paste of an unformatted cell clears the old format', styleOf('D6') === '' && !cellOf('D6').classList.contains('style-bg-red'), styleOf('D6'));
+      check('pasted format is visible at once', cellOf('D5').classList.contains('style-text-bold') && !cellOf('E5').classList.contains('style-text-bold')
+        && value('E5') === '1\u00a0234,50' && value('E6') === '2\u00a0469,00', `${cellOf('D5').className}|${value('E5')}|${value('E6')}`);
+      win.undo();
+      check('one undo reverts pasted values and formats', before() === initial, before());
+      win.redo();
+      check('redo repeats values and formats', rawOf('E6') === '=E5*D6' && styleOf('D5') === richA1);
+
+      styled();
+      data = nativeCopy();
+      win.switchToSheet(1);
+      pasteAt(data, 'A1');
+      check('paste on another sheet carries the format', styleOf('A1') === richA1 && value('B1') === '1\u00a0234,50', `${styleOf('A1')}|${value('B1')}`);
+
+      styled();
+      data = nativeCopy('cut');
+      check('cut takes the format away with the value', rawOf('A1') === '' && styleOf('A1') === '' && !cellOf('A1').classList.contains('style-text-bold'), styleOf('A1'));
+      pasteAt(data, 'D5');
+      check('paste after cut brings values and formats', rawOf('D5') === 'Сума' && styleOf('D5') === richA1 && styleOf('E5') === 'style-nf-num-2-t', styleOf('D5'));
+      win.undo();
+      check('undo after cut and paste reverts only the paste', rawOf('D5') === 'x' && styleOf('D5') === '' && styleOf('E5') === 'style-text-bold' && rawOf('A1') === '');
+      win.undo();
+      check('second undo returns the cut cells with their format', before() === initial && cellOf('A1').classList.contains('style-text-bold'), before());
+
+      styled();
+      selectRange('C3', 'C3');
+      doc.activeElement?.blur?.();
+      data = nativeCopy();
+      pasteAt(data, 'D5');
+      check('an empty coloured cell can be copied', rawOf('D5') === '' && styleOf('D5') === 'style-bg-green', `${rawOf('D5')}|${styleOf('D5')}`);
+
+      styled();
+      nativeCopy();
+      const outsideEvent = pasteAt(textData(`1${TAB}2${NL}3`), 'D5');
+      check('outside text keeps the format of the target cells', outsideEvent.defaultPrevented && rawOf('D5') === '1' && rawOf('E5') === '2' && rawOf('D6') === '3'
+        && styleOf('D5') === '' && styleOf('E5') === 'style-text-bold' && styleOf('D6') === 'style-bg-red', `${styleOf('E5')}|${styleOf('D6')}`);
+      selectRange('D5', 'D5');
+      input('D5').focus();
+      check('one outside value pasted into a cell stays with the browser', !nativePaste(textData('17'), input('D5')).defaultPrevented);
+
+      styled();
+      selectRange('B2', 'B2');
+      doc.activeElement?.blur?.();
+      data = nativeCopy();
+      selectRange('E5', 'E5');
+      input('E5').focus();
+      nativePaste(data, input('E5'));
+      check('paste into the focused cell is shown at once', rawOf('E5') === '=E4*D5' && value('E5') === '#VALUE!' && styleOf('E5') === 'style-nf-num-2-t style-text-italic', `${rawOf('E5')}|${value('E5')}|${styleOf('E5')}`);
+      doc.activeElement?.blur?.();
+
+      // Об'єднання: значення й формат під ним зникають, а не лишаються прихованими.
+      styled();
+      selectRange('A1', 'B1');
+      menuAction('format', 'merge-toggle');
+      doc.getElementById('confirmBtnYes').click();
+      data = nativeCopy();
+      pasteAt(data, 'D5');
+      check('pasted merge keeps the anchor format and leaves nothing hidden', merges().includes('[3,5,4,5]') && styleOf('D5') === richA1 && rawOf('E5') === '' && styleOf('E5') === '',
+        `${merges()} ${rawOf('E5')}|${styleOf('E5')}`);
+
+      // Пропуски між тисячами: введення, вставка й CSV дають те саме число.
+      const spaced = ['1 234,5', '1\u00a0234,5', '1\u202f234,5'];
+      const loadCells = cells => win.TablesWorkbookFile.applyWorkbookPayload({
+        type: 'art-tables-workbook', version: 5, name: 'Числа', activeSheet: 0, sheets: [sheet('Числа', cells)]
+      });
+      loadCells({ B1: '=SUM(A1:A3)' });
+      selectRange('A1', 'A1');
+      input('A1').focus();
+      input('A1').value = spaced[0];
+      input('A1').dispatchEvent(new win.Event('input', { bubbles: true }));
+      input('A1').blur();
+      check('typed 1 234,5 is a number', value('B1') === '1234.5' && value('A1') === '1 234,5' && cellOf('A1').classList.contains('cell-type-number'), `${value('B1')} ${cellOf('A1').className}`);
+      win.TablesClipboard.pasteToGrid(spaced.join(NL), 0, 1);
+      check('pasted numbers with any thousands space add up', value('B1') === '3703.5', value('B1'));
+      win.TablesClipboard.pasteToGrid(`12 34${NL}044 123 456${NL}25 12 2026`, 0, 1);
+      check('pasted phone, date and list stay text', value('B1') === '0' && cellOf('A2').classList.contains('cell-type-text'), value('B1'));
+
+      const csvCell = (text, id) => { win.importCSVText(text); return rawOf(id); };
+      const countNumbers = range => win.evaluateFormula(`SUM(${range})`);
+      csvCell(`Назва;Сума${NL}Хліб;1 234,5${NL}Сир;2\u00a0000`, 'A1');
+      check('CSV import reads the same numbers', countNumbers('B2:B3') === 3234.5, String(countNumbers('B2:B3')));
+      csvCell(`1,5;2,5;1 234,5${NL}1;2;3`, 'A1');
+      check('decimal commas in the first CSV line are not separators', countNumbers('A1:C1') === 1238.5 && rawOf('D1') === '', `${rawOf('A1')}|${rawOf('B1')}`);
+      csvCell(`Сума${NL}1 234,5${NL}2,5`, 'A1');
+      check('one-column CSV keeps decimal commas', countNumbers('A2:A3') === 1237 && rawOf('B2') === '', `${rawOf('A2')}|${rawOf('B2')}`);
+      csvCell(`Звіт${NL}а,1,2`, 'A1');
+      check('comma-separated CSV still opens in columns', rawOf('B2') === '1' && rawOf('C2') === '2');
+      csvCell(`1,2,3${NL}4,5,6`, 'A1');
+      check('comma-separated numbers still open in columns', rawOf('C1') === '3' && rawOf('C2') === '6');
+
+      const exportCsvText = async () => {
+        const create = win.URL.createObjectURL;
+        const click = win.HTMLAnchorElement.prototype.click;
+        let blob = null;
+        win.URL.createObjectURL = (value) => { blob = value; return create.call(win.URL, value); };
+        win.HTMLAnchorElement.prototype.click = () => {};
+        try { win.exportCSV(); } finally { win.URL.createObjectURL = create; win.HTMLAnchorElement.prototype.click = click; }
+        return (await blob.text()).replace(/^\uFEFF/, '');
+      };
+      loadCells({ A1: '1 234,5', A2: '-1 234,5', A3: "-привіт", A4: '-2' });
+      selectRange('A1', 'A1');
+      const csvOut = await exportCsvText();
+      win.importCSVText(csvOut);
+      check('one-column CSV round trip keeps grouped and negative numbers', rawOf('A1') === '1 234,5' && rawOf('A2') === '-1 234,5' && rawOf('A4') === '-2'
+        && rawOf('A3') === "'-привіт" && countNumbers('A1:A4') === -2, csvOut);
+
       // Контекстне меню заголовків.
       fresh();
       const rowMenu = doc.getElementById('rowHeaderMenu');

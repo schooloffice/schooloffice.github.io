@@ -12,7 +12,7 @@ function toFormulaNumber(v) {
   if (typeof v === 'boolean') return v ? 1 : 0;
   const s = String(v).trim();
   if (s === '') return 0;
-  const num = Number(s.replace(',', '.'));
+  const num = Number(normalizeNumberText(s));
   if (!Number.isFinite(num)) throw formulaError(FORMULA_ERRORS.VALUE);
   return num;
 }
@@ -24,7 +24,7 @@ function toNumberOrNull(v) {
   if (typeof v === 'boolean') return v ? 1 : 0;
   const s = String(v).trim();
   if (s === '') return 0;
-  const num = Number(s.replace(',', '.'));
+  const num = Number(normalizeNumberText(s));
   return Number.isFinite(num) ? num : null;
 }
 
@@ -231,7 +231,7 @@ const COMPARISON_OPERATORS = new Set(['=', '<>', '<', '>', '<=', '>=']);
 const EXCEL_ERROR_VALUES = new Set([FORMULA_ERRORS.DIV0, FORMULA_ERRORS.REF, FORMULA_ERRORS.NAME, FORMULA_ERRORS.VALUE, FORMULA_ERRORS.NUM, FORMULA_ERRORS.NA]);
 const EXACT_CHECK_MAX_DEPTH = 40;
 const EXACT_CHECK_MAX_RANGE_CELLS = 10000;
-// «1,5» ПЛЮС читає як число, а Excel зберігає як текст.
+// «1,5» і «1 234,5» ПЛЮС читає як число, а в XLSX вони йдуть текстом.
 const COMMA_DECIMAL_RE = /^\s*-?\d+,\d+\s*$/;
 
 function cellIsExcelExact(ctx, col, row, depth) {
@@ -239,7 +239,7 @@ function cellIsExcelExact(ctx, col, row, depth) {
   const raw = ctx.data[indexToCol(col) + row];
   if (raw === undefined || raw === null || String(raw) === '') return true;
   const text = String(raw);
-  if (COMMA_DECIMAL_RE.test(text)) return false;
+  if (COMMA_DECIMAL_RE.test(text) || isGroupedNumberText(text)) return false;
   if (!text.startsWith('=')) return true;
   if (depth > EXACT_CHECK_MAX_DEPTH) return false;
   let ast;

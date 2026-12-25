@@ -16,7 +16,7 @@ function filterMatches(spec, raw) {
     return s.toLowerCase().includes(String(spec.v1 ?? '').trim().toLowerCase());
   }
 
-  const num = Number(s.replace(',', '.'));
+  const num = Number(normalizeNumberText(s));
   if (!Number.isFinite(num)) return false;
   const a = Number(spec.v1);
   switch (spec.op) {

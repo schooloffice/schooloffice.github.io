@@ -47,7 +47,7 @@ function condCellNumber(id) {
     try { calcDepth = 0; n = Number(evaluateFormula(s.substring(1))); }
     catch (_) { return null; }
   } else {
-    n = Number(s.replace(',', '.'));
+    n = Number(normalizeNumberText(s));
   }
   return Number.isFinite(n) ? n : null;
 }
