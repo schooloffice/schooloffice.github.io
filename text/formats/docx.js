@@ -160,7 +160,7 @@ const ArtDocx = (() => {
         strike: fmt.strike || ['s','strike'].includes(tag),
         font: _fontName(node.style.fontFamily) || fmt.font,
         position: ['super', 'sub'].includes(node.style.verticalAlign) ? node.style.verticalAlign : fmt.position,
-        size: _ptToHalfPt(node.style.fontSize) || fmt.size,
+        size: _cssToHalfPoints(node.style.fontSize) || fmt.size,
         color: _cssColorToHex(node.style.color) || fmt.color,
         highlight: _wordHighlight(node.style.backgroundColor) || fmt.highlight
       };
@@ -524,13 +524,14 @@ const ArtDocx = (() => {
     return fill ? { fill } : undefined;
   }
 
-  function _ptToHalfPt(pt) { const m = /([\d.]+)pt/.exec(pt || ''); return m ? Math.round(parseFloat(m[1]) * 2) : undefined; }
+  function _cssToHalfPoints(value) { const m = /^([\d.]+)(pt|px)$/.exec(value || ''); return m ? Math.round(parseFloat(m[1]) * (m[2] === 'pt' ? 2 : 1.5)) : undefined; }
   function _alignment(value) { return ({ center: docx.AlignmentType.CENTER, right: docx.AlignmentType.RIGHT, justify: docx.AlignmentType.JUSTIFIED }[value] || docx.AlignmentType.LEFT); }
+  // Шість шістнадцяткових цифр без «#»; прозорий колір кольором не є.
   function _cssColorToHex(color) {
     if (!color) return undefined;
     if (/^#([0-9a-f]{6})$/i.test(color)) return color.slice(1);
-    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(color);
-    if (!rgb) return undefined;
+    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?/i.exec(color);
+    if (!rgb || Number(rgb[4] ?? 1) === 0) return undefined;
     return [rgb[1], rgb[2], rgb[3]]
       .map(part => Number(part).toString(16).padStart(2, '0'))
       .join('');
@@ -562,6 +563,8 @@ const ArtDocx = (() => {
     importDocx,
     exportDocx,
     describeExportLimits,
+    cssColorToHex: _cssColorToHex,
+    cssToHalfPoints: _cssToHalfPoints,
     limits: {
       maxDomNodes: MAX_IMPORTED_DOM_NODES,
       maxTextChars: MAX_IMPORTED_TEXT_CHARS,

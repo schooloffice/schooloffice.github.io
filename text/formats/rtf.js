@@ -75,16 +75,17 @@ const ArtRtf = (() => {
       .trim();
   }
 
-  // Однобайтові знаки кодової сторінки 1251 ('xx поза основною кирилицею А–я).
-  const CP1251_EXTRA = {
-    0x84: '„', 0x85: '…', 0x91: '‘', 0x92: '’', 0x93: '“', 0x94: '”', 0x96: '–', 0x97: '—',
-    0xA5: 'Ґ', 0xA8: 'Ё', 0xAA: 'Є', 0xAB: '«', 0xAF: 'Ї', 0xB2: 'І', 0xB3: 'і', 0xB4: 'ґ',
-    0xB8: 'ё', 0xB9: '№', 0xBA: 'є', 0xBB: '»', 0xBF: 'ї'
-  };
+  // Кодування знаків 'xx: \fcharsetN шрифту → назва для TextDecoder. Інші шрифти беруть \ansicpgN
+  // файлу, а файли без нього — кирилицю. Багатобайтові письма Word пише через \uN.
+  const FONT_CHARSETS = { 77: 'macintosh', 161: 'windows-1253', 162: 'windows-1254', 163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250' };
+  const decoders = new Map();
 
-  function _decodeCp1251(code) {
-    if (code >= 0xC0 && code <= 0xFF) return String.fromCharCode(code - 0xC0 + 0x0410);
-    return CP1251_EXTRA[code] ?? '';
+  function _byteChar(hex, charset, codePage) {
+    const name = FONT_CHARSETS[charset]
+      || (/^(?:125[0-8]|874)$/.test(codePage) ? `windows-${codePage}` : /^866$/.test(codePage) ? 'ibm866' : 'windows-1251');
+    if (!decoders.has(name)) decoders.set(name, new TextDecoder(name));
+    const char = decoders.get(name).decode(new Uint8Array([parseInt(hex, 16)]));
+    return char >= ' ' ? char : '';
   }
 
   // Групи, вміст яких не є текстом документа. Групи {\*…} пропускаються так само.
@@ -103,8 +104,7 @@ const ArtRtf = (() => {
     bullet: '•', emspace: '\u2003', enspace: '\u2002'
   };
   // Типовий вигляд аркуша (.page-content у style.css): його не записуємо в стилі тексту.
-  const DEFAULT_FONT = 'Times New Roman';
-  const DEFAULT_HALF_POINTS = 28;
+  const { DEFAULT_FONT, DEFAULT_HALF_POINTS } = ArtDocxImport;
   const HEADING_HALF_POINTS = [0, 56, 43, 35, 29];
   // Розмір, який має текст RTF без \fsN.
   const RTF_HALF_POINTS = 24;
@@ -168,7 +168,7 @@ const ArtRtf = (() => {
         entry.name += _unicodeChar(number);
         token.lastIndex = _skipFallback(source, token.lastIndex, 1);
       } else if (word) entry.words[word] = number === undefined ? 1 : Number(number);
-      else if (hex) entry.name += _decodeCp1251(parseInt(hex, 16));
+      else if (hex) entry.name += _byteChar(hex, entry.words.fcharset);
       else if (brace === '{' && /^\{\s*\\\*/.test(source.slice(match.index, match.index + 8))) token.lastIndex = _groupEnd(source, match.index);
       else if (brace === '}' && entry.name.trim()) push();
       else if (text) {
@@ -185,8 +185,8 @@ const ArtRtf = (() => {
   function _readFonts(source) {
     const fonts = new Map();
     _tableEntries(source, 'fonttbl').forEach(({ words, name }) => {
-      const clean = name.replace(/ (?:CYR|CE|Greek|Tur|Baltic|\((?:Hebrew|Arabic|Vietnamese)\))$/i, '');
-      if (words.f !== undefined && /^[\p{L}\p{N} _.\-]{1,60}$/u.test(clean)) fonts.set(words.f, clean);
+      const clean = ArtDocxImport.fontName(name.replace(/ (?:CYR|CE|Greek|Tur|Baltic|\((?:Hebrew|Arabic|Vietnamese)\))$/i, ''));
+      if (words.f !== undefined) fonts.set(words.f, { name: clean, charset: words.fcharset });
     });
     return fonts;
   }
@@ -218,6 +218,7 @@ const ArtRtf = (() => {
     const fonts = _readFonts(source);
     const colors = _readColors(source);
     const styles = _readStyles(source);
+    const codePage = /\\ansicpg(\d+)/.exec(source)?.[1];
     const defaultFont = Number(/\\deff(\d+)/.exec(source)?.[1] ?? -1);
     const template = document.createElement('template');
     const root = template.content;
@@ -247,7 +248,7 @@ const ArtRtf = (() => {
     const textWrappers = () => {
       const heading = Number(/^h(\d)$/.exec(blockTag())?.[1] || 0);
       const css = [];
-      const font = fonts.get(state.font ?? defaultFont);
+      const font = fonts.get(state.font ?? defaultFont)?.name;
       const background = colors[state.highlight] || colors[state.shading];
       if (font && font !== DEFAULT_FONT) css.push(`font-family:'${font}'`);
       if (state.size > 0 && state.size !== (HEADING_HALF_POINTS[heading] || DEFAULT_HALF_POINTS)) css.push(`font-size:${state.size / 2}pt`);
@@ -301,8 +302,7 @@ const ArtRtf = (() => {
         // Кінець рядка у файлі RTF не є текстом, а знак табуляції — це \tab.
         addText(text.replace(/[\r\n]/g, '').replace(/\t/g, SYMBOL_WORDS.tab));
       } else if (hex !== undefined) {
-        // Escaped символи 'xx — однобайтові знаки кодової сторінки 1251.
-        addText(_decodeCp1251(parseInt(hex, 16)));
+        addText(_byteChar(hex, fonts.get(state.font ?? defaultFont)?.charset, codePage));
       } else if (brace === '{') {
         destination.lastIndex = match.index;
         const group = destination.exec(source)?.[1];
@@ -391,7 +391,7 @@ const ArtRtf = (() => {
     div.innerHTML = html;
     let body = '';
     const documentPage = _sectionSettings(null, meta);
-    const context = { tocTabTwips: _contentWidthTwips(meta), section: documentPage, fonts: [DEFAULT_FONT, 'Arial', 'Calibri'], colors: ['0;0;0'] };
+    const context = { tocTabTwips: _contentWidthTwips(meta), section: documentPage, fonts: [DEFAULT_FONT, 'Arial', 'Calibri'], colors: ['000000'] };
     div.childNodes.forEach(n => { body += _nodeToRtf(n, context); });
     const bands = _headerFooterRtf(meta.headerFooter);
 
@@ -400,7 +400,7 @@ const ArtRtf = (() => {
       '{\\fonttbl',
       ...context.fonts.map((name, index) => `{\\f${index}${{ 'Times New Roman': '\\froman', Arial: '\\fswiss', Calibri: '\\fswiss' }[name] || '\\fnil'}\\fcharset204 ${_encodeRtf(name)};}`),
       '}',
-      `{\\colortbl;${context.colors.map(color => color.split(';').map((part, index) => `\\${['red', 'green', 'blue'][index]}${part}`).join('') + ';').join('')}}`,
+      `{\\colortbl;${context.colors.map(color => ['red', 'green', 'blue'].map((word, index) => `\\${word}${parseInt(color.slice(index * 2, index * 2 + 2), 16)}`).join('') + ';').join('')}}`,
       // Стилі потрібні, щоб Word і редактор упізнали заголовки й цитати.
       `{\\stylesheet{\\s0\\f0\\fs${DEFAULT_HALF_POINTS} Normal;}${[1, 2, 3, 4].map(level => `{\\s${level}${HEADING_SPACING[level]}\\outlinelevel${level - 1}\\b\\f0\\fs${HEADING_HALF_POINTS[level]}\\sbasedon0\\snext0 heading ${level};}`).join('')}{\\s${QUOTE_STYLE}\\li720\\sa160\\f0\\fs${DEFAULT_HALF_POINTS}\\sbasedon0\\snext0 Quote;}}`,
       `\\widowctrl\\hyphauto\\f0\\fs${DEFAULT_HALF_POINTS}`,
@@ -422,14 +422,6 @@ const ArtRtf = (() => {
     return index >= 0 ? index : list.push(value) - 1;
   }
 
-  // Колір CSS → «r;g;b»; прозорий чи незрозумілий — порожній рядок.
-  function _rgb(value) {
-    const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
-    if (hex) return hex.slice(1).map(part => parseInt(part, 16)).join(';');
-    const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?/i.exec(value);
-    return rgb && Number(rgb[4] ?? 1) > 0 ? rgb.slice(1, 4).map(part => Math.min(255, Number(part))).join(';') : '';
-  }
-
   // Шрифт, розмір і кольори самого елемента керівними словами. Знятий колір (initial, transparent)
   // скасовує колір зовнішнього елемента. Колір під текстом пишемо заливкою символів: виділення
   // (\highlight) Word показує лише шістнадцятьма своїми кольорами.
@@ -437,15 +429,15 @@ const ArtRtf = (() => {
     const style = node.style;
     if (!style || !context.fonts) return '';
     let words = '';
-    const font = style.fontFamily.split(',')[0].replace(/["'{}\\;]/g, '').trim();
+    const font = ArtDocxImport.fontName(style.fontFamily);
     if (font && !/^(?:initial|inherit|unset|revert)$/i.test(font)) words += `\\f${_tableIndex(context.fonts, font)}`;
-    const size = /^([\d.]+)(pt|px)$/.exec(style.fontSize);
-    if (size) words += `\\fs${Math.max(2, Math.round(Number(size[1]) * (size[2] === 'pt' ? 2 : 1.5)))}`;
-    const color = _rgb(style.color);
+    const size = ArtDocx.cssToHalfPoints(style.fontSize);
+    if (size) words += `\\fs${size}`;
+    const color = ArtDocx.cssColorToHex(style.color);
     if (color) words += `\\cf${_tableIndex(context.colors, color) + 1}`;
     else if (style.color === 'initial') words += '\\cf0';
     if (!/^t[dh]$/i.test(node.tagName)) {
-      const background = _rgb(style.backgroundColor);
+      const background = ArtDocx.cssColorToHex(style.backgroundColor);
       if (background) {
         const index = _tableIndex(context.colors, background) + 1;
         words += `\\chshdng0\\chcbpat${index}\\cb${index}`;

@@ -229,6 +229,9 @@
         looks.broken = await readRtf('це не RTF').then(() => '', error => error.message);
         const cut = await importRtf(new win.File([rtf.slice(0, -40)], 'cut.rtf'));
         looks.cut = { notices: cut.meta.notices || [], first: describe(cut.html)[0] };
+        // Кодування 'xx задає шрифт (238 — центральноєвропейський), а без нього — \ansicpg файлу.
+        looks.charsets = lines(await readRtf(String.raw`{\rtf1\ansi\ansicpg1251\deff0{\fonttbl{\f0\fcharset204 Times New Roman;}{\f1\fcharset238 Times New Roman CE;}}\fs28 \'88\'95\'bf{\f1 \'b3\'e6}\'bf\par}`))
+          .concat(lines(await readRtf(String.raw`{\rtf1\ansi\ansicpg1252 caf\'e9\par}`))).join('|');
         // Назва шрифту з файлу не може дописати свій CSS чи атрибут.
         looks.hostile = await readRtf(String.raw`{\rtf1\deff0{\fonttbl{\f0 x';background:url(https://example.org/a)"><img src=x>;}}\fs28 t}`);
       } catch (error) {
@@ -274,7 +277,8 @@
           check('RTF import rejects a file that is not RTF in plain words', /RTF/.test(looks.broken) && /пошкоджен/.test(looks.broken)),
           check('RTF import opens a cut-off file and says so',
             !!looks.cut && looks.cut.first === looks.source[0] && looks.cut.notices.some(note => /обірван/.test(note))),
-          check('RTF import ignores a font name that carries markup', looks.hostile === '<p>t</p>'),
+          check('RTF import decodes characters by font charset and file code page', looks.charsets === '€•їłćї|café'),
+          check('RTF import ignores a font name that carries markup', looks.hostile === '<p><span style="font-family:\'x\'">t</span></p>'),
           check('RTF import leaves no unclosed font-size spans',
             roundTrip.spans === 0 && crafted.spans === 0)
         ]

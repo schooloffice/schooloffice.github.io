@@ -960,5 +960,5 @@ const ArtDocxImport = (() => {
     return { build, sections };
   }
 
-  return { read, HIGHLIGHTS, SINGLE_LINE_HEIGHT, limits: LIMITS };
+  return { read, fontName: _fontName, HIGHLIGHTS, SINGLE_LINE_HEIGHT, DEFAULT_FONT, DEFAULT_HALF_POINTS, limits: LIMITS };
 })();
