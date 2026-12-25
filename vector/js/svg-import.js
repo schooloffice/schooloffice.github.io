@@ -8,7 +8,7 @@ window.ArtVector = window.ArtVector || {};
 // що й project-файл. Небезпечний, пошкоджений або надто складний файл відхиляється цілком;
 // непідтримане пропускається чи спрощується з точним попередженням.
 (() => {
-  const { constants, projectIo } = window.ArtVector;
+  const { constants, projectIo, geometry } = window.ArtVector;
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -66,11 +66,11 @@ window.ArtVector = window.ArtVector || {};
 
   const WARNINGS = {
     curves: n => `Контури з кривими або дугами пропущено: ${n}`,
-    'ellipse-polygon': n => `Повернуті або скошені еліпси перетворено на багатокутники: ${n}`,
+    'ellipse-polygon': n => `Скошені еліпси перетворено на багатокутники: ${n}`,
     holes: n => `Отвори в складених контурах зафарбовано: ${n}`,
     'filled-open': n => `Незамкнені залиті контури й ламані замкнено: ${n}`,
     rounded: n => `Скруглення кутів прямокутників спрощено: ${n}`,
-    'text-rotated': n => `Повернутий, скошений або віддзеркалений текст пропущено: ${n}`,
+    'text-rotated': n => `Скошений або віддзеркалений текст пропущено: ${n}`,
     'text-scaled': n => `Нерівномірно розтягнутий текст спрощено до рівномірного розміру: ${n}`,
     'text-font': n => `Шрифт і накреслення тексту замінено типовими: ${n}`,
     'text-anchor': n => `Вирівнювання тексту за центром або правим краєм не перенесено: ${n}`,
@@ -81,6 +81,8 @@ window.ArtVector = window.ArtVector || {};
     'paint-ref': n => `Посилання на відсутню заливку не перенесено: ${n}`,
     color: n => `Невідомі кольори замінено типовими: ${n}`,
     'split-opacity': n => `Різну прозорість заливки й контуру зведено до однієї: ${n}`,
+    'deep-groups': n => `Надто глибоко вкладені групи розкладено на рівень вище: ${n}`,
+    'many-groups': () => `Групи розкладено на окремі об'єкти: разом із групами їх понад ${projectIo.LIMITS.MAX_OBJECTS}`,
     markers: n => `Маркери на початку й у вузлах ліній, а також на ламаних і контурах не перенесено: ${n}`,
     'marker-arrow': n => `Власні наконечники ліній замінено типовою стрілкою: ${n}`,
     css: n => `Правила CSS у <style>, крім селекторів класів, не застосовано: ${n}`,
@@ -387,6 +389,13 @@ window.ArtVector = window.ArtVector || {};
   // Прямокутник після такого перетворення лишається прямокутником зі сторонами вздовж осей.
   const isAxisAligned = m => (nearZero(m[1], m) && nearZero(m[2], m)) || (nearZero(m[0], m) && nearZero(m[3], m));
 
+  // Кут (градуси), якщо перетворення — лише перенос, рівномірний масштаб і поворот; інакше null.
+  function rotationOf(m) {
+    const tolerance = 1e-6 * matrixScale(m);
+    if (Math.abs(m[0] - m[3]) > tolerance || Math.abs(m[1] + m[2]) > tolerance) return null;
+    return geometry.normalizeAngle(Math.atan2(m[1], m[0]) * 180 / Math.PI);
+  }
+
   function transformStep(name, args) {
     if (!args) return null;
     const count = args.length;
@@ -661,11 +670,27 @@ window.ArtVector = window.ArtVector || {};
     return { ...base, type: candidate.type, x: round(shape.x), y: round(shape.y), w: round(shape.w), h: round(shape.h) };
   }
 
-  function pointsObject(points, closed, paint, base, ctx) {
+  // Повернуту фігуру власний експорт пише з transform="rotate(…)": знімаємо поворот, упізнаємо
+  // фігуру й повертаємо її центр на місце.
+  function classifyRotated(points, base, m) {
+    const angle = rotationOf(m);
+    if (!angle) return null;
+    const origin = { x: 0, y: 0 };
+    const shape = classifyPolygon(points.map(point => geometry.rotatePoint(point, origin, -angle)), base);
+    return shape && placeRotated(shape, geometry.rotatePoint(geometry.boxCenter(shape), origin, angle), angle);
+  }
+
+  function placeRotated(shape, center, angle) {
+    const placed = { ...shape, x: round(center.x - shape.w / 2), y: round(center.y - shape.h / 2) };
+    geometry.setRotation(placed, angle);
+    return placed;
+  }
+
+  function pointsObject(points, closed, paint, base, ctx, m) {
     if (closed || paint.hasFill) {
       if (points.length >= 3) {
         if (!closed && paint.hasStroke) ctx.warn('filled-open');
-        return classifyPolygon(points, base) || { ...base, type: 'polygon', points };
+        return classifyRotated(points, base, m) || classifyPolygon(points, base) || { ...base, type: 'polygon', points };
       }
       if (points.length < 2 || !paint.hasStroke) return null;
     }
@@ -702,7 +727,8 @@ window.ArtVector = window.ArtVector || {};
 
   function pushObject(ctx, object) {
     const limits = projectIo.LIMITS;
-    if (ctx.objects.length >= limits.MAX_OBJECTS) fail('too-complex', `понад ${limits.MAX_OBJECTS} об'єктів`);
+    ctx.count += 1;
+    if (ctx.count > limits.MAX_OBJECTS) fail('too-complex', `понад ${limits.MAX_OBJECTS} об'єктів`);
     if (object.points) {
       if (object.points.length > limits.MAX_PEN_POINTS) fail('too-complex', `понад ${limits.MAX_PEN_POINTS} точок в одній фігурі`);
       ctx.totalPoints += object.points.length;
@@ -711,10 +737,54 @@ window.ArtVector = window.ArtVector || {};
     ctx.objects.push(object);
   }
 
+  // Елемент <g> з кількома фігурами стає групою, з однією — самою фігурою.
+  function convertGroup(element, state, ctx) {
+    const outer = ctx.objects;
+    ctx.objects = [];
+    walk(element, state, ctx);
+    const members = ctx.objects;
+    ctx.objects = outer;
+    if (members.length < 2) {
+      outer.push(...members);
+      return;
+    }
+    const allHidden = members.every(member => member.hidden);
+    const group = {
+      type: 'group',
+      name: titleOf(element),
+      hidden: allHidden,
+      locked: false,
+      // Прихована група ховає членів сама: показана в панелі «Об'єкти», вона має з'явитися вся.
+      objects: allHidden ? members.map(member => ({ ...member, hidden: false })) : members
+    };
+    if (geometry.groupDepth(group) > projectIo.LIMITS.MAX_GROUP_DEPTH) {
+      ctx.warn('deep-groups');
+      outer.push(...members);
+      return;
+    }
+    if (element.hasAttribute('data-vector-group')) ctx.ownGroups.add(group);
+    outer.push(group);
+  }
+
+  // Inkscape, Excel та інші загортають увесь малюнок в один <g> (шар, перенос): це не група
+  // учня, тож така зовнішня обгортка знімається. Групу з власного експорту видно за позначкою.
+  function importedObjects(ctx) {
+    let objects = ctx.objects;
+    while (objects.length === 1 && geometry.isGroup(objects[0]) && !ctx.ownGroups.has(objects[0])) {
+      objects = geometry.releaseMembers(objects[0]);
+    }
+    if (geometry.flatten(objects).length > projectIo.LIMITS.MAX_OBJECTS) {
+      ctx.warn('many-groups');
+      const release = obj => (geometry.isGroup(obj) ? geometry.releaseMembers(obj).flatMap(release) : [obj]);
+      objects = objects.flatMap(release);
+    }
+    return objects;
+  }
+
   // Білий прямокутник на все полотно першим елементом — це фон (так пише і власний експорт):
   // полотно вже біле, тож окремим об'єктом він не стає.
   function isBackground(object, ctx) {
-    return ctx.objects.length === 0 && object.type === 'rect' && object.fill === '#ffffff' && object.stroke === 'none'
+    return ctx.count === 0 && object.type === 'rect' && object.fill === '#ffffff' && object.stroke === 'none'
       && object.opacity === 100 && !object.hidden
       && object.x <= 1 && object.y <= 1
       && object.x + object.w >= ctx.viewport.canvasWidth - 1 && object.y + object.h >= ctx.viewport.canvasHeight - 1;
@@ -742,6 +812,10 @@ window.ArtVector = window.ArtVector || {};
       const left = Math.min(...xs);
       const top = Math.min(...ys);
       object = { ...base, type: 'rect', x: round(left), y: round(top), w: round(Math.max(...xs) - left), h: round(Math.max(...ys) - top) };
+    } else if (rotationOf(m) !== null) {
+      const factor = matrixScale(m);
+      object = placeRotated({ ...base, type: 'rect', w: round(width * factor), h: round(height * factor) },
+        apply(m, x + width / 2, y + height / 2), rotationOf(m));
     } else {
       object = { ...base, type: 'polygon', points: corners.map(roundPoint) };
     }
@@ -787,6 +861,11 @@ window.ArtVector = window.ArtVector || {};
         w: round(halfWidth * 2),
         h: round(halfHeight * 2)
       });
+    }
+    if (rotationOf(m) !== null) {
+      const factor = matrixScale(m);
+      return pushObject(ctx, placeRotated({ ...base, type: 'ellipse', w: round(rx * 2 * factor), h: round(ry * 2 * factor) },
+        apply(m, cx, cy), rotationOf(m)));
     }
     ctx.warn('ellipse-polygon');
     const points = [];
@@ -836,7 +915,7 @@ window.ArtVector = window.ArtVector || {};
     if (!paint.hasFill && !paint.hasStroke) return ctx.warn('invisible');
     const raw = parsePointList(element.getAttribute('points'));
     const points = cleanPoints(raw.map(point => roundPoint(apply(state.ctm, point.x, point.y))), closed);
-    const object = pointsObject(points, closed, paint, baseObject(element, state, paint), ctx);
+    const object = pointsObject(points, closed, paint, baseObject(element, state, paint), ctx, state.ctm);
     if (!object) return undefined;
     warnPathMarkers(state, ctx);
     return pushObject(ctx, object);
@@ -867,7 +946,7 @@ window.ArtVector = window.ArtVector || {};
     }
     let added = false;
     for (const part of parts) {
-      const object = pointsObject(part.points, part.closed, paint, baseObject(element, state, paint), ctx);
+      const object = pointsObject(part.points, part.closed, paint, baseObject(element, state, paint), ctx, state.ctm);
       if (!object) continue;
       pushObject(ctx, object);
       added = true;
@@ -910,7 +989,9 @@ window.ArtVector = window.ArtVector || {};
     const m = state.ctm;
     const lines = textLines(element, state, ctx);
     if (!lines.length) return undefined;
-    if (!(nearZero(m[1], m) && nearZero(m[2], m) && m[0] > 0 && m[3] > 0)) return ctx.warn('text-rotated');
+    const angle = rotationOf(m);
+    const upright = nearZero(m[1], m) && nearZero(m[2], m) && m[0] > 0 && m[3] > 0;
+    if (!upright && angle === null) return ctx.warn('text-rotated');
 
     const firstSpan = Array.from(element.children).find(child => child.localName === 'tspan' && child.namespaceURI === SVG_NS);
     const spanState = firstSpan ? childState(firstSpan, state, ctx) || state : state;
@@ -929,8 +1010,8 @@ window.ArtVector = window.ArtVector || {};
 
     const sizeValue = String(spanState.style['font-size'] || '16').trim().toLowerCase();
     const parsedSize = FONT_SIZE_KEYWORDS[sizeValue] ?? parseLength(sizeValue, 16);
-    const fontSize = (parsedSize > 0 ? parsedSize : 16) * Math.sqrt(m[0] * m[3]);
-    if (Math.abs(m[0] - m[3]) > 0.01 * Math.max(m[0], m[3])) ctx.warn('text-scaled');
+    const fontSize = (parsedSize > 0 ? parsedSize : 16) * matrixScale(m);
+    if (angle === null && Math.abs(m[0] - m[3]) > 0.01 * Math.max(m[0], m[3])) ctx.warn('text-scaled');
 
     const paint = paintOf(spanState, ctx);
     if (!paint.hasFill && !paint.hasStroke) return ctx.warn('invisible');
@@ -939,7 +1020,7 @@ window.ArtVector = window.ArtVector || {};
     if (/^(?:middle|end)$/.test(String(spanState.style['text-anchor'] || '').trim())) ctx.warn('text-anchor');
 
     const position = roundPoint(apply(m, x, y));
-    return pushObject(ctx, {
+    const object = {
       ...baseObject(element, state, paint),
       hidden: isHidden(spanState),
       type: 'text',
@@ -947,7 +1028,9 @@ window.ArtVector = window.ArtVector || {};
       y: position.y,
       fontSize: round(fontSize),
       text: lines.join('\n')
-    });
+    };
+    geometry.setRotation(object, angle || 0);
+    return pushObject(ctx, object);
   }
 
   function walk(parent, parentState, ctx) {
@@ -972,7 +1055,7 @@ window.ArtVector = window.ArtVector || {};
       switch (name) {
         case 'g':
         case 'a':
-          walk(element, state, ctx);
+          convertGroup(element, state, ctx);
           break;
         case 'rect':
           convertRect(element, state, ctx);
@@ -1024,6 +1107,9 @@ window.ArtVector = window.ArtVector || {};
       ids,
       classRules: new Map(),
       objects: [],
+      // Фігур в усьому файлі: ctx.objects — лише члени поточного <g>.
+      count: 0,
+      ownGroups: new Set(),
       totalPoints: 0,
       notes: [],
       unknown: new Set(),
@@ -1064,7 +1150,7 @@ window.ArtVector = window.ArtVector || {};
         fileName,
         canvasWidth: ctx.viewport.canvasWidth,
         canvasHeight: ctx.viewport.canvasHeight,
-        objects: ctx.objects
+        objects: importedObjects(ctx)
       });
       if (!payload) fail('too-complex', 'малюнок перевищує межі проєкту');
       return {
@@ -1072,7 +1158,7 @@ window.ArtVector = window.ArtVector || {};
         reason: null,
         payload,
         report: {
-          objects: payload.objects.length,
+          objects: geometry.leaves(payload.objects).length,
           canvasWidth: payload.canvasWidth,
           canvasHeight: payload.canvasHeight,
           warnings: ctx.warnings()

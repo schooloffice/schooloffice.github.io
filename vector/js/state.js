@@ -22,7 +22,15 @@ window.ArtVector = window.ArtVector || {};
     currentFontSize: 32,
 
     objects: [],
-    selectedObjectId: null,
+    // Вибрані об'єкти верхнього рівня. Члени групи окремо не вибираються.
+    selectedIds: [],
+    // Останній вибраний; запис замінює весь вибір одним об'єктом (або знімає його).
+    get selectedObjectId() {
+      return this.selectedIds[this.selectedIds.length - 1] || null;
+    },
+    set selectedObjectId(id) {
+      this.selectedIds = id ? [id] : [];
+    },
     draftObject: null,
     interaction: null,
     clipboard: null,

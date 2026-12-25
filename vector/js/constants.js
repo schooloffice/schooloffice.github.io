@@ -11,6 +11,8 @@ window.ArtVector.constants = {
   DEFAULT_CANVAS_HEIGHT: 700,
   GRID_SIZE: 20,
   MIN_SHAPE_SIZE: 12,
+  // Крок повороту (градуси), коли ввімкнено прив'язку або натиснуто Shift.
+  ROTATION_STEP: 15,
   MIN_TEXT_SIZE: 12,
   MIN_PEN_SIZE: 8,
   ZOOM_STEPS: [0.5, 0.75, 1, 1.25, 1.5, 2],
@@ -50,6 +52,9 @@ window.ArtVector.constants = {
   LINE_TYPES: ['line', 'arrow'],
   // Об'єкти з довільними вузлами: олівець (незамкнений контур) і багатокутник з імпорту SVG.
   POINT_TYPES: ['pen', 'polygon'],
+  // Дозволений діапазон розміру тексту: спільний для валідатора й масштабування груп.
+  MIN_FONT_SIZE: 4,
+  MAX_FONT_SIZE: 400,
   // Типові назви в панелі «Об'єкти».
   OBJECT_LABELS: {
     rect: 'Прямокутник',
@@ -61,10 +66,12 @@ window.ArtVector.constants = {
     arrow: 'Стрілка',
     pen: 'Малюнок олівцем',
     polygon: 'Багатокутник',
-    text: 'Текст'
+    text: 'Текст',
+    group: 'Група'
   },
   // Іконки панелі «Об'єкти» для типів, яких немає серед інструментів.
   OBJECT_ICONS: {
-    polygon: 'fa-solid fa-draw-polygon'
+    polygon: 'fa-solid fa-draw-polygon',
+    group: 'fa-solid fa-object-group'
   }
 };

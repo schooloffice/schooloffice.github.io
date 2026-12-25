@@ -719,6 +719,7 @@ body.panel-objects .panel-common { display: none; }
   pointer-events: none;
 }
 .selection-handle,
+.selection-rotate,
 .selection-endpoint {
   fill: #ffffff;
   stroke: var(--accent);
@@ -727,7 +728,13 @@ body.panel-objects .panel-common { display: none; }
   cursor: pointer;
 }
 .selection-endpoint,
-.selection-handle { pointer-events: all; }
+.selection-handle,
+.selection-rotate { pointer-events: all; }
+.selection-rotate { cursor: grab; }
+.selection-marquee {
+  fill: var(--accent);
+  fill-opacity: .08;
+}
 
 
 .statusbar {
