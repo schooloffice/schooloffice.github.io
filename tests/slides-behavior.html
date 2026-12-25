@@ -1931,6 +1931,62 @@
       await waitFor(() => reloadedDoc.querySelector('#fileName')?.textContent === draftMarker, 'draft restored after reload', 6000);
       checks.push(check('draft restores after reload (hydration)', reloadedDoc.querySelector('#fileName')?.textContent === draftMarker));
 
+      // Друк і PDF: один механізм — друк браузера, де кожен слайд є окремим аркушем зі справжнім текстом.
+      await loadFrame('about:blank');
+      await clearDraft();
+      const printPixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      await saveDraft({ schemaVersion: 1, fileName: 'Друк презентації', currentSlideId: 'p2', slides: [
+        { id: 'p1', background: '#1e3a8a', elements: [{ type: 'text', content: 'Перший слайд', x: 80, y: 80, w: 600, h: 80 }, { type: 'image', content: printPixel, x: 80, y: 200, w: 100, h: 100 }] },
+        { id: 'p2', background: '#ffffff', elements: [{ type: 'shape', shape: 'rect', content: 'Другий слайд', x: 80, y: 80, w: 400, h: 200 }] },
+        { id: 'p3', background: '#ffffff', elements: [{ type: 'text', content: 'Введіть заголовок', placeholder: 'Введіть заголовок', isPlaceholder: true, x: 80, y: 80, w: 600, h: 80 }] }
+      ] });
+      await loadFrame('../slides/index.html?print=1');
+      const printDoc = frame.contentDocument;
+      const printWin = frame.contentWindow;
+      await waitFor(() => typeof printWin.SlidesApp?.boot === 'function', 'print boot');
+      await waitFor(() => printDoc.querySelector('#fileName')?.textContent === 'Друк презентації', 'print draft restored', 6000);
+      const deck = () => printDoc.querySelector('.print-deck');
+      const editorTitle = printDoc.title;
+      const prints = [];
+      let popups = 0;
+      printWin.open = () => { popups += 1; return null; };
+      // Як справжній браузер: beforeprint → знімок сторінки → afterprint.
+      printWin.print = () => {
+        printWin.dispatchEvent(new printWin.Event('beforeprint'));
+        const pages = [...(deck()?.children || [])];
+        prints.push({
+          count: pages.length,
+          texts: pages.map(page => page.textContent.trim()),
+          backgrounds: pages.map(page => page.style.background),
+          imagesReady: pages.length > 0 && [...deck().querySelectorAll('img')].every(img => img.complete && img.naturalWidth > 0),
+          title: printDoc.title
+        });
+        printWin.dispatchEvent(new printWin.Event('afterprint'));
+      };
+      const printMenu = action => printDoc.querySelector(`.menu-item[data-action="${action}"]`).click();
+
+      printMenu('print');
+      await waitFor(() => prints.length === 1, 'print command opens the browser print dialog of the editor page');
+      checks.push(check('print puts every slide on its own sheet as real text', prints[0].count === 3 && prints[0].texts[0] === 'Перший слайд' && prints[0].texts[1] === 'Другий слайд' && prints[0].texts[2] === ''));
+      checks.push(check('print keeps slide backgrounds and waits for images', prints[0].backgrounds[0] === 'rgb(30, 58, 138)' && prints[0].imagesReady));
+      checks.push(check('print names the PDF after the presentation and cleans up', prints[0].title === 'Друк презентації' && printDoc.title === editorTitle && !deck() && popups === 0));
+
+      printMenu('export-pdf');
+      await waitFor(() => printDoc.querySelector('#modalOverlay').classList.contains('active'), 'pdf export explains the print dialog first');
+      checks.push(check('pdf export tells the pupil to pick Save as PDF', prints.length === 1 && printDoc.querySelector('#modalText').textContent.includes('«Зберегти як PDF»')));
+      printDoc.querySelector('#modalConfirm').click();
+      await waitFor(() => prints.length === 2, 'pdf export opens the print dialog after confirmation');
+      checks.push(check('pdf export prints the same sheets without a raster library', prints[1].count === 3 && typeof printWin.html2pdf === 'undefined' && !printDoc.querySelector('script[src*="html2pdf"]')));
+
+      printDoc.dispatchEvent(new printWin.KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true }));
+      await waitFor(() => prints.length === 3, 'Ctrl+P prints the slides');
+      printDoc.querySelector('.menu-item[data-action="new-slide"]').click();
+      printWin.print();
+      checks.push(check('the browser own print menu prints current slides too', prints[3].count === 4 && !deck()));
+
+      const printRules = [...printDoc.styleSheets].flatMap(sheet => [...sheet.cssRules]).filter(rule => rule instanceof printWin.CSSPageRule);
+      checks.push(check('print page has the slide size without margins', printRules.length === 1 && printRules[0].style.size === '960px 540px' && printRules[0].style.margin === '0px'));
+
       result.className = 'pass';
       result.textContent = checks.join('\n') + '\n\nPASSED';
       document.body.dataset.slidesBehavior = 'passed';
