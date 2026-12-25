@@ -14,7 +14,7 @@
   --success: #15803d;
   --danger: #b91c1c;
   --shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
-  --header-h: 42px;
+  --header-h: 40px;
   --menubar-h: 34px;
   --toolbar-h: 50px;
   --statusbar-h: 26px;
@@ -35,7 +35,7 @@ body {
   overflow: hidden;
   background: var(--workspace);
   color: var(--slate);
-  font-family: 'Nunito Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--office-font-family-base);
 }
 
 button,
@@ -59,100 +59,7 @@ button {
   background: #fff7ed;
   color: #9a3412;
   text-align: center;
-  font-weight: 800;
-}
-
-.app-header {
-  height: var(--header-h);
-  background: var(--accent);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 .7rem;
-  gap: .6rem;
-  flex-shrink: 0;
-}
-
-.header-left,
-.header-right,
-.file-name-wrap {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  min-width: 0;
-}
-
-.back-link {
-  width: 30px;
-  height: 30px;
-  border-radius: .45rem;
-  background: rgba(255, 255, 255, .18);
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  flex-shrink: 0;
-}
-
-.back-link:hover {
-  background: rgba(255, 255, 255, .26);
-}
-
-.app-logo {
-  font-family: 'Nunito', sans-serif;
-  font-weight: 900;
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  gap: .4rem;
-  white-space: nowrap;
-}
-
-#dirtyDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #facc15;
-  display: none;
-  flex-shrink: 0;
-}
-
-#fileName {
-  font-size: .82rem;
-  font-weight: 800;
-  border-bottom: 1px dashed rgba(255, 255, 255, .55);
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 220px;
-}
-
-#fileName:hover {
-  border-color: #fff;
-}
-
-.filename-input {
-  min-width: 120px;
-  max-width: 240px;
-  font-size: .82rem;
-  font-weight: 800;
-  padding: .12rem .4rem;
-  color: #fff;
-  background: rgba(255, 255, 255, .14);
-  border: 1px solid rgba(255, 255, 255, .6);
-  border-radius: .4rem;
-  outline: none;
-}
-
-#saveBadge {
-  font-size: .74rem;
-  font-weight: 800;
-  /* #dcfce7 на червоній шапці давав 4.40:1. */
-  color: #fff;
-  white-space: nowrap;
+  font-weight: 600;
 }
 
 .menubar {
@@ -176,9 +83,9 @@ button {
   background: transparent;
   color: var(--slate);
   font-size: .82rem;
-  font-weight: 700;
+  font-weight: 400;
   padding: 0 .76rem;
-  border-radius: .3rem;
+  border-radius: var(--office-radius-sm);
 }
 
 .menu-title:hover,
@@ -195,7 +102,7 @@ button {
   min-width: 240px;
   background: var(--surface);
   border: 1.5px solid var(--border);
-  border-radius: .6rem;
+  border-radius: var(--office-radius-md);
   box-shadow: var(--shadow);
   padding: .3rem;
   z-index: 200;
@@ -214,9 +121,9 @@ button {
   justify-content: space-between;
   gap: .7rem;
   padding: .48rem .7rem;
-  border-radius: .42rem;
+  border-radius: var(--office-radius-sm);
   font-size: .82rem;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--slate);
   text-align: left;
 }
@@ -235,7 +142,7 @@ button {
 .shortcut {
   font-size: .68rem;
   color: var(--slate-3);
-  font-weight: 800;
+  font-weight: 400;
 }
 
 .menu-sep,
@@ -274,7 +181,7 @@ button {
 .mini-btn {
   width: 34px;
   height: 34px;
-  border-radius: .55rem;
+  border-radius: var(--office-radius-md);
   border: 1px solid transparent;
   background: transparent;
   color: var(--slate-2);
@@ -299,17 +206,17 @@ button {
 
 .tb-select {
   height: 34px;
-  border-radius: .55rem;
+  border-radius: var(--office-radius-md);
   border: 1px solid var(--border-strong);
   background: #fff;
   color: var(--slate);
   font-size: .8rem;
-  font-weight: 700;
+  font-weight: 400;
   padding: 0 .75rem;
 }
 
 .tb-num {
-  width: 56px;
+  width: 46px;
   padding: 0 .35rem;
   text-align: center;
 }
@@ -361,15 +268,15 @@ button {
 }
 
 .sidebar-title {
-  font-family: 'Nunito', sans-serif;
+  font-family: var(--office-font-family-base);
   font-size: .95rem;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .sidebar-subtitle {
   font-size: .72rem;
   color: var(--slate-3);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .sidebar-actions {
@@ -377,22 +284,6 @@ button {
   gap: .25rem;
 }
 
-.primary-btn {
-  width: 100%;
-  border: 0;
-  border-radius: .7rem;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 800;
-  font-size: .84rem;
-  padding: .76rem 1rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .55rem;
-}
-
-.primary-btn:hover,
 .modal-btn.primary:hover {
   background: var(--accent-dark);
 }
@@ -408,7 +299,7 @@ button {
 
 .slide-card {
   border: 1px solid var(--border);
-  border-radius: .9rem;
+  border-radius: var(--office-radius-lg);
   padding: .65rem;
   background: #fff;
   transition: border-color .12s ease, box-shadow .12s ease;
@@ -429,7 +320,7 @@ button {
 
 .slide-card-title {
   font-size: .75rem;
-  font-weight: 900;
+  font-weight: 600;
   color: var(--slate-2);
   text-transform: uppercase;
   letter-spacing: .04em;
@@ -446,7 +337,7 @@ button {
   aspect-ratio: 960 / 540;
   background: #fff;
   border: 1px solid var(--border-strong);
-  border-radius: .5rem;
+  border-radius: 0;
   overflow: hidden;
   position: relative;
   container-type: size;
@@ -503,7 +394,7 @@ button {
 
 .notes-label {
   font-size: .76rem;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--slate-3, #64748b);
 }
 
@@ -511,7 +402,7 @@ button {
   flex: 1;
   resize: none;
   border: 1px solid var(--border-strong, #cbd5e1);
-  border-radius: .5rem;
+  border-radius: var(--office-radius-sm);
   padding: 8px 10px;
   font: inherit;
   font-size: .95rem;
@@ -561,7 +452,7 @@ button {
   height: 540px;
   background: #fff;
   border: 1px solid var(--border-strong);
-  border-radius: .9rem;
+  border-radius: 0;
   box-shadow: 0 18px 36px rgba(15, 23, 42, 0.12);
   position: relative;
   overflow: hidden;
@@ -575,13 +466,13 @@ button {
   min-width: 52px;
   height: 30px;
   padding: 0 .6rem;
-  border-radius: .38rem;
+  border-radius: var(--office-radius-sm);
   border: 1.5px solid var(--border-strong);
   background: var(--surface, #fff);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
+  font-weight: 400;
   font-size: .8rem;
 }
 
@@ -785,7 +676,7 @@ ol.text-element {
 .destructive-warning {
   padding: 8px;
   border: 1px solid #dc2626;
-  border-radius: 6px;
+  border-radius: var(--office-radius-sm);
   background: #fef2f2;
   color: #991b1b;
 }
@@ -810,7 +701,7 @@ ol.text-element {
   margin: 0;
   padding: 8px;
   border: 1px solid var(--border, #cbd5e1);
-  border-radius: 6px;
+  border-radius: var(--office-radius-sm);
 }
 
 .table-range-properties legend {
@@ -920,7 +811,7 @@ ol.shape-text-element {
 .slide-card:focus-visible {
   outline: 3px solid var(--accent, #2563eb);
   outline-offset: 2px;
-  border-radius: .5rem;
+  border-radius: var(--office-radius-sm);
 }
 
 .resize-handle {
@@ -1017,7 +908,7 @@ ol.shape-text-element {
   width: min(320px, calc(100% - 2rem));
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: .9rem;
+  border-radius: var(--office-radius-lg);
   box-shadow: var(--shadow);
   z-index: 50;
   padding: .9rem;
@@ -1033,7 +924,7 @@ ol.shape-text-element {
 
 .color-popover-title {
   font-size: .82rem;
-  font-weight: 900;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .04em;
 }
@@ -1041,7 +932,7 @@ ol.shape-text-element {
 .color-popover-hint {
   font-size: .74rem;
   color: var(--slate-3);
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .color-grid {
@@ -1074,7 +965,7 @@ ol.shape-text-element {
   display: grid;
   gap: .35rem;
   font-size: .75rem;
-  font-weight: 800;
+  font-weight: 400;
   color: var(--slate-2);
 }
 
@@ -1082,7 +973,7 @@ ol.shape-text-element {
   width: 100%;
   height: 40px;
   border: 1px solid var(--border-strong);
-  border-radius: .65rem;
+  border-radius: var(--office-radius-md);
   background: #fff;
   padding: 4px;
 }
@@ -1100,7 +991,7 @@ ol.shape-text-element {
 .modal-box {
   width: min(540px, 100%);
   background: #fff;
-  border-radius: 1rem;
+  border-radius: var(--office-radius-lg);
   box-shadow: 0 18px 50px rgba(15, 23, 42, .18);
   padding: 1rem;
 }
@@ -1123,9 +1014,9 @@ ol.shape-text-element {
 }
 
 .modal-title {
-  font-family: 'Nunito', sans-serif;
+  font-family: var(--office-font-family-base);
   font-size: 1rem;
-  font-weight: 900;
+  font-weight: 600;
   margin-bottom: .3rem;
 }
 
@@ -1133,7 +1024,7 @@ ol.shape-text-element {
   font-size: .9rem;
   line-height: 1.45;
   color: var(--slate-2);
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .modal-body {
@@ -1150,9 +1041,9 @@ ol.shape-text-element {
 .modal-btn {
   min-width: 120px;
   border: 0;
-  border-radius: .7rem;
+  border-radius: var(--office-radius-lg);
   padding: .78rem 1rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .modal-btn.primary {
@@ -1177,7 +1068,7 @@ ol.shape-text-element {
 
 .input-like {
   width: 100%;
-  border-radius: .7rem;
+  border-radius: var(--office-radius-lg);
   border: 1px solid var(--border-strong);
   background: #fff;
   padding: .84rem .95rem;
@@ -1185,13 +1076,13 @@ ol.shape-text-element {
 
 .helper-text {
   font-size: .76rem;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--slate-3);
 }
 
 .form-error {
   font-size: .8rem;
-  font-weight: 700;
+  font-weight: 400;
   color: #dc2626;
 }
 
@@ -1276,7 +1167,7 @@ ol.shape-text-element {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
+  font-weight: 400;
   font-size: .9rem;
   color: var(--slate, #334155);
 }
@@ -1294,7 +1185,7 @@ ol.shape-text-element {
   gap: 8px;
   padding: 8px;
   border: 2px solid var(--border-strong, #cbd5e1);
-  border-radius: .6rem;
+  border-radius: var(--office-radius-md);
   background: #fff;
   cursor: pointer;
   font: inherit;
@@ -1311,7 +1202,7 @@ ol.shape-text-element {
   gap: 4px;
   height: 56px;
   padding: 8px;
-  border-radius: .4rem;
+  border-radius: var(--office-radius-sm);
   border: 1px solid #e2e8f0;
 }
 
@@ -1324,7 +1215,7 @@ ol.shape-text-element {
 
 .theme-name {
   font-size: .85rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--slate, #334155);
   text-align: center;
 }
@@ -1339,10 +1230,10 @@ ol.shape-text-element {
   justify-content: center;
   gap: 8px;
   border: 2px dashed #94a3b8;
-  border-radius: 10px;
+  border-radius: var(--office-radius-md);
   background: #f8fafc;
   color: #64748b;
-  font-weight: 700;
+  font-weight: 400;
   font-size: .95rem;
   box-sizing: border-box;
 }
@@ -1364,7 +1255,7 @@ ol.shape-text-element {
   gap: 8px;
   padding: 8px;
   border: 2px solid var(--border-strong, #cbd5e1);
-  border-radius: .6rem;
+  border-radius: var(--office-radius-md);
   background: #fff;
   cursor: pointer;
   font: inherit;
@@ -1380,7 +1271,7 @@ ol.shape-text-element {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: .35rem;
+  border-radius: var(--office-radius-sm);
   border: 1px solid #e2e8f0;
   background: #fff;
   overflow: hidden;
@@ -1402,17 +1293,17 @@ ol.shape-text-element {
 
 .layout-name {
   font-size: .85rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--slate, #334155);
   text-align: center;
 }
 
 .link-button {
-  border: 1px dashed var(--border-strong);
-  background: var(--surface-soft);
-  border-radius: .8rem;
+  border: 1px solid var(--border-strong);
+  background: #fff;
+  border-radius: var(--office-radius-lg);
   padding: .95rem 1rem;
-  font-weight: 800;
+  font-weight: 400;
   color: var(--slate-2);
   display: inline-flex;
   align-items: center;
@@ -1496,13 +1387,13 @@ ol.shape-text-element {
   display: grid;
   gap: 6px;
   color: var(--slate);
-  font-weight: 800;
+  font-weight: 400;
 }
 
 .transition-form select {
   min-height: 40px;
   border: 1px solid var(--border-strong);
-  border-radius: .55rem;
+  border-radius: var(--office-radius-md);
   padding: 7px 10px;
   background: #fff;
   color: var(--slate);
@@ -1573,7 +1464,7 @@ ol.shape-text-element {
   margin-bottom: 24px;
   color: #cbd5e1;
   font-size: 1.1rem;
-  font-weight: 800;
+  font-weight: 400;
 }
 
 .presenter-section + .presenter-section {
@@ -1584,7 +1475,7 @@ ol.shape-text-element {
   margin-bottom: 8px;
   color: #94a3b8;
   font-size: .78rem;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: .05em;
   text-transform: uppercase;
 }
@@ -1596,7 +1487,7 @@ ol.shape-text-element {
   display: grid;
   place-items: center;
   border: 1px solid #334155;
-  border-radius: .6rem;
+  border-radius: var(--office-radius-md);
   background: #0f172a;
   color: #94a3b8;
   overflow: hidden;
@@ -1609,7 +1500,7 @@ ol.shape-text-element {
   min-height: 160px;
   padding: 14px;
   border: 1px solid #334155;
-  border-radius: .6rem;
+  border-radius: var(--office-radius-md);
   background: #0f172a;
   color: #e2e8f0;
   font-size: 1rem;
@@ -1628,7 +1519,7 @@ ol.shape-text-element {
   transform: translateX(-50%);
   color: rgba(255, 255, 255, 0.85);
   font-size: .78rem;
-  font-weight: 800;
+  font-weight: 400;
 }
 
 .statusbar {
@@ -1640,7 +1531,7 @@ ol.shape-text-element {
   justify-content: space-between;
   padding: 0 .8rem;
   font-size: .72rem;
-  font-weight: 800;
+  font-weight: 400;
   letter-spacing: .03em;
 }
 
@@ -1651,12 +1542,12 @@ ol.shape-text-element {
 
 .template-btn {
   width: 100%;
-  border-radius: .8rem;
+  border-radius: var(--office-radius-lg);
   border: 1px solid var(--border-strong);
   background: var(--surface-soft);
   padding: .95rem 1rem;
   text-align: left;
-  font-weight: 800;
+  font-weight: 400;
   color: var(--slate);
 }
 
@@ -1669,7 +1560,7 @@ ol.shape-text-element {
 .template-title {
   display: block;
   font-size: .88rem;
-  font-weight: 900;
+  font-weight: 600;
   margin-bottom: .2rem;
 }
 
@@ -1790,7 +1681,7 @@ ol.shape-text-element {
   width: 32px;
   height: 32px;
   min-width: 32px;
-  border-radius: .38rem;
+  border-radius: var(--office-radius-sm);
   border: 1.5px solid transparent;
 }
 
@@ -1807,7 +1698,7 @@ ol.shape-text-element {
 
 .tb-select {
   height: 32px;
-  border-radius: .38rem;
+  border-radius: var(--office-radius-sm);
   padding: 0 .7rem;
 }
 
@@ -1832,7 +1723,7 @@ ol.shape-text-element {
 .slide-card {
   position: relative;
   padding: .55rem;
-  border-radius: .85rem;
+  border-radius: var(--office-radius-lg);
 }
 
 .slide-card.drag-over {
@@ -1893,14 +1784,8 @@ ol.shape-text-element {
   gap: .55rem;
 }
 
-.primary-btn {
-  border-radius: .7rem;
-  padding: .68rem .95rem;
-  font-size: .82rem;
-}
-
 .link-button {
-  border-radius: .7rem;
+  border-radius: var(--office-radius-lg);
   padding: .72rem .95rem;
   font-size: .82rem;
 }
@@ -1914,7 +1799,7 @@ ol.shape-text-element {
 }
 
 .stage {
-  border-radius: .8rem;
+  border-radius: 0;
 }
 
 .stage-element {
@@ -1937,7 +1822,7 @@ ol.shape-text-element {
   right: auto;
   width: 290px;
   padding: .8rem;
-  border-radius: .8rem;
+  border-radius: var(--office-radius-lg);
   z-index: 120;
 }
 
@@ -1956,7 +1841,7 @@ ol.shape-text-element {
   background: var(--surface-soft);
   color: var(--slate-2);
   font-size: .74rem;
-  font-weight: 800;
+  font-weight: 400;
 }
 
 .color-mode-btn.active {
@@ -2034,7 +1919,7 @@ ol.shape-text-element {
 
 .slide-card {
   padding: .42rem;
-  border-radius: .75rem;
+  border-radius: var(--office-radius-lg);
 }
 
 .slide-card-head {
@@ -2089,16 +1974,11 @@ ol.shape-text-element {
   height: 24px;
   min-width: 24px;
   border-width: 1px;
-  border-radius: .32rem;
+  border-radius: var(--office-radius-sm);
 }
 
 .mini-btn i {
   font-size: .72rem;
-}
-
-.primary-btn {
-  padding: .64rem .85rem;
-  font-size: .8rem;
 }
 
 .link-button {
@@ -2135,7 +2015,7 @@ ol.shape-text-element {
 
 .slide-card {
   padding: .32rem .42rem;
-  border-radius: .72rem;
+  border-radius: var(--office-radius-lg);
 }
 
 .slide-card-head {
@@ -2149,7 +2029,7 @@ ol.shape-text-element {
 
 .slide-card-title {
   font-size: .68rem;
-  font-weight: 900;
+  font-weight: 600;
   letter-spacing: .03em;
   color: var(--slate-3);
   text-transform: uppercase;
@@ -2169,7 +2049,7 @@ ol.shape-text-element {
   width: 20px;
   height: 20px;
   min-width: 20px;
-  border-radius: .28rem;
+  border-radius: var(--office-radius-sm);
 }
 
 .mini-btn i {
@@ -2225,7 +2105,7 @@ ol.shape-text-element {
   margin: 0;
   gap: .25rem;
   padding: .16rem .2rem;
-  border-radius: .5rem;
+  border-radius: var(--office-radius-sm);
   background: rgba(255, 255, 255, .96);
   box-shadow: 0 2px 8px rgba(15, 23, 42, .2);
   opacity: 0;
@@ -2276,7 +2156,7 @@ ol.shape-text-element {
 
   .slide-card-title-wrap {
     padding: .12rem .22rem;
-    border-radius: .45rem;
+    border-radius: var(--office-radius-sm);
     background: rgba(255, 255, 255, .96);
     box-shadow: 0 2px 8px rgba(15, 23, 42, .2);
     pointer-events: auto;
@@ -2293,7 +2173,7 @@ ol.shape-text-element {
     justify-content: space-around;
     gap: .2rem;
     padding: .2rem;
-    border-radius: .45rem;
+    border-radius: var(--office-radius-sm);
     background: rgba(255, 255, 255, .96);
     box-shadow: 0 2px 8px rgba(15, 23, 42, .2);
     pointer-events: auto;
@@ -2303,7 +2183,7 @@ ol.shape-text-element {
     width: 36px;
     height: 36px;
     min-width: 36px;
-    border-radius: .45rem;
+    border-radius: var(--office-radius-sm);
   }
 
   .slide-card-actions .mini-btn i { font-size: .9rem; }

@@ -58,7 +58,7 @@ function rebuildGrid(requestedRange = null) {
   const table = document.getElementById('grid');
   if (table) {
     table.setAttribute('role', 'grid');
-    table.setAttribute('aria-label', 'Таблиця даних. Використовуй стрілки для навігації, Enter або F2 для редагування.');
+    table.setAttribute('aria-label', 'Таблиця даних. Використовуйте стрілки для навігації, Enter або F2 для редагування.');
   }
 
   const thCorner = document.createElement('th');
@@ -89,7 +89,7 @@ function rebuildGrid(requestedRange = null) {
     th.textContent = COLS[c];
     th.dataset.col = String(c);
     th.setAttribute('scope', 'col');
-    th.setAttribute('aria-label', `Колонка ${COLS[c]}. Клацни, щоб виділити всю колонку.`);
+    th.setAttribute('aria-label', `Колонка ${COLS[c]}. Клацніть, щоб виділити всю колонку.`);
 
     const handle = document.createElement('div');
     handle.className = 'resize-handle';
@@ -147,7 +147,7 @@ function rebuildGrid(requestedRange = null) {
     rowTh.title = `Виділити рядок ${r}`;
     rowTh.setAttribute('scope', 'row');
     rowTh.dataset.row = String(r);
-    rowTh.setAttribute('aria-label', `Рядок ${r}. Клацни, щоб виділити весь рядок.`);
+    rowTh.setAttribute('aria-label', `Рядок ${r}. Клацніть, щоб виділити весь рядок.`);
     rowTh.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       selStart = { c: 0, r };
@@ -638,7 +638,7 @@ function positionFillHandle() {
   if (!fillHandleEl) {
     fillHandleEl = document.createElement('div');
     fillHandleEl.className = 'fill-handle';
-    fillHandleEl.title = 'Перетягни, щоб заповнити';
+    fillHandleEl.title = 'Перетягніть, щоб заповнити';
     fillHandleEl.addEventListener('mousedown', startFill);
     gridWrap.appendChild(fillHandleEl);
   }

@@ -536,10 +536,10 @@
       checks.push(check('Undo restores placeholder styling (is-placeholder)', !!restoredPh && restoredPh.classList.contains('is-placeholder')));
 
       // Автозбереження ЧЕРНЕТКИ асинхронне — чекаємо його завершення, а не
-      // фіксовану паузу. Після нього бейдж ФАЙЛА має лишатися "Є зміни".
+      // фіксовану паузу. Після нього стан ФАЙЛА має лишатися «Не збережено».
       await waitFor(() => /Чернетку збережено/.test(doc.querySelector('#statusRight').textContent), 'autosave persists draft', 5000);
       checks.push(check('autosave reports draft (not file) saved', /Чернетку збережено/.test(doc.querySelector('#statusRight').textContent)));
-      checks.push(check('autosave keeps the file marked dirty', doc.querySelector('#saveBadge').textContent.trim() === 'Є зміни'));
+      checks.push(check('autosave keeps the file marked dirty', doc.querySelector('[data-office-save-state]').textContent === 'Не збережено'));
       clickAction('insert-rect');
       clickAction('save-project');
       await wait(500);

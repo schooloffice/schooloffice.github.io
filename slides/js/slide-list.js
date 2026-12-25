@@ -63,8 +63,8 @@ export function renderSlideList({
     const dragHandle = document.createElement('button');
     dragHandle.type = 'button';
     dragHandle.className = 'slide-drag-handle';
-    dragHandle.title = 'Перетягни, щоб змінити порядок';
-    dragHandle.innerHTML = '<i class="fa-solid fa-grip-vertical"></i>';
+    dragHandle.title = 'Перетягніть, щоб змінити порядок';
+    dragHandle.innerHTML = '<i class="oi oi-grip-vertical"></i>';
     dragHandle.draggable = true;
     dragHandle.addEventListener('dragstart', startDrag);
     dragHandle.addEventListener('click', event => event.stopPropagation());
@@ -76,10 +76,10 @@ export function renderSlideList({
 
     const cardActions = document.createElement('div');
     cardActions.className = 'slide-card-actions';
-    cardActions.appendChild(makeMiniAction('fa-solid fa-arrow-up', 'Перемістити вгору', () => moveSlideById(slide.id, -1, moveSlide)));
-    cardActions.appendChild(makeMiniAction('fa-solid fa-arrow-down', 'Перемістити вниз', () => moveSlideById(slide.id, 1, moveSlide)));
-    cardActions.appendChild(makeMiniAction('fa-regular fa-copy', 'Дублювати слайд', () => duplicateSlide(slide.id)));
-    cardActions.appendChild(makeMiniAction('fa-regular fa-trash-can', 'Видалити слайд', () => confirmDeleteSlide(slide.id)));
+    cardActions.appendChild(makeMiniAction('oi oi-arrow-up', 'Перемістити вгору', () => moveSlideById(slide.id, -1, moveSlide)));
+    cardActions.appendChild(makeMiniAction('oi oi-arrow-down', 'Перемістити вниз', () => moveSlideById(slide.id, 1, moveSlide)));
+    cardActions.appendChild(makeMiniAction('oi oi-copy', 'Дублювати слайд', () => duplicateSlide(slide.id)));
+    cardActions.appendChild(makeMiniAction('oi oi-trash-2', 'Видалити слайд', () => confirmDeleteSlide(slide.id)));
 
     head.append(titleWrap, cardActions);
 

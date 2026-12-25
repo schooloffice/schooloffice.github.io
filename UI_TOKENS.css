@@ -1,18 +1,19 @@
 ﻿:root {
   /* Typography */
-  --office-font-family-base: "Nunito", "Nunito Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --office-font-family-base: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Noto Sans", sans-serif;
   --office-font-size-menu: 13px;
   --office-font-size-toolbar: 13px;
   --office-font-size-statusbar: 12px;
   --office-font-size-label: 12px;
   --office-font-size-body: 14px;
-  --office-font-weight-ui: 700;
-  --office-font-weight-strong: 800;
+  --office-font-weight-ui: 400;
+  --office-font-weight-strong: 600;
   --office-line-height-tight: 1.2;
   --office-line-height-normal: 1.4;
 
   /* Layout heights */
-  --office-header-height: 44px;
+  --office-header-height: 40px;
+  --office-header-strip: 3px;
   --office-menu-height: 34px;
   --office-toolbar-height: 50px;
   --office-contextbar-height: 38px;
@@ -25,9 +26,9 @@
   --office-input-height: 34px;
   --office-divider-height: 22px;
   --office-control-min-width: 34px;
-  --office-radius-sm: 6px;
-  --office-radius-md: 8px;
-  --office-radius-lg: 10px;
+  --office-radius-sm: 3px;
+  --office-radius-md: 4px;
+  --office-radius-lg: 6px;
 
   /* Spacing */
   --office-space-2: 2px;
@@ -53,6 +54,7 @@
   /* Neutrals */
   --office-color-bg-app: #f4f7fb;
   --office-color-bg-shell: #ffffff;
+  --office-color-bg-header: #f3f4f6;
   --office-color-bg-toolbar: #f8fafc;
   --office-color-bg-context: #f5f7fb;
   --office-color-bg-statusbar: #eef2f7;
@@ -76,7 +78,7 @@
   --office-color-success: #15803d;
   --office-color-warning: #b45309;
 
-  /* Service accents: shell header puts white text on them, so each keeps >= 4.5:1 with #fff */
+  /* Service accents: header strip and icon; primary buttons put white text on them, so each keeps >= 4.5:1 with #fff */
   --office-accent-text: #2563eb;
   --office-accent-tables: #15803d;
   --office-accent-paint: #b45309;
@@ -118,8 +120,9 @@
   align-items: center;
   gap: var(--office-space-10);
   padding: 0 var(--office-shell-inline-padding);
-  color: #fff;
-  background: var(--office-accent);
+  color: var(--office-color-text);
+  background: var(--office-color-bg-header);
+  border-bottom: var(--office-header-strip) solid var(--office-accent);
 }
 
 .office-menubar,
@@ -310,7 +313,7 @@
   padding: 0 10px;
   border-radius: var(--office-radius-sm);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--office-font-weight-ui);
   color: var(--office-color-text);
 }
 

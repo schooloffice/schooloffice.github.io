@@ -75,10 +75,16 @@ function Send-Response {
   )
 
   $locationHeader = if ($Location) { "Location: $Location`r`n" } else { '' }
-  $headers = "HTTP/1.1 $Status $StatusText`r`n${locationHeader}${ExtraHeaders}Content-Type: $ContentType`r`nContent-Length: $($Body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
-  [void]$Socket.Send([Text.Encoding]::ASCII.GetBytes($headers))
-  if ($Body.Length -gt 0) {
-    [void]$Socket.Send($Body)
+  $connectionHeader = if ($script:keepAlive) { 'keep-alive' } else { 'close' }
+  $headers = "HTTP/1.1 $Status $StatusText`r`n${locationHeader}${ExtraHeaders}Content-Type: $ContentType`r`nContent-Length: $($Body.Length)`r`nCache-Control: no-store`r`nConnection: $connectionHeader`r`n`r`n"
+  $headerBytes = [Text.Encoding]::ASCII.GetBytes($headers)
+  # Заголовки й тіло одним записом: окремі дрібні записи в постійному з'єднанні чекали б на підтвердження.
+  $message = New-Object byte[] ($headerBytes.Length + $Body.Length)
+  [Buffer]::BlockCopy($headerBytes, 0, $message, 0, $headerBytes.Length)
+  [Buffer]::BlockCopy($Body, 0, $message, $headerBytes.Length, $Body.Length)
+  $sent = 0
+  while ($sent -lt $message.Length) {
+    $sent += $Socket.Send($message, $sent, $message.Length - $sent, [System.Net.Sockets.SocketFlags]::None)
   }
 }
 
@@ -151,6 +157,7 @@ function Invoke-Request {
     Send-Response $Socket 200 'OK' $bytes $contentType '' $extraHeaders
   } catch {
     Write-RequestLog "aborted GET ${urlPath}: $($_.Exception.GetBaseException().Message)"
+    $script:keepAlive = $false
   }
 }
 
@@ -158,6 +165,11 @@ function Invoke-Request {
 # чекає на порожні. Раніше блокуюче читання спекулятивного з'єднання Chrome затримувало всі
 # інші запити до 3 с, а після тайм-ауту закривало сокет, яким браузер згодом надсилав запит, —
 # скрипт сторінки лишався незавантаженим і проявлявся як ReferenceError.
+#
+# З'єднання постійні (keep-alive). Коли сервер закривав їх після кожного файлу, закритий порт ще кілька
+# хвилин лишався зайнятим (TIME_WAIT). Кілька прогонів поспіль забирали всі порти Windows, Chrome діставав
+# net::ERR_NO_BUFFER_SPACE, і якийсь скрипт редактора не завантажувався.
+$keepAlive = $false
 $connections = New-Object 'System.Collections.Generic.Dictionary[System.Net.Sockets.Socket,object]'
 $chunk = New-Object byte[] 8192
 
@@ -186,6 +198,7 @@ try {
         while ($listener.Pending()) {
           $accepted = $listener.AcceptSocket()
           $accepted.SendTimeout = 30000
+          $accepted.NoDelay = $true
           $connections[$accepted] = [pscustomobject]@{ Buffer = New-Object System.IO.MemoryStream; LastActivity = $now }
         }
         continue
@@ -204,17 +217,23 @@ try {
         $state.Buffer.Write($chunk, 0, $read)
         $state.LastActivity = $now
         $request = [Text.Encoding]::ASCII.GetString($state.Buffer.GetBuffer(), 0, [int]$state.Buffer.Length)
-        if ($request.IndexOf("`r`n`r`n") -lt 0) {
+        $requestEnd = $request.IndexOf("`r`n`r`n")
+        if ($requestEnd -lt 0) {
           if ($state.Buffer.Length -gt 65536) {
             Write-RequestLog '431 request headers too large'
+            $script:keepAlive = $false
             Send-Text $socket 431 'Request Header Fields Too Large'
             Close-Connection $socket
           }
           continue
         }
 
-        Invoke-Request $socket $request
-        Close-Connection $socket
+        # Інший метод може мати тіло, якого сервер не читає, а два запити в одному пакеті браузер не шле:
+        # в обох випадках відповідаємо й закриваємо з'єднання.
+        $script:keepAlive = $request.StartsWith('GET ') -and $requestEnd + 4 -eq $request.Length -and $request -notmatch '(?im)^Connection:\s*close'
+        $state.Buffer.SetLength(0)
+        Invoke-Request $socket $request.Substring(0, $requestEnd)
+        if (-not $script:keepAlive) { Close-Connection $socket }
       } catch {
         # Помилка одного з'єднання (обрив клієнтом тощо) не зупиняє сервер.
         Write-RequestLog "connection error: $($_.Exception.GetBaseException().Message)"

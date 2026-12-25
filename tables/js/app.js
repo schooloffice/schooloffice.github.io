@@ -195,6 +195,12 @@ async function initTablesEditor() {
         window.print();
         return;
       }
+      const toggle = { b: 'style-text-bold', i: 'style-text-italic', u: 'style-text-underline' }[key];
+      if (toggle && !e.shiftKey && !e.altKey && !document.activeElement?.closest('[role="dialog"], .modal')) {
+        e.preventDefault();
+        applyToggleClass(toggle);
+        return;
+      }
       // Ctrl+C / Ctrl+X / Ctrl+V не скасовуємо: їх виконують нативні події copy/cut/paste
       // (див. initNativeClipboard), яким не потрібен дозвіл на буфер обміну.
     }
@@ -300,23 +306,13 @@ async function initTablesEditor() {
   // ---- Storage overflow/warning events ----
   window.addEventListener('storage-overflow', (e) => {
     const mb = (e.detail.bytes / 1024 / 1024).toFixed(1);
-    showInfoModal(`⚠️ Таблиця завелика (${mb} МБ) — автозбереження заблоковано!
-Збережи дані вручну через кнопку "Зберегти CSV".`);
+    showInfoModal(`Таблиця завелика (${mb} МБ) — автозбереження вимкнено.
+Збережіть дані вручну командою «Файл → Зберегти».`);
   });
 
   window.addEventListener('storage-warning', (e) => {
     const mb = (e.detail.bytes / 1024 / 1024).toFixed(1);
-    const badge = document.getElementById('saveBadge');
-    if (badge) {
-      badge.textContent = `⚠️ Багато даних (${mb} МБ)`;
-      badge.style.color = '#f59e0b';
-      badge.style.opacity = 1;
-      setTimeout(() => {
-        badge.style.opacity = 0;
-        badge.textContent = 'Збережено';
-        badge.style.color = '';
-      }, 3000);
-    }
+    announce(`Багато даних (${mb} МБ). Збережіть таблицю у файл.`);
   });
 
   // ---- Touch support (планшети / телефони) ----

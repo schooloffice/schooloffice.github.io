@@ -81,6 +81,7 @@ const ArtEditor = (() => {
     ArtState.on('change:dirty', dirty => {
       const dot = document.getElementById('dirtyDot');
       if (dot) dot.style.display = dirty ? 'inline-block' : 'none';
+      window.OfficeUI?.setSaveState(dirty);
     });
     ArtState.on('change:orientation', _applyOrientation);
     ArtState.on('change:zoom', _applyZoom);
@@ -100,7 +101,9 @@ const ArtEditor = (() => {
 
     _buildEmptyDocument();
     _applyOrientation(ArtState.get('orientation'));
+    if (window.innerWidth <= 860) ArtState.set('zoom', _narrowZoom());
     _applyZoom(ArtState.get('zoom'));
+    window.OfficeUI?.bindZoom({ get: () => ArtState.get('zoom'), set: setZoom });
     ArtState.set('spellcheck', _readSpellcheckPref());
     _applySpellcheck(ArtState.get('spellcheck'));
     _updateFileName();
@@ -265,7 +268,7 @@ const ArtEditor = (() => {
   // Зовнішня зміна геометрії сторінки (поля, розмір паперу) вимагає повного
   // перекомпонування — але без збереження позиції каретки маркерами.
   function refreshLayout() { _queueRepaginate(false); }
-  function setZoom(value) { ArtState.set('zoom', value); }
+  function setZoom(value) { ArtState.set('zoom', Math.max(25, Math.min(200, Number(value) || 100))); }
   function setSpellcheck(enabled) { ArtState.set('spellcheck', !!enabled); }
   function toggleSpellcheck() { setSpellcheck(!ArtState.get('spellcheck')); }
 
@@ -295,6 +298,12 @@ const ArtEditor = (() => {
     });
   }
 
+  // На телефоні й вузькому планшеті аркуш одразу видно на всю ширину рядка; дрібніше за 45% уже не прочитати.
+  function _narrowZoom() {
+    const page = document.querySelector('.pages-wrap')?.querySelector('.page')?.offsetWidth || 794;
+    return Math.max(45, Math.min(100, Math.floor((window.innerWidth - 16) / page * 20) * 5));
+  }
+
   function _applyZoom(pct) {
     const wrap = document.querySelector('.pages-wrap');
     if (wrap) wrap.style.setProperty('--zoom', pct / 100);
@@ -303,6 +312,7 @@ const ArtEditor = (() => {
     });
     const badge = document.getElementById('zoomBadge');
     if (badge) badge.textContent = `${pct}%`;
+    window.OfficeUI?.syncZoom();
   }
 
   function insertTable(rows, cols) {
@@ -1521,7 +1531,7 @@ const ArtEditor = (() => {
     page.className = 'page';
     const content = document.createElement('div');
     content.className = 'page-content';
-    content.dataset.placeholder = 'Почни вводити текст…';
+    content.dataset.placeholder = 'Текст документа';
     content.setAttribute('aria-label', 'Сторінка документа');
     page.appendChild(content);
     page.appendChild(_createPageChrome());
@@ -2368,10 +2378,7 @@ const ArtEditor = (() => {
   }
 
   function _flashSaved() {
-    const badge = document.getElementById('savedBadge');
-    if (!badge) return;
-    badge.style.opacity = '1';
-    setTimeout(() => badge.style.opacity = '0', 2500);
+    window.OfficeUI?.setSaveState(false, { saved: true });
   }
 
   function _validateDocumentFile(file, extension) {

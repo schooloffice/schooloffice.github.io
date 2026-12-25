@@ -14,7 +14,7 @@
   --muted: #66768a;
   --danger: #dc2626;
   --success: #15803d;
-  --header-h: 42px;
+  --header-h: 40px;
   --menubar-h: 34px;
   --status-h: 28px;
   /* Ліва колонка: вузький rail з інструментами + контекстна панель параметрів.
@@ -40,7 +40,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: 'Nunito Sans', 'Nunito', sans-serif;
+  font-family: var(--office-font-family-base);
 }
 button, input, select { font: inherit; }
 .hidden { display: none !important; }
@@ -50,105 +50,8 @@ button, input, select { font: inherit; }
   background: #fee2e2;
   color: #991b1b;
   text-align: center;
-  font-weight: 800;
+  font-weight: 600;
 }
-
-.app-header {
-  height: var(--header-h);
-  background: var(--accent);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
-  flex-shrink: 0;
-}
-.header-left, .header-right, .file-name-wrap {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.back-link {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255,255,255,.18);
-  color: #fff;
-  text-decoration: none;
-}
-.back-link:hover { background: rgba(255,255,255,.28); }
-.app-logo {
-  font-family: 'Nunito', sans-serif;
-  font-size: 1.04rem;
-  font-weight: 900;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-#dirtyDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: #fde047;
-  opacity: 0;
-  transition: opacity .2s ease;
-}
-#fileName {
-  max-width: 220px;
-  padding-bottom: 1px;
-  border-bottom: 1px dashed rgba(255,255,255,.55);
-  font-size: .88rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#saveBadge {
-  font-size: .75rem;
-  font-weight: 800;
-  color: #fefce8;
-  opacity: 0;
-  transition: opacity .25s ease;
-}
-/* Зберегти / скасувати / повернути живуть у header: він уже займає свою висоту,
-   тому ці дії не забирають ані рядка робочої області, ані місця в tool rail. */
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.header-btn {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, .35);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, .12);
-  color: #fff;
-  font-size: .85rem;
-  cursor: pointer;
-}
-.header-btn:hover { background: rgba(255, 255, 255, .26); border-color: rgba(255, 255, 255, .6); }
-.filename-input {
-  min-width: 140px;
-  max-width: 260px;
-  padding: 3px 8px;
-  border: 1px solid rgba(255,255,255,.55);
-  border-radius: 8px;
-  /* Темніше, а не світліше тло: білий текст поля перейменування >= 4.5:1. */
-  background: rgba(0,0,0,.18);
-  color: #fff;
-}
-.filename-input::selection { background: rgba(255,255,255,.35); }
 
 .menubar {
   min-height: var(--menubar-h);
@@ -168,7 +71,7 @@ button, input, select { font: inherit; }
   background: transparent;
   color: var(--text);
   font-size: .84rem;
-  font-weight: 700;
+  font-weight: 400;
   cursor: pointer;
 }
 .menu-title:hover,
@@ -271,11 +174,11 @@ body.panel-collapsed .properties-panel {
   gap: 3px;
   padding: 4px 2px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--office-radius-sm);
   background: transparent;
   color: var(--text);
   font-size: .6rem;
-  font-weight: 800;
+  font-weight: 400;
   line-height: 1.1;
   cursor: pointer;
   white-space: nowrap;
@@ -370,7 +273,7 @@ body.panel-collapsed .properties-panel {
   justify-content: space-between;
   gap: 8px;
   font-size: .8rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: .02em;
@@ -388,7 +291,7 @@ body.panel-collapsed .properties-panel {
   border: 1px solid var(--line-strong);
   background: #fff;
   color: var(--text);
-  font-weight: 700;
+  font-weight: 400;
 }
 .prop-select {
   width: 100%;
@@ -396,7 +299,7 @@ body.panel-collapsed .properties-panel {
   border: 1px solid var(--line-strong);
   background: #fff;
   color: var(--text);
-  font-weight: 700;
+  font-weight: 400;
   cursor: pointer;
 }
 .text-style-toggles { display: flex; gap: 6px; }
@@ -429,7 +332,7 @@ body.panel-collapsed .properties-panel {
   border: 1px solid var(--line-strong);
   background: #fff;
   color: var(--text);
-  font-weight: 800;
+  font-weight: 400;
   font-size: .78rem;
   cursor: pointer;
 }
@@ -503,7 +406,7 @@ body.panel-collapsed .properties-panel {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
+  font-weight: 400;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -552,7 +455,7 @@ body.panel-collapsed .properties-panel {
 .picker-panel-title {
   margin-bottom: 8px;
   font-size: .82rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 .picker-panel-head {
   display: flex;
@@ -585,7 +488,7 @@ body.panel-collapsed .properties-panel {
   justify-content: center;
   gap: 8px;
   padding: 8px;
-  font-weight: 700;
+  font-weight: 400;
   font-size: .8rem;
 }
 .stamp-option {
@@ -698,7 +601,7 @@ body.panel-collapsed .properties-panel {
 .color-codes div { display: flex; gap: 8px; }
 .color-codes span {
   min-width: 30px;
-  font-weight: 800;
+  font-weight: 400;
   color: var(--muted);
 }
 #binValue { font-family: 'Courier New', monospace; font-size: .66rem; word-break: break-all; }
@@ -713,7 +616,7 @@ body.panel-collapsed .properties-panel {
   align-items: center;
   gap: 8px;
   font-size: .82rem;
-  font-weight: 700;
+  font-weight: 400;
 }
 .slider-row input,
 .range-control input { width: 100%; accent-color: var(--accent); }
@@ -722,7 +625,7 @@ body.panel-collapsed .properties-panel {
 .modal-btn {
   min-height: 36px;
   padding: 0 14px;
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
 }
 .primary-btn,
@@ -737,7 +640,7 @@ body.panel-collapsed .properties-panel {
   font-size: .8rem;
 }
 .range-label {
-  font-weight: 800;
+  font-weight: 400;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -747,7 +650,7 @@ body.panel-collapsed .properties-panel {
   border: 1px solid var(--line);
   background: #fff;
   text-align: center;
-  font-weight: 800;
+  font-weight: 400;
 }
 .segmented-control {
   display: inline-flex;
@@ -760,7 +663,7 @@ body.panel-collapsed .properties-panel {
   border: none;
   border-right: 1px solid var(--line-strong);
   cursor: pointer;
-  font-weight: 700;
+  font-weight: 400;
 }
 .segmented-btn:last-child { border-right: none; }
 
@@ -803,7 +706,7 @@ body.panel-layers .panel-common { display: none; }
   gap: 4px;
   padding: 1px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--office-radius-sm);
   background: var(--panel-2);
 }
 .layer-row.active {
@@ -816,11 +719,11 @@ body.panel-layers .panel-common { display: none; }
   min-width: 0;
   padding: 4px 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--office-radius-sm);
   background: transparent;
   color: var(--text);
   font-size: .76rem;
-  font-weight: 700;
+  font-weight: 400;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -835,7 +738,7 @@ body.panel-layers .panel-common { display: none; }
   display: grid;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--office-radius-sm);
   background: var(--panel);
   color: var(--muted);
   font-size: .74rem;
@@ -852,7 +755,7 @@ body.panel-layers .panel-common { display: none; }
   margin-top: 10px;
   padding: 8px 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--office-radius-sm);
   font-size: .9rem;
 }
 :root[data-office-tools="large"] .layer-name { font-size: .9rem; padding: 7px 8px; }
@@ -985,7 +888,7 @@ body.panel-layers .panel-common { display: none; }
 #statusGuide,
 #statusZoom {
   flex: 0 0 auto;
-  font-weight: 800;
+  font-weight: 400;
 }
 #statusDetail {
   min-width: 0;
@@ -1013,7 +916,7 @@ body.panel-layers .panel-common { display: none; }
 }
 .modal-title {
   font-size: 1.08rem;
-  font-weight: 900;
+  font-weight: 600;
   margin-bottom: 6px;
 }
 .modal-text {
@@ -1040,23 +943,23 @@ body.panel-layers .panel-common { display: none; }
   padding: 6px;
   border: 1px solid var(--line-strong);
   background: #fff;
-  font-weight: 700;
+  font-weight: 400;
   font-size: .78rem;
   cursor: pointer;
 }
 .doc-preset-btn:hover { background: var(--accent-soft-2); border-color: var(--accent); }
 .doc-preset-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-dark); }
 .doc-dialog-fields { display: flex; gap: 12px; margin-bottom: 12px; }
-.doc-field { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: .8rem; font-weight: 700; color: var(--muted); }
+.doc-field { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: .8rem; font-weight: 400; color: var(--muted); }
 .doc-field input,
 .doc-field select {
   padding: 8px 10px;
   border: 1px solid var(--line-strong);
   background: #fff;
   color: var(--text);
-  font-weight: 700;
+  font-weight: 400;
 }
-.doc-dialog-bg { display: flex; gap: 16px; margin-bottom: 4px; font-size: .85rem; font-weight: 700; }
+.doc-dialog-bg { display: flex; gap: 16px; margin-bottom: 4px; font-size: .85rem; font-weight: 400; }
 .doc-bg-option { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .scale-options {
   display: grid;
@@ -1069,7 +972,7 @@ body.panel-layers .panel-common { display: none; }
   align-items: center;
   gap: 8px;
   font-size: .85rem;
-  font-weight: 800;
+  font-weight: 400;
   color: var(--text);
   cursor: pointer;
 }
@@ -1090,7 +993,7 @@ body.panel-layers .panel-common { display: none; }
   cursor: pointer;
 }
 .zoom-btn:hover { background: var(--accent-soft-2); border-color: var(--accent); }
-.zoom-btn.zoom-level { min-width: 48px; font-weight: 800; }
+.zoom-btn.zoom-level { min-width: 48px; font-weight: 400; }
 
 input:focus-visible,
 button:focus-visible,
@@ -1107,26 +1010,22 @@ button:focus-visible,
 }
 
 @media (max-width: 860px) {
-  :root { --rail-w: 56px; --panel-w: 184px; }
+  :root { --rail-w: 56px; }
   .tool-rail { padding: 6px 4px; }
   .rail-btn { min-height: 44px; font-size: .56rem; }
   .rail-tool { min-height: 46px; }
-  .statusbar { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 4px 10px; }
-  .status-left, .status-right { gap: 12px; width: 100%; flex-wrap: wrap; }
-  #statusDetail { max-width: 100%; }
+  #statusCoords, #statusGuide { display: none; }
+  /* Палець не має правої кнопки, а місця тут обмаль. */
+  .active-colors-hint { display: none; }
 }
 
 @media (max-width: 760px) {
   :root { --rail-w: 100%; }
 
   .app-header { padding-inline: 8px; }
-  .header-left, .header-right, .file-name-wrap { gap: 6px; }
-  #saveBadge { display: none; }
-  #fileName { max-width: 92px; }
   .menubar { width: 100%; min-width: 0; gap: 0; padding-inline: 4px; }
-  .menu-item-wrap { flex: 1 1 0; min-width: 0; }
+  .menu-item-wrap { flex: 1 0 auto; }
   .menu-title { width: 100%; padding-inline: 4px; }
-  .menu-item-wrap:last-child .menu-dropdown { right: 0; left: auto; }
 
   .editor-body,
   body.panel-collapsed .editor-body {
@@ -1187,7 +1086,7 @@ button:focus-visible,
     width: auto;
     max-height: min(62vh, 520px, calc(100% - var(--rail-h-mobile) - 16px));
     border: 1px solid var(--line-strong);
-    border-radius: 14px;
+    border-radius: var(--office-radius-lg);
     box-shadow: 0 18px 45px rgba(15, 23, 42, .28);
   }
 

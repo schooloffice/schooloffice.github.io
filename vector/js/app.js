@@ -1130,6 +1130,7 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function bindUi() {
+    window.OfficeUI?.bindZoom({ get: () => state.zoom * 100, set: percent => setZoom(percent / 100) });
     document.addEventListener('click', (event) => {
       const actionButton = event.target.closest('[data-action]');
       if (actionButton) {

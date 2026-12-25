@@ -65,6 +65,7 @@
     const same = picked && file && picked.file.name === file.name && picked.file.size === file.size
       && picked.file.lastModified === file.lastModified;
     place = createPlace(same ? picked.handle : null);
+    if (!file) window.OfficeUI?.setSaveState(null);
     picked = null;
   }
 

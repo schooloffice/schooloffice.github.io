@@ -120,7 +120,7 @@
           `rail=${Math.round(rail.getBoundingClientRect().width)}px`);
 
         const fingerprintBefore = documentFingerprint(doc, service);
-        const badgeBefore = doc.getElementById('saveBadge')?.textContent;
+        const badgeBefore = doc.querySelector('[data-office-save-state]')?.textContent;
         const { title } = await toggleFromViewMenu(doc);
         expect(`${service}: toggle turns the mode on and remembers it for this device`,
           root.dataset.officeTools === 'large' && toggle.getAttribute('aria-checked') === 'true'
@@ -128,7 +128,7 @@
         expect(`${service}: menu closes and focus returns to the View menu title`,
           !doc.querySelector('.menu-dropdown.open') && doc.activeElement === title, `active=${doc.activeElement?.className || doc.activeElement?.tagName}`);
         expect(`${service}: switching the mode does not change the drawing`,
-          documentFingerprint(doc, service) === fingerprintBefore && doc.getElementById('saveBadge')?.textContent === badgeBefore);
+          documentFingerprint(doc, service) === fingerprintBefore && doc.querySelector('[data-office-save-state]')?.textContent === badgeBefore);
 
         const railBox = rail.getBoundingClientRect();
         const tools = [...rail.querySelectorAll('.rail-tool')];

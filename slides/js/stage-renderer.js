@@ -80,7 +80,7 @@ function renderElementNode(element, handlers) {
     // Заповнюється через «Замінити зображення» (елемент є image) або подвійним кліком.
     const box = document.createElement('div');
     box.className = 'image-placeholder';
-    box.innerHTML = '<i class="fa-regular fa-image"></i><span>Додати зображення</span>';
+    box.innerHTML = '<i class="oi oi-image"></i><span>Додати зображення</span>';
     box.addEventListener('dblclick', event => {
       event.stopPropagation();
       handlers.selectElement(element.id);
@@ -160,16 +160,16 @@ function renderElementNode(element, handlers) {
     wrap.classList.add('has-link');
     const badge = document.createElement('span');
     badge.className = 'link-badge';
-    badge.innerHTML = '<i class="fa-solid fa-link"></i>';
+    badge.innerHTML = '<i class="oi oi-link"></i>';
     badge.title = element.link.kind === 'url' ? element.link.href : 'Перехід на слайд';
     wrap.appendChild(badge);
   }
 
   if (element.action) {
-    wrap.appendChild(createBadge('action-badge', 'fa-hand-pointer', ACTION_BADGE_TITLES[element.action.kind] || 'Дія при кліку'));
+    wrap.appendChild(createBadge('action-badge', 'oi-pointer', ACTION_BADGE_TITLES[element.action.kind] || 'Дія при кліку'));
   }
   if (element.startHidden) {
-    wrap.appendChild(createBadge('start-hidden-badge', 'fa-eye-slash', 'Прихований на початку показу'));
+    wrap.appendChild(createBadge('start-hidden-badge', 'oi-eye-off', 'Прихований на початку показу'));
   }
 
   wrap.appendChild(content);
@@ -189,7 +189,7 @@ function createBadge(className, icon, title) {
   badge.className = className;
   badge.title = title;
   const iconNode = document.createElement('i');
-  iconNode.className = `fa-solid ${icon}`;
+  iconNode.className = `oi ${icon}`;
   badge.appendChild(iconNode);
   return badge;
 }
@@ -300,7 +300,7 @@ function createHandles(element, onHandlePointerDown, onRotateHandlePointerDown) 
     const rotate = document.createElement('div');
     rotate.className = 'rotate-handle';
     rotate.dataset.handle = 'rotate';
-    rotate.title = 'Перетягни, щоб повернути';
+    rotate.title = 'Перетягніть, щоб повернути';
     rotate.addEventListener('pointerdown', event => onRotateHandlePointerDown(event, element.id));
     handles.appendChild(rotate);
   }

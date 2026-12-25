@@ -17,14 +17,14 @@
     modal.setAttribute('aria-labelledby', 'connection-label-modal-title');
     modal.innerHTML = `
       <div class="modal-content">
-        <h2 id="connection-label-modal-title"><i class="fa-solid fa-tag"></i> Підпис стрілки</h2>
-        <p>Введи довільний підпис для стрілки або залиш поле порожнім, щоб прибрати власний підпис.</p>
+        <h2 id="connection-label-modal-title"><i class="oi oi-tag"></i> Підпис стрілки</h2>
+        <p>Введіть довільний підпис для стрілки або залиште поле порожнім, щоб прибрати власний підпис.</p>
         <input id="connection-label-input" type="text" maxlength="40"
           aria-label="Підпис стрілки"
           style="width:100%;padding:12px;border:2px solid var(--light-border);border-radius:10px;font-size:16px;font-family:var(--font);font-weight:800;margin-bottom:14px;display:block;">
         <div class="modal-buttons">
           <button class="modal-btn cancel-btn" id="cancel-connection-label">Скасувати</button>
-          <button class="modal-btn ok-btn" id="save-connection-label"><i class="fa-solid fa-check"></i> Зберегти</button>
+          <button class="modal-btn ok-btn" id="save-connection-label"><i class="oi oi-check"></i> Зберегти</button>
         </div>
       </div>
     `;

@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:;">
   <title>ПЛЮС Слайди — редактор презентацій</title>
   <meta name="description" content="ПЛЮС Слайди — простий редактор презентацій для шкільного офісного пакета.">
-  <link rel="stylesheet" href="../vendor/fontawesome/css/all.min.css">
+  <link rel="stylesheet" href="../vendor/lucide/icons.css">
   <link rel="stylesheet" href="../UI_TOKENS.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="../shell-overrides.css">
@@ -25,7 +25,7 @@
   <div id="modalOverlay" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalText">
       <div class="modal-head">
-        <div id="modalIcon" class="modal-icon"><i class="fa-solid fa-circle-info"></i></div>
+        <div id="modalIcon" class="modal-icon"><i class="oi oi-info"></i></div>
         <div>
           <div id="modalTitle" class="modal-title">Повідомлення</div>
           <div id="modalText" class="modal-text"></div>
@@ -56,17 +56,17 @@
       </div>
     </aside>
     <button id="presentPrev" class="present-nav left" title="Попередній слайд" aria-label="Попередній слайд">
-      <i class="fa-solid fa-chevron-left"></i>
+      <i class="oi oi-chevron-left"></i>
     </button>
     <button id="presentNext" class="present-nav right" title="Наступний слайд" aria-label="Наступний слайд">
-      <i class="fa-solid fa-chevron-right"></i>
+      <i class="oi oi-chevron-right"></i>
     </button>
     <button id="presentClose" class="present-close" title="Закрити показ" aria-label="Закрити показ">
-      <i class="fa-solid fa-xmark"></i>
+      <i class="oi oi-x"></i>
     </button>
     <button id="presentModeToggle" class="present-mode-toggle" title="Перемкнути режим доповідача"
       aria-label="Перемкнути режим доповідача">
-      <i class="fa-solid fa-person-chalkboard"></i>
+      <i class="oi oi-presentation"></i>
     </button>
     <div id="presentHint" class="present-hint">← → або пробіл — перемикати • P — режим доповідача • N — нотатки • Esc — вихід</div>
     <div id="presentNotes" class="present-notes hidden" aria-live="polite" aria-label="Нотатки доповідача"></div>
@@ -75,16 +75,14 @@
   <header class="app-header office-header">
     <div class="header-left">
       <a href="../" class="back-link" aria-label="Повернутися до Офіс ПЛЮС" title="Офіс ПЛЮС">
-        <i class="fa-solid fa-arrow-left"></i>
+        <i class="oi oi-arrow-left"></i>
       </a>
-      <div class="app-logo"><i class="fa-solid fa-person-chalkboard"></i> ПЛЮС Слайди</div>
+      <div class="app-logo"><i class="oi oi-presentation"></i> ПЛЮС Слайди</div>
       <div class="file-name-wrap">
         <span id="dirtyDot" aria-hidden="true" title="Є незбережені зміни"></span>
         <span id="fileName" role="button" tabindex="0" title="Перейменувати презентацію">моя презентація</span>
+        <span class="office-save-state" data-office-save-state aria-live="polite"></span>
       </div>
-    </div>
-    <div class="header-right">
-      <span id="saveBadge">Збережено ✓</span>
     </div>
   </header>
 
@@ -92,54 +90,54 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="file" aria-haspopup="true" aria-expanded="false">Файл</button>
       <div class="menu-dropdown" data-menu="file" role="menu">
-        <button class="menu-item" data-action="new-project"><span><i class="fa-solid fa-file-circle-plus fa-fw"></i>
+        <button class="menu-item" data-action="new-project"><span><i class="oi oi-file-plus"></i>
             Нова презентація</span><span class="shortcut">Ctrl+N</span></button>
-        <button class="menu-item" data-action="open-project"><span><i class="fa-solid fa-folder-open fa-fw"></i>
+        <button class="menu-item" data-action="open-project"><span><i class="oi oi-folder-open"></i>
             Відкрити…</span><span class="shortcut">Ctrl+O</span></button>
-        <button class="menu-item" data-action="open-starter"><span><i class="fa-solid fa-lightbulb fa-fw"></i>
+        <button class="menu-item" data-action="open-starter"><span><i class="oi oi-lightbulb"></i>
             Відкрити приклад</span></button>
-        <button class="menu-item" data-action="import-pptx"><span><i class="fa-solid fa-file-import fa-fw"></i>
-            Імпорт PPTX (пілот)…</span></button>
-        <button class="menu-item" data-action="save-project"><span><i class="fa-solid fa-floppy-disk fa-fw"></i>
+        <button class="menu-item" data-action="import-pptx"><span><i class="oi oi-file-input"></i>
+            Імпорт PPTX…</span></button>
+        <button class="menu-item" data-action="save-project"><span><i class="oi oi-save"></i>
             Зберегти файл</span><span class="shortcut">Ctrl+S</span></button>
-        <button class="menu-item" data-action="save-project-as"><span><i class="fa-solid fa-copy fa-fw"></i>
+        <button class="menu-item" data-action="save-project-as"><span><i class="oi oi-copy"></i>
             Зберегти як…</span><span class="shortcut">Ctrl+Shift+S</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="export-pdf"><span><i class="fa-solid fa-file-pdf fa-fw"></i> Експорт у
+        <button class="menu-item" data-action="export-pdf"><span><i class="oi oi-file-text"></i> Експорт у
             PDF…</span></button>
-        <button class="menu-item" data-action="export-pptx"><span><i class="fa-solid fa-file-powerpoint fa-fw"></i>
+        <button class="menu-item" data-action="export-pptx"><span><i class="oi oi-presentation"></i>
             Експорт у PPTX</span></button>
-        <button class="menu-item" data-action="print"><span><i class="fa-solid fa-print fa-fw"></i> Друк</span><span
+        <button class="menu-item" data-action="print"><span><i class="oi oi-printer"></i> Друк</span><span
             class="shortcut">Ctrl+P</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="clear-draft"><span><i class="fa-solid fa-broom fa-fw"></i> Очистити
+        <button class="menu-item" data-action="clear-draft"><span><i class="oi oi-brush-cleaning"></i> Очистити
             чернетку…</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-office-end-session><span><i
-              class="fa-solid fa-person-walking-arrow-right fa-fw"></i> Завершити роботу на цьому ПК</span></button>
+              class="oi oi-log-out"></i> Завершити роботу на цьому ПК</span></button>
       </div>
     </div>
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="edit" aria-haspopup="true" aria-expanded="false">Редагування</button>
       <div class="menu-dropdown" data-menu="edit" role="menu">
-        <button class="menu-item" data-action="undo"><span><i class="fa-solid fa-rotate-left fa-fw"></i>
+        <button class="menu-item" data-action="undo"><span><i class="oi oi-undo-2"></i>
             Скасувати</span><span class="shortcut">Ctrl+Z</span></button>
-        <button class="menu-item" data-action="redo"><span><i class="fa-solid fa-rotate-right fa-fw"></i>
+        <button class="menu-item" data-action="redo"><span><i class="oi oi-redo-2"></i>
             Повернути</span><span class="shortcut">Ctrl+Y</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="copy"><span><i class="fa-regular fa-copy fa-fw"></i> Копіювати
+        <button class="menu-item" data-action="copy"><span><i class="oi oi-copy"></i> Копіювати
             об’єкт</span><span class="shortcut">Ctrl+C</span></button>
-        <button class="menu-item" data-action="paste"><span><i class="fa-solid fa-paste fa-fw"></i> Вставити
+        <button class="menu-item" data-action="paste"><span><i class="oi oi-clipboard-paste"></i> Вставити
             об’єкт</span><span class="shortcut">Ctrl+V</span></button>
-        <button class="menu-item" data-action="duplicate-element"><span><i class="fa-regular fa-clone fa-fw"></i>
+        <button class="menu-item" data-action="duplicate-element"><span><i class="oi oi-copy"></i>
             Дублювати об’єкт</span><span class="shortcut">Ctrl+D</span></button>
-        <button class="menu-item" data-action="delete-element"><span><i class="fa-solid fa-trash fa-fw"></i> Видалити
+        <button class="menu-item" data-action="delete-element"><span><i class="oi oi-trash-2"></i> Видалити
             об’єкт</span><span class="shortcut">Delete</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="rotate-left"><span><i class="fa-solid fa-rotate-left fa-fw"></i>
+        <button class="menu-item" data-action="rotate-left"><span><i class="oi oi-rotate-ccw"></i>
             Повернути ліворуч</span></button>
-        <button class="menu-item" data-action="rotate-right"><span><i class="fa-solid fa-rotate-right fa-fw"></i>
+        <button class="menu-item" data-action="rotate-right"><span><i class="oi oi-rotate-cw"></i>
             Повернути праворуч</span></button>
       </div>
     </div>
@@ -147,30 +145,30 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="insert" aria-haspopup="true" aria-expanded="false">Вставка</button>
       <div class="menu-dropdown" data-menu="insert" role="menu">
-        <button class="menu-item" data-action="insert-text"><span><i class="fa-solid fa-font fa-fw"></i> Текстове
+        <button class="menu-item" data-action="insert-text"><span><i class="oi oi-type"></i> Текстове
             поле</span></button>
-        <button class="menu-item" data-action="insert-image"><span><i class="fa-solid fa-image fa-fw"></i>
+        <button class="menu-item" data-action="insert-image"><span><i class="oi oi-image"></i>
             Зображення…</span></button>
-        <button class="menu-item" data-action="insert-table"><span><i class="fa-solid fa-table-cells fa-fw"></i>
+        <button class="menu-item" data-action="insert-table"><span><i class="oi oi-table"></i>
             Таблиця…</span></button>
-        <button class="menu-item" data-action="insert-chart"><span><i class="fa-solid fa-chart-column fa-fw"></i>
+        <button class="menu-item" data-action="insert-chart"><span><i class="oi oi-chart-column"></i>
             Діаграма…</span></button>
-        <button class="menu-item" data-action="replace-image"><span><i class="fa-solid fa-arrows-rotate fa-fw"></i>
+        <button class="menu-item" data-action="replace-image"><span><i class="oi oi-refresh-cw"></i>
             Замінити вибране зображення…</span></button>
-        <button class="menu-item" data-action="insert-rect"><span><i class="fa-regular fa-square fa-fw"></i>
+        <button class="menu-item" data-action="insert-rect"><span><i class="oi oi-square"></i>
             Прямокутник</span></button>
-        <button class="menu-item" data-action="insert-circle"><span><i class="fa-regular fa-circle fa-fw"></i>
+        <button class="menu-item" data-action="insert-circle"><span><i class="oi oi-circle"></i>
             Коло</span></button>
         <button class="menu-item" data-action="insert-triangle"><span><i
-              class="fa-solid fa-play fa-fw fa-rotate-270"></i> Трикутник</span></button>
-        <button class="menu-item" data-action="insert-line"><span><i class="fa-solid fa-minus fa-fw"></i>
+              class="oi oi-triangle"></i> Трикутник</span></button>
+        <button class="menu-item" data-action="insert-line"><span><i class="oi oi-minus"></i>
             Лінія</span></button>
-        <button class="menu-item" data-action="insert-arrow"><span><i class="fa-solid fa-arrow-right-long fa-fw"></i>
+        <button class="menu-item" data-action="insert-arrow"><span><i class="oi oi-move-right"></i>
             Стрілка</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="edit-link"><span><i class="fa-solid fa-link fa-fw"></i> Посилання на
+        <button class="menu-item" data-action="edit-link"><span><i class="oi oi-link"></i> Посилання на
             вибраному…</span></button>
-        <button class="menu-item" data-action="edit-action"><span><i class="fa-solid fa-hand-pointer fa-fw"></i> Дія при кліку
+        <button class="menu-item" data-action="edit-action"><span><i class="oi oi-pointer"></i> Дія при кліку
             на вибраному…</span></button>
       </div>
     </div>
@@ -178,30 +176,30 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="slide" aria-haspopup="true" aria-expanded="false">Слайд</button>
       <div class="menu-dropdown" data-menu="slide" role="menu">
-        <button class="menu-item" data-action="new-slide"><span><i class="fa-solid fa-square-plus fa-fw"></i> Новий
+        <button class="menu-item" data-action="new-slide"><span><i class="oi oi-square-plus"></i> Новий
             слайд</span></button>
-        <button class="menu-item" data-action="duplicate-slide"><span><i class="fa-regular fa-copy fa-fw"></i> Дублювати
+        <button class="menu-item" data-action="duplicate-slide"><span><i class="oi oi-copy"></i> Дублювати
             слайд</span></button>
-        <button class="menu-item" data-action="delete-slide"><span><i class="fa-regular fa-trash-can fa-fw"></i>
+        <button class="menu-item" data-action="delete-slide"><span><i class="oi oi-trash-2"></i>
             Видалити слайд</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="move-slide-up"><span><i class="fa-solid fa-arrow-up fa-fw"></i>
+        <button class="menu-item" data-action="move-slide-up"><span><i class="oi oi-arrow-up"></i>
             Перемістити вгору</span></button>
-        <button class="menu-item" data-action="move-slide-down"><span><i class="fa-solid fa-arrow-down fa-fw"></i>
+        <button class="menu-item" data-action="move-slide-down"><span><i class="oi oi-arrow-down"></i>
             Перемістити вниз</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="template-title"><span><i class="fa-solid fa-heading fa-fw"></i> Шаблон:
+        <button class="menu-item" data-action="template-title"><span><i class="oi oi-layout-template"></i> Шаблон:
             титульний</span></button>
         <button class="menu-item" data-action="template-text-image"><span><i
-              class="fa-solid fa-table-columns fa-fw"></i> Шаблон: текст + фото</span></button>
-        <button class="menu-item" data-action="template-three-blocks"><span><i class="fa-solid fa-grip fa-fw"></i>
+              class="oi oi-layout-template"></i> Шаблон: текст + фото</span></button>
+        <button class="menu-item" data-action="template-three-blocks"><span><i class="oi oi-layout-template"></i>
             Шаблон: 3 блоки</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="show-layouts"><span><i class="fa-solid fa-table-cells-large fa-fw"></i>
+        <button class="menu-item" data-action="show-layouts"><span><i class="oi oi-layout-template"></i>
             Макет слайда…</span></button>
-        <button class="menu-item" data-action="show-themes"><span><i class="fa-solid fa-palette fa-fw"></i> Тема
+        <button class="menu-item" data-action="show-themes"><span><i class="oi oi-palette"></i> Тема
             оформлення…</span></button>
-        <button class="menu-item" data-action="slide-transition"><span><i class="fa-solid fa-wand-magic-sparkles fa-fw"></i>
+        <button class="menu-item" data-action="slide-transition"><span><i class="oi oi-wand-sparkles"></i>
             Перехід між слайдами…</span></button>
       </div>
     </div>
@@ -209,25 +207,25 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="view" aria-haspopup="true" aria-expanded="false">Перегляд</button>
       <div class="menu-dropdown" data-menu="view" role="menu">
-        <button class="menu-item" data-action="zoom-in"><span><i class="fa-solid fa-magnifying-glass-plus fa-fw"></i>
+        <button class="menu-item" data-action="zoom-in"><span><i class="oi oi-zoom-in"></i>
             Збільшити</span><span class="shortcut">Ctrl++</span></button>
-        <button class="menu-item" data-action="zoom-out"><span><i class="fa-solid fa-magnifying-glass-minus fa-fw"></i>
+        <button class="menu-item" data-action="zoom-out"><span><i class="oi oi-zoom-out"></i>
             Зменшити</span><span class="shortcut">Ctrl+−</span></button>
-        <button class="menu-item" data-action="zoom-100"><span><i class="fa-solid fa-magnifying-glass fa-fw"></i> Масштаб
+        <button class="menu-item" data-action="zoom-100"><span><i class="oi oi-search"></i> Масштаб
             100%</span><span class="shortcut">Ctrl+0</span></button>
-        <button class="menu-item" data-action="zoom-fit"><span><i class="fa-solid fa-expand fa-fw"></i> Вмістити
+        <button class="menu-item" data-action="zoom-fit"><span><i class="oi oi-maximize"></i> Вмістити
             слайд</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" id="snapToggleItem" data-action="toggle-snap"><span><i
-              class="fa-solid fa-check fa-fw menu-check"></i> Прив'язка до сітки</span></button>
+              class="oi oi-check menu-check"></i> Прив'язка до сітки</span></button>
         <button class="menu-item" id="notesToggleItem" data-action="toggle-notes"><span><i
-              class="fa-solid fa-check fa-fw menu-check"></i> Нотатки доповідача</span></button>
+              class="oi oi-check menu-check"></i> Нотатки доповідача</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="slide-background"><span><i class="fa-solid fa-fill-drip fa-fw"></i> Фон
+        <button class="menu-item" data-action="slide-background"><span><i class="oi oi-paint-bucket"></i> Фон
             слайда…</span></button>
-        <button class="menu-item" data-action="present"><span><i class="fa-solid fa-play fa-fw"></i> Почати
+        <button class="menu-item" data-action="present"><span><i class="oi oi-play"></i> Почати
             показ</span><span class="shortcut">F5</span></button>
-        <button class="menu-item" data-action="presenter-mode"><span><i class="fa-solid fa-person-chalkboard fa-fw"></i>
+        <button class="menu-item" data-action="presenter-mode"><span><i class="oi oi-presentation"></i>
             Режим доповідача</span><span class="shortcut">Shift+F5</span></button>
       </div>
     </div>
@@ -235,121 +233,110 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="help" aria-haspopup="true" aria-expanded="false">Допомога</button>
       <div class="menu-dropdown" data-menu="help" role="menu">
-        <button class="menu-item" data-action="shortcuts"><span><i class="fa-solid fa-keyboard fa-fw"></i> Клавіатурні
+        <button class="menu-item" data-action="shortcuts"><span><i class="oi oi-keyboard"></i> Клавіатурні
             скорочення</span></button>
-        <button class="menu-item" data-action="about"><span><i class="fa-solid fa-circle-info fa-fw"></i> Про ПЛЮС
+        <button class="menu-item" data-action="about"><span><i class="oi oi-info"></i> Про ПЛЮС
             Слайди</span></button>
       </div>
     </div>
   </nav>
 
   <div class="toolbar office-toolbar" role="toolbar" aria-label="Панель інструментів">
-    <div class="tb-group office-toolbar-group">
-      <button class="tb-btn" data-action="new-project" data-office-command="new" title="Нова презентація"><i class="fa-solid fa-file-circle-plus"></i></button>
-      <button class="tb-btn" data-action="open-project" data-office-command="open" title="Відкрити"><i class="fa-solid fa-folder-open"></i></button>
-      <button class="tb-btn" data-action="save-project" data-office-command="save" title="Зберегти"><i class="fa-solid fa-floppy-disk"></i></button>
+    <div class="tb-group office-toolbar-group" role="group" aria-label="Файл">
+      <button class="tb-btn" data-action="new-project" data-office-command="new" title="Нова презентація (Ctrl+N)"><i class="oi oi-file-plus"></i></button>
+      <button class="tb-btn" data-action="open-project" data-office-command="open" title="Відкрити (Ctrl+O)"><i class="oi oi-folder-open"></i></button>
+      <button class="tb-btn" data-action="save-project" data-office-command="save" title="Зберегти (Ctrl+S)"><i class="oi oi-save"></i></button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
-    <div class="tb-group office-toolbar-group">
-      <button class="tb-btn" data-action="undo" data-office-command="undo" title="Скасувати"><i class="fa-solid fa-rotate-left"></i></button>
-      <button class="tb-btn" data-action="redo" data-office-command="redo" title="Повернути"><i class="fa-solid fa-rotate-right"></i></button>
+    <div class="tb-group office-toolbar-group" role="group" aria-label="Історія">
+      <button class="tb-btn" data-action="undo" data-office-command="undo" title="Скасувати (Ctrl+Z)"><i class="oi oi-undo-2"></i></button>
+      <button class="tb-btn" data-action="redo" data-office-command="redo" title="Повернути (Ctrl+Y)"><i class="oi oi-redo-2"></i></button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
-    <div class="tb-group">
-      <button class="tb-btn" data-action="insert-text" title="Текстове поле"><i class="fa-solid fa-font"></i></button>
-      <button class="tb-btn" data-action="insert-image" title="Зображення"><i class="fa-regular fa-image"></i></button>
-      <button class="tb-btn" data-action="insert-table" title="Таблиця"><i class="fa-solid fa-table-cells"></i></button>
-      <button class="tb-btn" data-action="insert-chart" title="Діаграма"><i class="fa-solid fa-chart-column"></i></button>
-      <button class="tb-btn" data-action="insert-rect" title="Прямокутник"><i class="fa-regular fa-square"></i></button>
-      <button class="tb-btn" data-action="insert-circle" title="Коло"><i class="fa-regular fa-circle"></i></button>
+    <div class="tb-group" role="group" aria-label="Вставка">
+      <button class="tb-btn tb-btn-wide" data-action="new-slide" title="Новий слайд"><i class="oi oi-square-plus"></i><span class="tb-label">Слайд</span></button>
+      <button class="tb-btn tb-btn-wide" data-action="insert-text" title="Текстове поле"><i class="oi oi-type"></i><span class="tb-label">Текст</span></button>
+      <button class="tb-btn" data-action="insert-image" title="Зображення"><i class="oi oi-image"></i></button>
+      <button class="tb-btn" data-action="insert-table" title="Таблиця"><i class="oi oi-table"></i></button>
+      <button class="tb-btn" data-action="insert-chart" title="Діаграма"><i class="oi oi-chart-column"></i></button>
+      <button class="tb-btn" data-action="insert-rect" title="Прямокутник"><i class="oi oi-square"></i></button>
+      <button class="tb-btn" data-action="insert-circle" title="Коло"><i class="oi oi-circle"></i></button>
       <button class="tb-btn" data-action="insert-triangle" title="Трикутник"><i
-          class="fa-solid fa-play fa-rotate-270"></i></button>
-      <button class="tb-btn" data-action="insert-line" title="Лінія"><i class="fa-solid fa-minus"></i></button>
-      <button class="tb-btn" data-action="insert-arrow" title="Стрілка"><i class="fa-solid fa-arrow-right-long"></i></button>
+          class="oi oi-triangle"></i></button>
+      <button class="tb-btn" data-action="insert-line" title="Лінія"><i class="oi oi-minus"></i></button>
+      <button class="tb-btn" data-action="insert-arrow" title="Стрілка"><i class="oi oi-move-right"></i></button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
-    <div class="tb-group">
+    <div class="tb-group" role="group" aria-label="Текст">
       <select id="fontFamilySelect" class="tb-select" aria-label="Шрифт" title="Шрифт"></select>
       <input id="fontSizeSelect" class="tb-select tb-num" type="number" min="4" max="400" step="1" value="28"
         aria-label="Розмір тексту" title="Розмір тексту">
       <input id="lineHeightSelect" class="tb-select tb-num" type="number" min="0.8" max="3" step="0.05" value="1.15"
         aria-label="Міжрядковий інтервал" title="Міжрядковий інтервал (0.8–3)">
-      <button class="tb-btn" data-action="bold" title="Жирний" aria-label="Жирний"><i class="fa-solid fa-bold"></i></button>
-      <button class="tb-btn" data-action="italic" title="Курсив" aria-label="Курсив"><i class="fa-solid fa-italic"></i></button>
-      <button class="tb-btn" data-action="underline" title="Підкреслення" aria-label="Підкреслення"><i class="fa-solid fa-underline"></i></button>
-      <button class="tb-btn" data-action="align-left" title="Ліворуч" aria-label="Вирівняти ліворуч"><i class="fa-solid fa-align-left"></i></button>
+      <button class="tb-btn" data-action="bold" title="Жирний (Ctrl+B)" aria-label="Жирний"><i class="oi oi-bold"></i></button>
+      <button class="tb-btn" data-action="italic" title="Курсив (Ctrl+I)" aria-label="Курсив"><i class="oi oi-italic"></i></button>
+      <button class="tb-btn" data-action="underline" title="Підкреслення (Ctrl+U)" aria-label="Підкреслення"><i class="oi oi-underline"></i></button>
+      <button class="tb-btn" data-action="align-left" title="Ліворуч" aria-label="Вирівняти ліворуч"><i class="oi oi-text-align-start"></i></button>
       <button class="tb-btn" data-action="align-center" title="По центру" aria-label="Вирівняти по центру"><i
-          class="fa-solid fa-align-center"></i></button>
-      <button class="tb-btn" data-action="align-right" title="Праворуч" aria-label="Вирівняти праворуч"><i class="fa-solid fa-align-right"></i></button>
-      <button class="tb-btn" data-action="list-bullet" title="Маркований список" aria-label="Маркований список"><i class="fa-solid fa-list-ul"></i></button>
-      <button class="tb-btn" data-action="list-number" title="Нумерований список" aria-label="Нумерований список"><i class="fa-solid fa-list-ol"></i></button>
+          class="oi oi-text-align-center"></i></button>
+      <button class="tb-btn" data-action="align-right" title="Праворуч" aria-label="Вирівняти праворуч"><i class="oi oi-text-align-end"></i></button>
+      <button class="tb-btn" data-action="list-bullet" title="Маркований список" aria-label="Маркований список"><i class="oi oi-list"></i></button>
+      <button class="tb-btn" data-action="list-number" title="Нумерований список" aria-label="Нумерований список"><i class="oi oi-list-ordered"></i></button>
     </div>
 
     <div class="tb-sep hidden" id="imageToolSep" aria-hidden="true"></div>
 
-    <div class="tb-group hidden" id="imageToolGroup">
-      <button class="tb-btn" data-action="image-fit-cover" title="Заповнити рамку" aria-label="Заповнити рамку (обрізати)"><i class="fa-solid fa-expand"></i></button>
-      <button class="tb-btn" data-action="image-fit-contain" title="Вписати в рамку" aria-label="Вписати зображення повністю"><i class="fa-solid fa-compress"></i></button>
-      <button class="tb-btn" data-action="image-crop" title="Кадрувати" aria-label="Кадрувати зображення"><i class="fa-solid fa-crop-simple"></i></button>
+    <div class="tb-group hidden" id="imageToolGroup" role="group" aria-label="Зображення">
+      <button class="tb-btn" data-action="image-fit-cover" title="Заповнити рамку" aria-label="Заповнити рамку (обрізати)"><i class="oi oi-maximize"></i></button>
+      <button class="tb-btn" data-action="image-fit-contain" title="Вписати в рамку" aria-label="Вписати зображення повністю"><i class="oi oi-minimize"></i></button>
+      <button class="tb-btn" data-action="image-crop" title="Кадрувати" aria-label="Кадрувати зображення"><i class="oi oi-crop"></i></button>
       <input id="imageOpacityInput" class="tb-select tb-num" type="number" min="0" max="100" step="5" value="0"
         title="Прозорість, %" aria-label="Прозорість зображення у відсотках">
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
-    <div class="tb-group">
+    <div class="tb-group" role="group" aria-label="Об'єкт">
       <button class="tb-btn" id="colorPanelBtn" data-action="color-panel" title="Кольори"><i
-          class="fa-solid fa-palette"></i></button>
+          class="oi oi-palette"></i></button>
       <button class="tb-btn" data-action="rotate-left" title="Повернути ліворуч"><i
-          class="fa-solid fa-rotate-left"></i></button>
+          class="oi oi-rotate-ccw"></i></button>
       <button class="tb-btn" data-action="rotate-right" title="Повернути праворуч"><i
-          class="fa-solid fa-rotate-right"></i></button>
+          class="oi oi-rotate-cw"></i></button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
-    <div class="tb-group">
+    <div class="tb-group" role="group" aria-label="Порядок">
       <button class="tb-btn" data-action="bring-front" title="На передній план"><i
-          class="fa-solid fa-layer-group"></i></button>
+          class="oi oi-bring-to-front"></i></button>
       <button class="tb-btn" data-action="send-back" title="На задній план"><i
-          class="fa-solid fa-layer-group fa-flip-vertical"></i></button>
-      <button class="tb-btn" data-action="duplicate-element" title="Дублювати об’єкт"><i
-          class="fa-regular fa-clone"></i></button>
+          class="oi oi-send-to-back"></i></button>
+      <button class="tb-btn" data-action="duplicate-element" title="Дублювати об’єкт (Ctrl+D)"><i
+          class="oi oi-copy"></i></button>
       <button class="tb-btn danger" data-action="delete-element" title="Видалити об’єкт"><i
-          class="fa-solid fa-trash"></i></button>
+          class="oi oi-trash-2"></i></button>
     </div>
 
     <div class="tb-sep hidden" id="alignToolSep" aria-hidden="true"></div>
 
-    <div class="tb-group hidden" id="alignToolGroup">
-      <button class="tb-btn" data-action="align-objects-left" title="Вирівняти ліворуч" aria-label="Вирівняти об'єкти ліворуч"><i class="fa-solid fa-align-left"></i></button>
-      <button class="tb-btn" data-action="align-objects-h-center" title="Вирівняти по центру (гориз.)" aria-label="Вирівняти об'єкти по центру горизонтально"><i class="fa-solid fa-align-center"></i></button>
-      <button class="tb-btn" data-action="align-objects-right" title="Вирівняти праворуч" aria-label="Вирівняти об'єкти праворуч"><i class="fa-solid fa-align-right"></i></button>
-      <button class="tb-btn" data-action="align-objects-top" title="Вирівняти вгору" aria-label="Вирівняти об'єкти вгору"><i class="fa-solid fa-align-left fa-rotate-90"></i></button>
-      <button class="tb-btn" data-action="align-objects-v-middle" title="Вирівняти посередині (верт.)" aria-label="Вирівняти об'єкти посередині вертикально"><i class="fa-solid fa-align-center fa-rotate-90"></i></button>
-      <button class="tb-btn" data-action="align-objects-bottom" title="Вирівняти донизу" aria-label="Вирівняти об'єкти донизу"><i class="fa-solid fa-align-right fa-rotate-90"></i></button>
-      <button class="tb-btn" data-action="distribute-h" title="Розподілити горизонтально" aria-label="Розподілити об'єкти горизонтально"><i class="fa-solid fa-arrows-left-right"></i></button>
-      <button class="tb-btn" data-action="distribute-v" title="Розподілити вертикально" aria-label="Розподілити об'єкти вертикально"><i class="fa-solid fa-arrows-up-down"></i></button>
-      <button class="tb-btn" data-action="group-objects" title="Згрупувати (Ctrl+G)" aria-label="Згрупувати об'єкти"><i class="fa-solid fa-object-group"></i></button>
-      <button class="tb-btn" data-action="ungroup-objects" title="Розгрупувати (Ctrl+Shift+G)" aria-label="Розгрупувати об'єкти"><i class="fa-solid fa-object-ungroup"></i></button>
-    </div>
-
-    <div class="tb-sep" aria-hidden="true"></div>
-
-    <div class="tb-group">
-      <button class="tb-btn" data-action="zoom-out" title="Зменшити масштаб" aria-label="Зменшити масштаб"><i
-          class="fa-solid fa-magnifying-glass-minus"></i></button>
-      <div id="zoomLevel" class="zoom-badge" aria-live="polite" title="Поточний масштаб">100%</div>
-      <button class="tb-btn" data-action="zoom-in" title="Збільшити масштаб" aria-label="Збільшити масштаб"><i
-          class="fa-solid fa-magnifying-glass-plus"></i></button>
-      <button class="tb-btn" data-action="zoom-fit" title="Вмістити слайд" aria-label="Вмістити слайд у вікно"><i
-          class="fa-solid fa-expand"></i></button>
+    <div class="tb-group hidden" id="alignToolGroup" role="group" aria-label="Вирівнювання">
+      <button class="tb-btn" data-action="align-objects-left" title="Вирівняти ліворуч" aria-label="Вирівняти об'єкти ліворуч"><i class="oi oi-align-start-vertical"></i></button>
+      <button class="tb-btn" data-action="align-objects-h-center" title="Вирівняти по центру (гориз.)" aria-label="Вирівняти об'єкти по центру горизонтально"><i class="oi oi-align-center-vertical"></i></button>
+      <button class="tb-btn" data-action="align-objects-right" title="Вирівняти праворуч" aria-label="Вирівняти об'єкти праворуч"><i class="oi oi-align-end-vertical"></i></button>
+      <button class="tb-btn" data-action="align-objects-top" title="Вирівняти вгору" aria-label="Вирівняти об'єкти вгору"><i class="oi oi-align-start-horizontal"></i></button>
+      <button class="tb-btn" data-action="align-objects-v-middle" title="Вирівняти посередині (верт.)" aria-label="Вирівняти об'єкти посередині вертикально"><i class="oi oi-align-center-horizontal"></i></button>
+      <button class="tb-btn" data-action="align-objects-bottom" title="Вирівняти донизу" aria-label="Вирівняти об'єкти донизу"><i class="oi oi-align-end-horizontal"></i></button>
+      <button class="tb-btn" data-action="distribute-h" title="Розподілити горизонтально" aria-label="Розподілити об'єкти горизонтально"><i class="oi oi-align-horizontal-distribute-center"></i></button>
+      <button class="tb-btn" data-action="distribute-v" title="Розподілити вертикально" aria-label="Розподілити об'єкти вертикально"><i class="oi oi-align-vertical-distribute-center"></i></button>
+      <button class="tb-btn" data-action="group-objects" title="Згрупувати (Ctrl+G)" aria-label="Згрупувати об'єкти"><i class="oi oi-group"></i></button>
+      <button class="tb-btn" data-action="ungroup-objects" title="Розгрупувати (Ctrl+Shift+G)" aria-label="Розгрупувати об'єкти"><i class="oi oi-ungroup"></i></button>
     </div>
   </div>
 
@@ -358,15 +345,15 @@
       <div class="sidebar-head">
         <div>
           <div class="sidebar-title">Слайди</div>
-          <div class="sidebar-subtitle">Перетягуй або керуй кнопками на картці</div>
+          <div class="sidebar-subtitle">Перетягуйте або керуйте кнопками на картці</div>
         </div>
       </div>
       <div id="slideList" class="slide-list"></div>
       <div class="sidebar-foot">
         <div class="sidebar-foot-actions">
-          <button class="primary-btn" data-action="new-slide"><i class="fa-solid fa-plus"></i> Новий слайд</button>
-          <button class="link-button" data-action="show-templates" type="button"><i
-              class="fa-solid fa-table-columns"></i> Шаблони</button>
+          <button class="link-button" data-action="new-slide" title="Новий слайд"><i class="oi oi-plus"></i> Новий слайд</button>
+          <button class="link-button" data-action="show-templates" type="button" title="Шаблони слайдів"><i
+              class="oi oi-columns-2"></i> Шаблони</button>
         </div>
       </div>
     </aside>
@@ -379,7 +366,7 @@
             <div class="color-popover-title">Кольори</div>
             <div id="colorPopoverHint" class="color-popover-hint">Виберіть, що саме змінити</div>
           </div>
-          <button id="closeColorPopover" class="mini-btn" title="Закрити"><i class="fa-solid fa-xmark"></i></button>
+          <button id="closeColorPopover" class="mini-btn" title="Закрити"><i class="oi oi-x"></i></button>
         </div>
         <div id="colorModeButtons" class="color-mode-buttons"></div>
         <div id="colorPalette" class="color-grid"></div>
@@ -405,74 +392,74 @@
       </div>
 
       <div id="contextMenu" class="office-context-menu" hidden aria-label="Дії з об’єктом">
-        <button class="menu-item" data-context-action="copy"><span><i class="fa-regular fa-copy fa-fw"></i> Копіювати</span></button>
-        <button class="menu-item" data-context-action="paste"><span><i class="fa-solid fa-paste fa-fw"></i> Вставити</span></button>
-        <button class="menu-item" data-context-action="duplicate-element"><span><i class="fa-regular fa-clone fa-fw"></i>
+        <button class="menu-item" data-context-action="copy"><span><i class="oi oi-copy"></i> Копіювати</span></button>
+        <button class="menu-item" data-context-action="paste"><span><i class="oi oi-clipboard-paste"></i> Вставити</span></button>
+        <button class="menu-item" data-context-action="duplicate-element"><span><i class="oi oi-copy"></i>
             Дублювати</span></button>
-        <button class="menu-item" data-context-action="edit-link"><span><i class="fa-solid fa-link fa-fw"></i>
+        <button class="menu-item" data-context-action="edit-link"><span><i class="oi oi-link"></i>
             Посилання…</span></button>
-        <button class="menu-item" data-context-action="edit-action"><span><i class="fa-solid fa-hand-pointer fa-fw"></i>
+        <button class="menu-item" data-context-action="edit-action"><span><i class="oi oi-pointer"></i>
             Дія при кліку…</span></button>
-        <button class="menu-item" data-context-action="edit-table" data-context-kind="table-object"><span><i class="fa-solid fa-table-cells fa-fw"></i>
+        <button class="menu-item" data-context-action="edit-table" data-context-kind="table-object"><span><i class="oi oi-table"></i>
             Змінити таблицю…</span></button>
-        <button class="menu-item" data-context-action="edit-chart" data-context-kind="chart"><span><i class="fa-solid fa-chart-column fa-fw"></i>
+        <button class="menu-item" data-context-action="edit-chart" data-context-kind="chart"><span><i class="oi oi-chart-column"></i>
             Змінити діаграму…</span></button>
-        <button class="menu-item" data-context-action="table-cell-format" data-context-kind="table-cell"><span><i class="fa-solid fa-paintbrush fa-fw"></i>
+        <button class="menu-item" data-context-action="table-cell-format" data-context-kind="table-cell"><span><i class="oi oi-paintbrush"></i>
             Формат комірки…</span></button>
-        <button class="menu-item" data-context-action="table-track-size" data-context-kind="table-cell"><span><i class="fa-solid fa-arrows-left-right-to-line fa-fw"></i>
+        <button class="menu-item" data-context-action="table-track-size" data-context-kind="table-cell"><span><i class="oi oi-unfold-horizontal"></i>
             Розмір рядка та стовпця…</span></button>
-        <button class="menu-item" data-context-action="table-merge-cells" data-context-kind="table-cell"><span><i class="fa-solid fa-object-group fa-fw"></i>
+        <button class="menu-item" data-context-action="table-merge-cells" data-context-kind="table-cell"><span><i class="oi oi-table-cells-merge"></i>
             Об’єднати комірки</span></button>
-        <button class="menu-item" data-context-action="table-split-cell" data-context-kind="table-cell"><span><i class="fa-solid fa-table-cells fa-fw"></i>
+        <button class="menu-item" data-context-action="table-split-cell" data-context-kind="table-cell"><span><i class="oi oi-table"></i>
             Розділити комірки</span></button>
-        <button class="menu-item" data-context-action="table-row-before" data-context-kind="table-cell"><span><i class="fa-solid fa-arrow-up fa-fw"></i>
+        <button class="menu-item" data-context-action="table-row-before" data-context-kind="table-cell"><span><i class="oi oi-between-horizontal-start"></i>
             Рядок вище</span></button>
-        <button class="menu-item" data-context-action="table-row-after" data-context-kind="table-cell"><span><i class="fa-solid fa-arrow-down fa-fw"></i>
+        <button class="menu-item" data-context-action="table-row-after" data-context-kind="table-cell"><span><i class="oi oi-between-horizontal-end"></i>
             Рядок нижче</span></button>
-        <button class="menu-item" data-context-action="table-row-delete" data-context-kind="table-cell"><span><i class="fa-solid fa-delete-left fa-fw"></i>
+        <button class="menu-item" data-context-action="table-row-delete" data-context-kind="table-cell"><span><i class="oi oi-delete"></i>
             Видалити рядок</span></button>
-        <button class="menu-item" data-context-action="table-col-before" data-context-kind="table-cell"><span><i class="fa-solid fa-arrow-left fa-fw"></i>
+        <button class="menu-item" data-context-action="table-col-before" data-context-kind="table-cell"><span><i class="oi oi-between-vertical-start"></i>
             Стовпець ліворуч</span></button>
-        <button class="menu-item" data-context-action="table-col-after" data-context-kind="table-cell"><span><i class="fa-solid fa-arrow-right fa-fw"></i>
+        <button class="menu-item" data-context-action="table-col-after" data-context-kind="table-cell"><span><i class="oi oi-between-vertical-end"></i>
             Стовпець праворуч</span></button>
-        <button class="menu-item" data-context-action="table-col-delete" data-context-kind="table-cell"><span><i class="fa-solid fa-delete-left fa-rotate-90 fa-fw"></i>
+        <button class="menu-item" data-context-action="table-col-delete" data-context-kind="table-cell"><span><i class="oi oi-delete"></i>
             Видалити стовпець</span></button>
-        <button class="menu-item" data-context-action="edit-alt" data-context-kind="image"><span><i class="fa-solid fa-closed-captioning fa-fw"></i> Опис
+        <button class="menu-item" data-context-action="edit-alt" data-context-kind="image"><span><i class="oi oi-captions"></i> Опис
             зображення…</span></button>
-        <button class="menu-item" data-context-action="replace-image" data-context-kind="image"><span><i class="fa-solid fa-arrows-rotate fa-fw"></i>
+        <button class="menu-item" data-context-action="replace-image" data-context-kind="image"><span><i class="oi oi-refresh-cw"></i>
             Замінити зображення…</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-context-action="bring-front"><span><i class="fa-solid fa-layer-group fa-fw"></i> На
+        <button class="menu-item" data-context-action="bring-front"><span><i class="oi oi-bring-to-front"></i> На
             передній план</span></button>
-        <button class="menu-item" data-context-action="send-back"><span><i class="fa-solid fa-layer-group fa-flip-vertical fa-fw"></i>
+        <button class="menu-item" data-context-action="send-back"><span><i class="oi oi-send-to-back"></i>
             На задній план</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-context-action="delete-element"><span><i class="fa-solid fa-trash fa-fw"></i>
+        <button class="menu-item" data-context-action="delete-element"><span><i class="oi oi-trash-2"></i>
             Видалити</span></button>
       </div>
 
       <div id="slideAreaMenu" class="office-context-menu" hidden aria-label="Дії зі слайдом">
-        <button class="menu-item" data-context-action="paste"><span><i class="fa-solid fa-paste fa-fw"></i> Вставити</span></button>
+        <button class="menu-item" data-context-action="paste"><span><i class="oi oi-clipboard-paste"></i> Вставити</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-context-action="insert-text"><span><i class="fa-solid fa-font fa-fw"></i> Вставити текст</span></button>
-        <button class="menu-item" data-context-action="insert-image"><span><i class="fa-regular fa-image fa-fw"></i> Вставити зображення</span></button>
-        <button class="menu-item" data-context-action="insert-table"><span><i class="fa-solid fa-table fa-fw"></i> Вставити таблицю</span></button>
-        <button class="menu-item" data-context-action="insert-chart"><span><i class="fa-solid fa-chart-column fa-fw"></i> Вставити діаграму</span></button>
-        <button class="menu-item" data-context-action="insert-rect"><span><i class="fa-regular fa-square fa-fw"></i> Вставити прямокутник</span></button>
+        <button class="menu-item" data-context-action="insert-text"><span><i class="oi oi-type"></i> Вставити текст</span></button>
+        <button class="menu-item" data-context-action="insert-image"><span><i class="oi oi-image"></i> Вставити зображення</span></button>
+        <button class="menu-item" data-context-action="insert-table"><span><i class="oi oi-table"></i> Вставити таблицю</span></button>
+        <button class="menu-item" data-context-action="insert-chart"><span><i class="oi oi-chart-column"></i> Вставити діаграму</span></button>
+        <button class="menu-item" data-context-action="insert-rect"><span><i class="oi oi-square"></i> Вставити прямокутник</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-context-action="slide-background"><span><i class="fa-solid fa-fill-drip fa-fw"></i> Тло слайда…</span></button>
-        <button class="menu-item" data-context-action="show-layouts"><span><i class="fa-solid fa-table-columns fa-fw"></i> Макет слайда…</span></button>
+        <button class="menu-item" data-context-action="slide-background"><span><i class="oi oi-paint-bucket"></i> Тло слайда…</span></button>
+        <button class="menu-item" data-context-action="show-layouts"><span><i class="oi oi-layout-template"></i> Макет слайда…</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-context-action="new-slide"><span><i class="fa-solid fa-plus fa-fw"></i> Новий слайд</span></button>
+        <button class="menu-item" data-context-action="new-slide"><span><i class="oi oi-plus"></i> Новий слайд</span></button>
       </div>
       <div id="slideListMenu" class="office-context-menu" hidden aria-label="Дії зі слайдом у списку">
-        <button class="menu-item" data-context-action="new-slide"><span><i class="fa-solid fa-plus fa-fw"></i> Новий слайд</span></button>
-        <button class="menu-item" data-context-action="duplicate-slide"><span><i class="fa-regular fa-copy fa-fw"></i> Дублювати слайд</span></button>
+        <button class="menu-item" data-context-action="new-slide"><span><i class="oi oi-plus"></i> Новий слайд</span></button>
+        <button class="menu-item" data-context-action="duplicate-slide"><span><i class="oi oi-copy"></i> Дублювати слайд</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-context-action="move-slide-up"><span><i class="fa-solid fa-arrow-up fa-fw"></i> Перемістити вгору</span></button>
-        <button class="menu-item" data-context-action="move-slide-down"><span><i class="fa-solid fa-arrow-down fa-fw"></i> Перемістити вниз</span></button>
+        <button class="menu-item" data-context-action="move-slide-up"><span><i class="oi oi-arrow-up"></i> Перемістити вгору</span></button>
+        <button class="menu-item" data-context-action="move-slide-down"><span><i class="oi oi-arrow-down"></i> Перемістити вниз</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-context-action="delete-slide"><span><i class="fa-regular fa-trash-can fa-fw"></i> Видалити слайд</span></button>
+        <button class="menu-item" data-context-action="delete-slide"><span><i class="oi oi-trash-2"></i> Видалити слайд</span></button>
       </div>
     </section>
   </main>
@@ -480,6 +467,13 @@
   <footer class="statusbar office-statusbar" aria-label="Рядок стану">
     <span id="statusLeft" data-office-status-slot="primary">Слайд 1 з 1</span>
     <span id="statusRight" data-office-status-slot="secondary">Готово</span>
+    <span class="office-zoom" role="group" aria-label="Масштаб">
+      <button type="button" data-action="zoom-out" aria-label="Зменшити масштаб" title="Зменшити масштаб">−</button>
+      <input type="range" data-office-zoom min="25" max="200" step="5" value="100" aria-label="Масштаб" title="Масштаб">
+      <button type="button" data-action="zoom-in" aria-label="Збільшити масштаб" title="Збільшити масштаб">+</button>
+      <span id="zoomLevel" class="office-zoom-value" title="Поточний масштаб">100%</span>
+      <button type="button" data-action="zoom-fit" aria-label="Вмістити слайд у вікно" title="Вмістити слайд"><i class="oi oi-maximize" aria-hidden="true"></i></button>
+    </span>
   </footer>
 
   <script src="../office-storage.js"></script>

@@ -525,7 +525,7 @@
       const rows = Array.from(doc.querySelectorAll('#objectsList .object-row'));
       const listsPolygons = rows.length === 2 && rows[1].querySelector('.object-name span').textContent === 'Багатокутник 1'
         && rows[0].querySelector('.object-name span').textContent === 'Багатокутник 2'
-        && !!rows[0].querySelector('.object-name i.fa-draw-polygon');
+        && !!rows[0].querySelector('.object-name i.oi-vector-polygon');
       doc.getElementById('objectsToggleBtn').click();
       check('polygon renders, moves, resizes, duplicates, takes a fill and is listed by name',
         rendersPolygon && movesPolygon && resizesPolygon && duplicatesAndFills && listsPolygons,

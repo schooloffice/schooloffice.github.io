@@ -7,7 +7,7 @@ export function showModal(dom, {
   bodyNode = null,
   confirmText = 'Гаразд',
   cancelText = 'Скасувати',
-  icon = 'fa-solid fa-circle-info',
+  icon = 'oi oi-info',
   onConfirm = null,
   onMount = null,
   onClose = null,
@@ -24,7 +24,7 @@ export function showModal(dom, {
   if (bodyNode instanceof Node) dom.modalBody.appendChild(bodyNode);
   dom.modalIcon.replaceChildren();
   const iconNode = document.createElement('i');
-  String(icon).split(/\s+/).filter(name => /^fa[\w-]*$/.test(name)).forEach(name => iconNode.classList.add(name));
+  String(icon).split(/\s+/).filter(name => /^oi[\w-]*$/.test(name)).forEach(name => iconNode.classList.add(name));
   dom.modalIcon.appendChild(iconNode);
   dom.modalConfirm.textContent = confirmText;
   dom.modalCancel.textContent = cancelText;

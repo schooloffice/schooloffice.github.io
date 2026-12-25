@@ -33,6 +33,7 @@
       state.scale = nextScale;
       canvas.style.transform = `scale(${nextScale})`;
       if (zoomLevelText) zoomLevelText.textContent = `${Math.round(nextScale * 100)}%`;
+      window.OfficeUI?.syncZoom();
 
       canvasContainer.scrollLeft = centerX * nextScale - rect.width / 2;
       canvasContainer.scrollTop = centerY * nextScale - rect.height / 2;
@@ -59,6 +60,7 @@
       state.scale = scale;
       canvas.style.transform = `scale(${scale})`;
       if (zoomLevelText) zoomLevelText.textContent = `${Math.round(scale * 100)}%`;
+      window.OfficeUI?.syncZoom();
 
       const centerX = (bounds.minX + bounds.maxX) / 2;
       const centerY = (bounds.minY + bounds.maxY) / 2;

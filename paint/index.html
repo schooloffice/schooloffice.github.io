@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:;">
   <title>ПЛЮС Малюнки — графічний редактор</title>
   <meta name="description" content="ПЛЮС Малюнки — графічний редактор для шкільного офісного набору з пензликом, фігурами, штампами та навчальними підкладками.">
-<link rel="stylesheet" href="../vendor/fontawesome/css/all.min.css">
+<link rel="stylesheet" href="../vendor/lucide/icons.css">
   <link rel="stylesheet" href="../UI_TOKENS.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="../shell-overrides.css">
@@ -72,20 +72,20 @@
   <header class="app-header office-header">
     <div class="header-left">
       <a href="../" class="back-link" aria-label="Повернутися до Офіс ПЛЮС" title="Офіс ПЛЮС">
-        <i class="fa-solid fa-arrow-left"></i>
+        <i class="oi oi-arrow-left"></i>
       </a>
-      <div class="app-logo"><i class="fa-solid fa-palette"></i> ПЛЮС Малюнки</div>
+      <div class="app-logo"><i class="oi oi-palette"></i> ПЛЮС Малюнки</div>
       <div class="file-name-wrap">
         <span id="dirtyDot" aria-hidden="true" title="Є незбережені зміни"></span>
         <span id="fileName" role="button" tabindex="0" title="Перейменувати файл">малюнок</span>
+        <span class="office-save-state" data-office-save-state aria-live="polite"></span>
       </div>
     </div>
     <div class="header-right">
-      <span id="saveBadge">Збережено ✓</span>
       <div class="header-actions" role="group" aria-label="Швидкі дії">
-        <button class="header-btn" type="button" data-action="save-project" title="Зберегти проєкт (Ctrl+S)"><i class="fa-solid fa-floppy-disk"></i></button>
-        <button class="header-btn" type="button" data-action="undo" title="Скасувати (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i></button>
-        <button class="header-btn" type="button" data-action="redo" title="Повернути (Ctrl+Y)"><i class="fa-solid fa-rotate-right"></i></button>
+        <button class="header-btn" type="button" data-action="save-project" title="Зберегти проєкт (Ctrl+S)"><i class="oi oi-save"></i></button>
+        <button class="header-btn" type="button" data-action="undo" title="Скасувати (Ctrl+Z)"><i class="oi oi-undo-2"></i></button>
+        <button class="header-btn" type="button" data-action="redo" title="Повернути (Ctrl+Y)"><i class="oi oi-redo-2"></i></button>
       </div>
     </div>
   </header>
@@ -94,77 +94,77 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="file" aria-haspopup="true" aria-expanded="false">Файл</button>
       <div class="menu-dropdown" data-menu="file" role="menu">
-        <button class="menu-item" data-action="new-drawing"><span><i class="fa-solid fa-file-circle-plus fa-fw"></i> Новий малюнок</span><span class="shortcut">Ctrl+N</span></button>
-        <button class="menu-item" data-action="open-project"><span><i class="fa-solid fa-folder-open fa-fw"></i> Відкрити проєкт…</span></button>
-        <button class="menu-item" data-action="open-starter"><span><i class="fa-solid fa-lightbulb fa-fw"></i> Відкрити приклад</span></button>
-        <button class="menu-item" data-action="import-image"><span><i class="fa-solid fa-image fa-fw"></i> Відкрити зображення…</span></button>
+        <button class="menu-item" data-action="new-drawing"><span><i class="oi oi-file-plus"></i> Новий малюнок</span><span class="shortcut">Ctrl+N</span></button>
+        <button class="menu-item" data-action="open-project"><span><i class="oi oi-folder-open"></i> Відкрити проєкт…</span></button>
+        <button class="menu-item" data-action="open-starter"><span><i class="oi oi-lightbulb"></i> Відкрити приклад</span></button>
+        <button class="menu-item" data-action="import-image"><span><i class="oi oi-image"></i> Відкрити зображення…</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="save-project"><span><i class="fa-solid fa-floppy-disk fa-fw"></i> Зберегти проєкт</span><span class="shortcut">Ctrl+S</span></button>
-        <button class="menu-item" data-action="save-project-as"><span><i class="fa-solid fa-copy fa-fw"></i> Зберегти як…</span><span class="shortcut">Ctrl+Shift+S</span></button>
+        <button class="menu-item" data-action="save-project"><span><i class="oi oi-save"></i> Зберегти проєкт</span><span class="shortcut">Ctrl+S</span></button>
+        <button class="menu-item" data-action="save-project-as"><span><i class="oi oi-copy"></i> Зберегти як…</span><span class="shortcut">Ctrl+Shift+S</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="save-png"><span><i class="fa-solid fa-file-image fa-fw"></i> Експортувати PNG</span></button>
-        <button class="menu-item" data-action="save-jpg"><span><i class="fa-solid fa-file-export fa-fw"></i> Експортувати JPG</span></button>
-        <button class="menu-item" data-action="print"><span><i class="fa-solid fa-print fa-fw"></i> Друк</span><span class="shortcut">Ctrl+P</span></button>
+        <button class="menu-item" data-action="save-png"><span><i class="oi oi-file-image"></i> Експортувати PNG</span></button>
+        <button class="menu-item" data-action="save-jpg"><span><i class="oi oi-file-output"></i> Експортувати JPG</span></button>
+        <button class="menu-item" data-action="print"><span><i class="oi oi-printer"></i> Друк</span><span class="shortcut">Ctrl+P</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" type="button" data-office-end-session><span><i class="fa-solid fa-person-walking-arrow-right fa-fw"></i> Завершити роботу на цьому ПК</span></button>
+        <button class="menu-item" type="button" data-office-end-session><span><i class="oi oi-log-out"></i> Завершити роботу на цьому ПК</span></button>
       </div>
     </div>
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="edit" aria-haspopup="true" aria-expanded="false">Редагування</button>
       <div class="menu-dropdown" data-menu="edit" role="menu">
-        <button class="menu-item" data-action="undo"><span><i class="fa-solid fa-rotate-left fa-fw"></i> Скасувати</span><span class="shortcut">Ctrl+Z</span></button>
-        <button class="menu-item" data-action="redo"><span><i class="fa-solid fa-rotate-right fa-fw"></i> Повернути</span><span class="shortcut">Ctrl+Y</span></button>
-        <button class="menu-item" data-action="delete-selected"><span><i class="fa-solid fa-trash fa-fw"></i> Видалити вибране</span><span class="shortcut">Delete</span></button>
+        <button class="menu-item" data-action="undo"><span><i class="oi oi-undo-2"></i> Скасувати</span><span class="shortcut">Ctrl+Z</span></button>
+        <button class="menu-item" data-action="redo"><span><i class="oi oi-redo-2"></i> Повернути</span><span class="shortcut">Ctrl+Y</span></button>
+        <button class="menu-item" data-action="delete-selected"><span><i class="oi oi-trash-2"></i> Видалити вибране</span><span class="shortcut">Delete</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="clear-canvas"><span><i class="fa-solid fa-broom fa-fw"></i> Очистити полотно</span></button>
+        <button class="menu-item" data-action="clear-canvas"><span><i class="oi oi-brush-cleaning"></i> Очистити полотно</span></button>
       </div>
     </div>
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="view" aria-haspopup="true" aria-expanded="false">Перегляд</button>
       <div class="menu-dropdown" data-menu="view" role="menu">
-        <button class="menu-item" data-action="guide-none"><span><i class="fa-regular fa-square fa-fw"></i> Підкладка: немає</span></button>
-        <button class="menu-item" data-action="guide-grid"><span><i class="fa-solid fa-border-all fa-fw"></i> Підкладка: сітка</span></button>
-        <button class="menu-item" data-action="guide-lines"><span><i class="fa-solid fa-grip-lines fa-fw"></i> Підкладка: рядки</span></button>
+        <button class="menu-item" data-action="guide-none"><span><i class="oi oi-square"></i> Підкладка: немає</span></button>
+        <button class="menu-item" data-action="guide-grid"><span><i class="oi oi-grid-3x3"></i> Підкладка: сітка</span></button>
+        <button class="menu-item" data-action="guide-lines"><span><i class="oi oi-rows-3"></i> Підкладка: рядки</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="zoom-in"><span><i class="fa-solid fa-magnifying-glass-plus fa-fw"></i> Збільшити масштаб</span><span class="shortcut">Ctrl++</span></button>
-        <button class="menu-item" data-action="zoom-out"><span><i class="fa-solid fa-magnifying-glass-minus fa-fw"></i> Зменшити масштаб</span><span class="shortcut">Ctrl+-</span></button>
-        <button class="menu-item" data-action="zoom-100"><span><i class="fa-solid fa-percent fa-fw"></i> Масштаб 100%</span><span class="shortcut">Ctrl+0</span></button>
-        <button class="menu-item" data-action="fit-canvas"><span><i class="fa-solid fa-expand fa-fw"></i> Підігнати полотно до вікна</span></button>
+        <button class="menu-item" data-action="zoom-in"><span><i class="oi oi-zoom-in"></i> Збільшити масштаб</span><span class="shortcut">Ctrl++</span></button>
+        <button class="menu-item" data-action="zoom-out"><span><i class="oi oi-zoom-out"></i> Зменшити масштаб</span><span class="shortcut">Ctrl+-</span></button>
+        <button class="menu-item" data-action="zoom-100"><span><i class="oi oi-percent"></i> Масштаб 100%</span><span class="shortcut">Ctrl+0</span></button>
+        <button class="menu-item" data-action="fit-canvas"><span><i class="oi oi-maximize"></i> Підігнати полотно до вікна</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="toggle-panel"><span><i class="fa-solid fa-table-columns fa-fw"></i> Панель параметрів</span><span class="shortcut">Ctrl+\</span></button>
-        <button class="menu-item" data-action="toggle-large-tools" data-office-large-tools-toggle role="menuitemcheckbox" aria-checked="false"><span><i class="fa-solid fa-hand-pointer fa-fw"></i> Великі інструменти з підписами</span></button>
+        <button class="menu-item" data-action="toggle-panel"><span><i class="oi oi-panel-left"></i> Панель параметрів</span><span class="shortcut">Ctrl+\</span></button>
+        <button class="menu-item" data-action="toggle-large-tools" data-office-large-tools-toggle role="menuitemcheckbox" aria-checked="false"><span><i class="oi oi-pointer"></i> Великі інструменти з підписами</span></button>
       </div>
     </div>
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="image" aria-haspopup="true" aria-expanded="false">Зображення</button>
       <div class="menu-dropdown" data-menu="image" role="menu">
-        <button class="menu-item" data-action="resize-canvas"><span><i class="fa-solid fa-crop-simple fa-fw"></i> Розмір полотна…</span></button>
-        <button class="menu-item" data-action="scale-image"><span><i class="fa-solid fa-up-right-and-down-left-from-center fa-fw"></i> Масштабувати зображення…</span></button>
-        <button class="menu-item" data-action="crop-selection"><span><i class="fa-solid fa-crop fa-fw"></i> Обрізати до виділення</span></button>
+        <button class="menu-item" data-action="resize-canvas"><span><i class="oi oi-scaling"></i> Розмір полотна…</span></button>
+        <button class="menu-item" data-action="scale-image"><span><i class="oi oi-expand"></i> Масштабувати зображення…</span></button>
+        <button class="menu-item" data-action="crop-selection"><span><i class="oi oi-crop"></i> Обрізати до виділення</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="rotate-cw"><span><i class="fa-solid fa-rotate-right fa-fw"></i> Повернути на 90° за годинниковою</span></button>
-        <button class="menu-item" data-action="rotate-ccw"><span><i class="fa-solid fa-rotate-left fa-fw"></i> Повернути на 90° проти годинникової</span></button>
-        <button class="menu-item" data-action="rotate-180"><span><i class="fa-solid fa-arrows-rotate fa-fw"></i> Повернути на 180°</span></button>
+        <button class="menu-item" data-action="rotate-cw"><span><i class="oi oi-redo-2"></i> Повернути на 90° за годинниковою</span></button>
+        <button class="menu-item" data-action="rotate-ccw"><span><i class="oi oi-undo-2"></i> Повернути на 90° проти годинникової</span></button>
+        <button class="menu-item" data-action="rotate-180"><span><i class="oi oi-refresh-cw"></i> Повернути на 180°</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="flip-h"><span><i class="fa-solid fa-arrows-left-right fa-fw"></i> Відзеркалити горизонтально</span></button>
-        <button class="menu-item" data-action="flip-v"><span><i class="fa-solid fa-arrows-up-down fa-fw"></i> Відзеркалити вертикально</span></button>
+        <button class="menu-item" data-action="flip-h"><span><i class="oi oi-flip-horizontal-2"></i> Відзеркалити горизонтально</span></button>
+        <button class="menu-item" data-action="flip-v"><span><i class="oi oi-flip-vertical-2"></i> Відзеркалити вертикально</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-item" data-action="toggle-layers"><span><i class="fa-solid fa-layer-group fa-fw"></i> Панель «Шари»</span></button>
-        <button class="menu-item" data-action="layer-add"><span><i class="fa-solid fa-plus fa-fw"></i> Новий шар</span></button>
-        <button class="menu-item" data-action="layer-delete"><span><i class="fa-solid fa-trash fa-fw"></i> Видалити шар</span></button>
-        <button class="menu-item" data-action="layer-rename"><span><i class="fa-solid fa-i-cursor fa-fw"></i> Перейменувати шар…</span></button>
-        <button class="menu-item" data-action="layer-flatten"><span><i class="fa-solid fa-compress fa-fw"></i> Звести шари</span></button>
+        <button class="menu-item" data-action="toggle-layers"><span><i class="oi oi-layers"></i> Панель «Шари»</span></button>
+        <button class="menu-item" data-action="layer-add"><span><i class="oi oi-plus"></i> Новий шар</span></button>
+        <button class="menu-item" data-action="layer-delete"><span><i class="oi oi-trash-2"></i> Видалити шар</span></button>
+        <button class="menu-item" data-action="layer-rename"><span><i class="oi oi-text-cursor"></i> Перейменувати шар…</span></button>
+        <button class="menu-item" data-action="layer-flatten"><span><i class="oi oi-minimize"></i> Звести шари</span></button>
       </div>
     </div>
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="help" aria-haspopup="true" aria-expanded="false">Допомога</button>
       <div class="menu-dropdown" data-menu="help" role="menu">
-        <button class="menu-item" data-action="show-shortcuts"><span><i class="fa-solid fa-keyboard fa-fw"></i> Клавіатурні скорочення</span></button>
-        <button class="menu-item" data-action="show-about"><span><i class="fa-solid fa-circle-info fa-fw"></i> Про ПЛЮС Малюнки</span></button>
+        <button class="menu-item" data-action="show-shortcuts"><span><i class="oi oi-keyboard"></i> Клавіатурні скорочення</span></button>
+        <button class="menu-item" data-action="show-about"><span><i class="oi oi-info"></i> Про ПЛЮС Малюнки</span></button>
       </div>
     </div>
   </nav>
@@ -180,19 +180,19 @@
       </div>
 
       <div class="rail-group rail-tools">
-        <button class="rail-btn rail-tool" data-tool="select" title="Виділення (S)"><i class="fa-solid fa-object-group"></i><span>Вибір</span></button>
-        <button class="rail-btn rail-tool" data-tool="brush" title="Пензлик (B)"><i class="fa-solid fa-paintbrush"></i><span>Пензлик</span></button>
-        <button class="rail-btn rail-tool" data-tool="eraser" title="Гумка (E)"><i class="fa-solid fa-eraser"></i><span>Гумка</span></button>
-        <button class="rail-btn rail-tool" data-tool="fill" title="Заливка (F)"><i class="fa-solid fa-fill-drip"></i><span>Заливка</span></button>
-        <button class="rail-btn rail-tool" data-tool="eyedropper" title="Піпетка (I)"><i class="fa-solid fa-eye-dropper"></i><span>Піпетка</span></button>
-        <button class="rail-btn rail-tool" data-tool="text" title="Текст"><i class="fa-solid fa-font"></i><span>Текст</span></button>
-        <button class="rail-btn rail-tool" data-tool="shapes" title="Фігури (G)"><i class="fa-solid fa-shapes"></i><span>Фігури</span></button>
-        <button class="rail-btn rail-tool" data-tool="stamps" title="Штампи (T)"><i class="fa-solid fa-stamp"></i><span>Штампи</span></button>
+        <button class="rail-btn rail-tool" data-tool="select" title="Виділення (S)"><i class="oi oi-square-dashed-mouse-pointer"></i><span>Вибір</span></button>
+        <button class="rail-btn rail-tool" data-tool="brush" title="Пензлик (B)"><i class="oi oi-paintbrush"></i><span>Пензлик</span></button>
+        <button class="rail-btn rail-tool" data-tool="eraser" title="Гумка (E)"><i class="oi oi-eraser"></i><span>Гумка</span></button>
+        <button class="rail-btn rail-tool" data-tool="fill" title="Заливка (F)"><i class="oi oi-paint-bucket"></i><span>Заливка</span></button>
+        <button class="rail-btn rail-tool" data-tool="eyedropper" title="Піпетка (I)"><i class="oi oi-pipette"></i><span>Піпетка</span></button>
+        <button class="rail-btn rail-tool" data-tool="text" title="Текст"><i class="oi oi-type"></i><span>Текст</span></button>
+        <button class="rail-btn rail-tool" data-tool="shapes" title="Фігури (G)"><i class="oi oi-shapes"></i><span>Фігури</span></button>
+        <button class="rail-btn rail-tool" data-tool="stamps" title="Штампи (T)"><i class="oi oi-stamp"></i><span>Штампи</span></button>
       </div>
 
       <div class="rail-group rail-panel-toggle">
-        <button id="layersToggleBtn" class="rail-btn" type="button" data-action="toggle-layers" aria-pressed="false" aria-controls="propertiesPanel" title="Шари: порядок і видимість"><i class="fa-solid fa-layer-group"></i><span>Шари</span></button>
-        <button id="panelToggleBtn" class="rail-btn" type="button" data-action="toggle-panel" aria-expanded="true" aria-controls="propertiesPanel" title="Згорнути панель параметрів (Ctrl+\)"><i id="panelToggleIcon" class="fa-solid fa-chevron-left"></i><span>Панель</span></button>
+        <button id="layersToggleBtn" class="rail-btn" type="button" data-action="toggle-layers" aria-pressed="false" aria-controls="propertiesPanel" title="Шари: порядок і видимість"><i class="oi oi-layers"></i><span>Шари</span></button>
+        <button id="panelToggleBtn" class="rail-btn" type="button" data-action="toggle-panel" aria-expanded="true" aria-controls="propertiesPanel" title="Згорнути панель параметрів (Ctrl+\)"><i id="panelToggleIcon" class="oi oi-panel-left"></i><span>Панель</span></button>
       </div>
 
     </aside>
@@ -209,7 +209,7 @@
       <div id="propShape" class="prop-section" data-tool-section="shapes">
         <div class="prop-title">Фігура</div>
         <div id="shapeGrid" class="shape-grid"></div>
-        <p class="prop-hint">Контур — основний колір, заливка — додатковий. Для заливки обери заповнену фігуру.</p>
+        <p class="prop-hint">Контур — основний колір, заливка — додатковий. Для заливки оберіть заповнену фігуру.</p>
       </div>
 
       <div id="propText" class="prop-section" data-tool-section="text">
@@ -223,13 +223,13 @@
           <button id="boldBtn" class="text-style-btn" type="button" title="Жирний" aria-pressed="false"><b>Ж</b></button>
           <button id="italicBtn" class="text-style-btn" type="button" title="Курсив" aria-pressed="false"><i>К</i></button>
         </div>
-        <p class="prop-hint">Клікни на полотні, введи текст. Enter — новий рядок; Esc або зміна інструмента — застосувати.</p>
+        <p class="prop-hint">Клацніть на полотні, введіть текст. Enter — новий рядок; Esc або зміна інструмента — застосувати.</p>
       </div>
 
       <div id="propStamp" class="prop-section" data-tool-section="stamps">
         <div class="prop-head">
           <div class="prop-title">Штамп</div>
-          <button id="shuffleStampsBtn" class="mini-btn" type="button" title="Перемішати добірку"><i class="fa-solid fa-shuffle"></i></button>
+          <button id="shuffleStampsBtn" class="mini-btn" type="button" title="Перемішати добірку"><i class="oi oi-shuffle"></i></button>
         </div>
         <div id="stampGrid" class="stamp-grid"></div>
       </div>
@@ -255,15 +255,15 @@
         <div class="prop-head">
           <div class="prop-title">Шари</div>
           <div class="prop-head-actions">
-            <button id="layerAddBtn" class="mini-btn" type="button" data-action="layer-add" title="Додати шар" aria-label="Додати шар"><i class="fa-solid fa-plus"></i></button>
+            <button id="layerAddBtn" class="mini-btn" type="button" data-action="layer-add" title="Додати шар" aria-label="Додати шар"><i class="oi oi-plus"></i></button>
           </div>
         </div>
         <ul id="layerList" class="layer-list" aria-label="Список шарів"></ul>
         <div class="panel-actions-grid layer-actions">
-          <button id="layerUpBtn" class="panel-action" type="button" data-action="layer-up" title="Підняти шар" aria-label="Підняти шар"><i class="fa-solid fa-arrow-up"></i><span>Вище</span></button>
-          <button id="layerDownBtn" class="panel-action" type="button" data-action="layer-down" title="Опустити шар" aria-label="Опустити шар"><i class="fa-solid fa-arrow-down"></i><span>Нижче</span></button>
-          <button id="layerRenameBtn" class="panel-action" type="button" data-action="layer-rename" title="Перейменувати шар" aria-label="Перейменувати шар"><i class="fa-solid fa-i-cursor"></i><span>Назва…</span></button>
-          <button id="layerDeleteBtn" class="panel-action" type="button" data-action="layer-delete" title="Видалити шар" aria-label="Видалити шар"><i class="fa-solid fa-trash"></i><span>Видалити</span></button>
+          <button id="layerUpBtn" class="panel-action" type="button" data-action="layer-up" title="Підняти шар" aria-label="Підняти шар"><i class="oi oi-arrow-up"></i><span>Вище</span></button>
+          <button id="layerDownBtn" class="panel-action" type="button" data-action="layer-down" title="Опустити шар" aria-label="Опустити шар"><i class="oi oi-arrow-down"></i><span>Нижче</span></button>
+          <button id="layerRenameBtn" class="panel-action" type="button" data-action="layer-rename" title="Перейменувати шар" aria-label="Перейменувати шар"><i class="oi oi-text-cursor"></i><span>Назва…</span></button>
+          <button id="layerDeleteBtn" class="panel-action" type="button" data-action="layer-delete" title="Видалити шар" aria-label="Видалити шар"><i class="oi oi-trash-2"></i><span>Видалити</span></button>
         </div>
       </div>
 
@@ -273,10 +273,10 @@
           <div class="prop-title">Кольори</div>
           <div class="prop-head-actions">
             <label class="custom-color-btn" title="Власний колір">
-              <i class="fa-solid fa-droplet"></i>
+              <i class="oi oi-droplet"></i>
               <input id="nativeColorPicker" type="color" value="#1f2937" aria-label="Власний колір">
             </label>
-            <button id="advancedColorBtn" class="mini-btn" type="button" title="RGB / BIN мікшер"><i class="fa-solid fa-sliders"></i></button>
+            <button id="advancedColorBtn" class="mini-btn" type="button" title="RGB / BIN мікшер"><i class="oi oi-sliders-horizontal"></i></button>
           </div>
         </div>
         <div class="active-colors">
@@ -284,7 +284,7 @@
             <span id="backgroundChip" class="active-color-chip background" aria-label="Додатковий колір"></span>
             <span id="foregroundChip" class="active-color-chip foreground" aria-label="Основний колір"></span>
           </div>
-          <button id="swapColorsBtn" class="mini-btn" type="button" title="Поміняти кольори (X)"><i class="fa-solid fa-right-left"></i></button>
+          <button id="swapColorsBtn" class="mini-btn" type="button" title="Поміняти кольори (X)"><i class="oi oi-arrow-right-left"></i></button>
           <span class="active-colors-hint">Ліва / права кнопка миші</span>
         </div>
         <div id="colorPalette" class="inline-palette" aria-label="Основна палітра кольорів"></div>
@@ -312,16 +312,16 @@
       <div class="prop-section prop-document">
         <div class="prop-title">Полотно</div>
         <div class="panel-actions-grid">
-          <button class="panel-action" type="button" data-action="resize-canvas" title="Змінити розмір полотна"><i class="fa-solid fa-crop-simple"></i><span>Розмір</span></button>
-          <button class="panel-action" type="button" data-action="scale-image" title="Масштабувати зображення"><i class="fa-solid fa-up-right-and-down-left-from-center"></i><span>Масштаб</span></button>
-          <button class="panel-action" type="button" data-action="crop-selection" title="Обрізати до виділення"><i class="fa-solid fa-crop"></i><span>Обрізати</span></button>
+          <button class="panel-action" type="button" data-action="resize-canvas" title="Змінити розмір полотна"><i class="oi oi-scaling"></i><span>Розмір</span></button>
+          <button class="panel-action" type="button" data-action="scale-image" title="Масштабувати зображення"><i class="oi oi-expand"></i><span>Масштаб</span></button>
+          <button class="panel-action" type="button" data-action="crop-selection" title="Обрізати до виділення"><i class="oi oi-crop"></i><span>Обрізати</span></button>
           <!-- «Підігнати до вікна» живе в статус-смузі й меню — тут не дублюємо. -->
         </div>
         <div class="prop-title prop-subtitle">Підкладка</div>
         <div class="segmented-control guide-control" role="group" aria-label="Підкладка">
-          <button class="segmented-btn active" type="button" data-guide="none" title="Без підкладки"><i class="fa-regular fa-square"></i></button>
-          <button class="segmented-btn" type="button" data-guide="grid" title="Сітка"><i class="fa-solid fa-border-all"></i></button>
-          <button class="segmented-btn" type="button" data-guide="lines" title="Рядки"><i class="fa-solid fa-grip-lines"></i></button>
+          <button class="segmented-btn active" type="button" data-guide="none" title="Без підкладки"><i class="oi oi-square"></i></button>
+          <button class="segmented-btn" type="button" data-guide="grid" title="Сітка"><i class="oi oi-grid-3x3"></i></button>
+          <button class="segmented-btn" type="button" data-guide="lines" title="Рядки"><i class="oi oi-rows-3"></i></button>
         </div>
       </div>
       </div>
@@ -351,11 +351,12 @@
       <span id="statusGuide">Підкладка: Немає</span>
       <span id="statusCanvas">Полотно: 0 × 0</span>
       <span id="statusZoom" class="status-hidden-metric">100%</span>
-      <span class="status-zoom" role="group" aria-label="Масштаб">
-        <button class="zoom-btn" data-action="zoom-out" title="Зменшити масштаб (Ctrl+-)"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
-        <button id="zoomLevelBtn" class="zoom-btn zoom-level" data-action="zoom-100" title="Масштаб 100% (Ctrl+0)"><span id="zoomLevelLabel">100%</span></button>
-        <button class="zoom-btn" data-action="zoom-in" title="Збільшити масштаб (Ctrl++)"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
-        <button class="zoom-btn" data-action="fit-canvas" title="Підігнати до вікна"><i class="fa-solid fa-expand"></i></button>
+      <span class="status-zoom office-zoom" role="group" aria-label="Масштаб">
+        <button class="zoom-btn" data-action="zoom-out" title="Зменшити масштаб (Ctrl+-)">−</button>
+        <input type="range" data-office-zoom min="25" max="200" step="5" value="100" aria-label="Масштаб" title="Масштаб">
+        <button class="zoom-btn" data-action="zoom-in" title="Збільшити масштаб (Ctrl++)">+</button>
+        <button id="zoomLevelBtn" class="zoom-btn office-zoom-value zoom-level" data-action="zoom-100" title="Масштаб 100% (Ctrl+0)"><span id="zoomLevelLabel">100%</span></button>
+        <button class="zoom-btn" data-action="fit-canvas" title="Підігнати до вікна"><i class="oi oi-maximize"></i></button>
       </span>
       <span id="statusTool" class="status-hidden-metric">Інструмент: Пензлик</span>
       <span id="statusColor" class="status-hidden-metric">Колір: #1F2937</span>

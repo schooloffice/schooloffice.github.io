@@ -1,6 +1,6 @@
 // Кінець версії — відбиток усіх файлів прекешу й цього файлу. Після їх зміни запустіть
 // tests/update-cache-version.ps1: без нової версії учні лишилися б на старих файлах.
-const CACHE_VERSION = 'office-plus-v87-8d883cf4';
+const CACHE_VERSION = 'office-plus-v87-7cbc26c2';
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_STATUS_CACHE = `${CACHE_VERSION}-offline-status`;
 const OFFLINE_STATUS_URL = new URL('./__offline_status__', self.registration.scope).href;
@@ -182,9 +182,7 @@ const ALL_LOCAL_ASSETS = [
   './vendor/chartjs/chart.umd.js',
   './vendor/docx/index.umd.js',
   './vendor/dompurify/purify.min.js',
-  './vendor/fontawesome/css/all.min.css',
-  './vendor/fontawesome/webfonts/fa-regular-400.woff2',
-  './vendor/fontawesome/webfonts/fa-solid-900.woff2',
+  './vendor/lucide/icons.css',
   './vendor/pptxgenjs/LICENSE',
   './vendor/pptxgenjs/pptxgen.bundle.js'
 ];

@@ -133,7 +133,7 @@ function renderCondRuleList() {
     const del = document.createElement('button');
     del.className = 'cond-del';
     del.setAttribute('aria-label', 'Видалити правило');
-    del.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+    del.innerHTML = '<i class="oi oi-trash-2"></i>';
     del.addEventListener('click', () => removeCondRule(i));
 
     li.append(sw, txt, del);

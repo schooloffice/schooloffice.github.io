@@ -110,7 +110,7 @@ window.PaintApp = window.PaintApp || {};
   function addLayer() {
     if (!ui.layersMode()) ui.setLayersMode(true);
     if (!canvasApi.addLayer()) {
-      ui.showInfoModal('Більше шарів не можна', `У пілоті шарів не більше ${constants.MAX_LAYERS}: історія тримає всі шари в пам'яті.`, '🗂️');
+      ui.showInfoModal('Більше шарів не можна', `У малюнку може бути не більше ${constants.MAX_LAYERS} шарів, бо всі вони зберігаються в пам'яті.`, '🗂️');
       return;
     }
     pushUndo();
@@ -764,6 +764,13 @@ window.PaintApp = window.PaintApp || {};
   }
 
   function bindUi() {
+    window.OfficeUI?.bindZoom({
+      get: () => state.viewport.zoom * 100,
+      set: percent => {
+        canvasApi.setZoom(percent / 100);
+        applyZoomChange();
+      }
+    });
     ui.elements.toolSwitches.forEach((button) => {
       button.addEventListener('click', () => {
         setTool(button.dataset.tool);
@@ -881,7 +888,7 @@ window.PaintApp = window.PaintApp || {};
 
     document.addEventListener('keydown', (event) => {
       if (!ui.elements.modalOverlay.classList.contains('hidden')) return;
-      if (event.target.matches('input[type="text"], input[type="number"], input[type="range"], input[type="color"], textarea, select')) return;
+      if (event.target.matches?.('input[type="text"], input[type="number"], input[type="range"], input[type="color"], textarea, select')) return;
 
       if (event.ctrlKey || event.metaKey) {
         switch (window.OfficeUI.shortcutKey(event)) {

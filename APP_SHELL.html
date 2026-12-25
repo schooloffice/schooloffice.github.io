@@ -12,7 +12,7 @@
     /* Demo-only helpers. Do not duplicate if your project already has layout utilities. */
     body {
       margin: 0;
-      font-family: var(--office-font-family, Nunito, system-ui, sans-serif);
+      font-family: var(--office-font-family, 'Segoe UI', system-ui, sans-serif);
       background: var(--office-app-bg, #f4f7fb);
       color: var(--office-text, #1f2937);
     }
@@ -31,9 +31,9 @@
       align-items: center;
       justify-content: space-between;
       padding: 0 12px;
-      background: var(--office-header-bg, #2563eb);
-      color: var(--office-header-fg, #ffffff);
-      border-bottom: 1px solid var(--office-header-border, rgba(255, 255, 255, .2));
+      background: var(--office-color-bg-header, #f3f4f6);
+      color: var(--office-color-text, #162033);
+      border-bottom: 3px solid var(--office-accent, #2563eb);
     }
 
     .titlebar__left,

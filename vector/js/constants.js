@@ -22,16 +22,16 @@ window.ArtVector.constants = {
     '#8b5cf6', '#ec4899', '#fda4af', '#ffffff'
   ],
   TOOLS: {
-    select: { label: 'Вибір', icon: 'fa-solid fa-arrow-pointer' },
-    pen: { label: 'Олівець', icon: 'fa-solid fa-pencil' },
-    line: { label: 'Лінія', icon: 'fa-solid fa-minus' },
-    arrow: { label: 'Стрілка', icon: 'fa-solid fa-arrow-right' },
-    rect: { label: 'Прямокутник', icon: 'fa-regular fa-square' },
-    ellipse: { label: 'Еліпс', icon: 'fa-regular fa-circle' },
-    triangle: { label: 'Трикутник', icon: 'fa-solid fa-play fa-rotate-270' },
-    diamond: { label: 'Ромб', icon: 'fa-regular fa-gem' },
-    star: { label: 'Зірка', icon: 'fa-solid fa-star' },
-    text: { label: 'Текст', icon: 'fa-solid fa-font' }
+    select: { label: 'Вибір', icon: 'oi oi-mouse-pointer-2' },
+    pen: { label: 'Олівець', icon: 'oi oi-pencil' },
+    line: { label: 'Лінія', icon: 'oi oi-minus' },
+    arrow: { label: 'Стрілка', icon: 'oi oi-arrow-right' },
+    rect: { label: 'Прямокутник', icon: 'oi oi-square' },
+    ellipse: { label: 'Еліпс', icon: 'oi oi-circle' },
+    triangle: { label: 'Трикутник', icon: 'oi oi-triangle' },
+    diamond: { label: 'Ромб', icon: 'oi oi-diamond' },
+    star: { label: 'Зірка', icon: 'oi oi-star' },
+    text: { label: 'Текст', icon: 'oi oi-type' }
   },
   // Групи інструментів для лівої rail: кнопка групи вмикає останній обраний
   // підінструмент, а конкретний вибір робиться чипами в панелі параметрів.
@@ -71,7 +71,7 @@ window.ArtVector.constants = {
   },
   // Іконки панелі «Об'єкти» для типів, яких немає серед інструментів.
   OBJECT_ICONS: {
-    polygon: 'fa-solid fa-draw-polygon',
-    group: 'fa-solid fa-object-group'
+    polygon: 'oi oi-vector-polygon',
+    group: 'oi oi-group'
   }
 };

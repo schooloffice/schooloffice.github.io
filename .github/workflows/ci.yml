@@ -17,4 +17,4 @@ jobs:
 
       - name: Run browser smoke
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-browser-smoke.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-browser-smoke.ps1 -Parallel 2

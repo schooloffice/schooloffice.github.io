@@ -8,9 +8,9 @@
 
 const CHART_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0f766e', '#db2777', '#4f46e5', '#92400e', '#334155', '#0891b2', '#65a30d'];
 const CHART_TYPE_TOOLS = [
-  { type: 'bar', icon: 'fa-chart-column', label: 'Стовпчики' },
-  { type: 'line', icon: 'fa-chart-line', label: 'Лінія' },
-  { type: 'pie', icon: 'fa-chart-pie', label: 'Кругова' }
+  { type: 'bar', icon: 'oi-chart-column', label: 'Стовпчики' },
+  { type: 'line', icon: 'oi-chart-line', label: 'Лінія' },
+  { type: 'pie', icon: 'oi-chart-pie', label: 'Кругова' }
 ];
 const CHART_EMPTY_TEXT = 'Дані діаграми видалено. Скасуйте зміну (Ctrl+Z) або видаліть діаграму.';
 const chartViews = new Map(); // id → { frame, title, canvas, empty, chart, key }
@@ -137,7 +137,7 @@ function createChartButton(command, label, icon) {
   button.title = label;
   button.setAttribute('aria-label', label);
   const glyph = document.createElement('i');
-  glyph.className = `fa-solid ${icon}`;
+  glyph.className = `oi ${icon}`;
   glyph.setAttribute('aria-hidden', 'true');
   button.appendChild(glyph);
   return button;
@@ -155,8 +155,8 @@ function createChartView() {
   const tools = document.createElement('div');
   tools.className = 'sheet-chart-tools';
   CHART_TYPE_TOOLS.forEach(tool => tools.appendChild(createChartButton(`type-${tool.type}`, tool.label, tool.icon)));
-  tools.appendChild(createChartButton('rename', 'Змінити назву', 'fa-pen'));
-  tools.appendChild(createChartButton('delete', 'Видалити діаграму', 'fa-trash-can'));
+  tools.appendChild(createChartButton('rename', 'Змінити назву', 'oi-pen'));
+  tools.appendChild(createChartButton('delete', 'Видалити діаграму', 'oi-trash-2'));
   bar.append(title, tools);
   const body = document.createElement('div');
   body.className = 'sheet-chart-body';

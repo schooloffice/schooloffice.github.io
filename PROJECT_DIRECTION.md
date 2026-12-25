@@ -361,7 +361,7 @@ Mermaid має MIT-ліцензію. Корисні сценарії: експо
 - Власний код репозиторію має кореневу MIT-ліцензію; ризик лишається у повноті notices для vendored-залежностей.
 - У `vendor/` є сторонні bundle-файли без окремого реєстру версій і notices.
 - MIT, BSD, Apache, MPL, SIL OFL та CC BY мають різні вимоги щодо збереження copyright/license notices.
-- Font Awesome Free використовує різні ліцензії для коду, шрифтів та іконок.
+- Lucide має ліцензію ISC; іконки, що походять із Feather, — MIT.
 - Неможливо безпечно оновлювати або перевіряти залежності, якщо невідомі точні версії bundle-файлів.
 
 ### Мінімальний правовий baseline
@@ -379,7 +379,7 @@ Mermaid має MIT-ліцензію. Корисні сценарії: експо
 - Chart.js — MIT;
 - docx — MIT;
 - DOMPurify — Apache-2.0 або MPL-2.0;
-- Font Awesome Free — MIT для коду, SIL OFL для шрифтів, CC BY для SVG/JS icons;
+- Lucide — ISC, частина іконок (Feather) — MIT;
 
 ## 8. Безпекові ризики
 
@@ -479,7 +479,7 @@ git diff --check
 - PptxGenJS: https://github.com/gitbrent/PptxGenJS
 - Mermaid: https://github.com/mermaid-js/mermaid
 - IndexedDB overview: https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
-- Font Awesome Free license: https://fontawesome.com/license/Free
+- Lucide license: https://lucide.dev/license
 - VibeOffice (Apache-2.0, ідеї збереження без втрат і тестування): https://github.com/tcchen2026/VibeOffice
 - GenOffice (Apache-2.0): https://github.com/genspark-ai/genoffice
 - WordCraft / GridCraft (MIT OR Apache-2.0): https://github.com/storytold/wordcraft, https://github.com/storytold/gridcraft
