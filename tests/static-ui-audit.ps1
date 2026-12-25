@@ -992,6 +992,12 @@ Assert-True ($vectorApp -match 'pushUndo\(\);\s*restorePayload\(parsed\.payload\
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'sw.js')) -match "'\./vector/js/svg-import\.js'") 'sw.js: svg-import.js must be cached for offline use'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-svg-import-behavior\.html') 'tests/run-browser-smoke.ps1: Vector SVG import smoke page must run'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-grouping-behavior\.html') 'tests/run-browser-smoke.ps1: Vector grouping smoke page must run'
+# Скорочення звіряють клавішу через спільний помічник, інакше не працюють в українській розкладці.
+foreach ($shortcutFile in @('text/js/app.js', 'tables/js/app.js', 'slides/js/app.js', 'paint/js/app.js', 'vector/js/app.js', 'flowcharts/js/keyboard-shortcuts.js')) {
+  $shortcutSource = Get-Content -Raw -Encoding UTF8 (Join-Path $Root $shortcutFile)
+  Assert-True ($shortcutSource -match 'OfficeUI\.shortcutKey\(' -and $shortcutSource -notmatch '\b(?:e|event)\.key\.toLowerCase\(\)') "${shortcutFile}: shortcuts must use OfficeUI.shortcutKey"
+}
+Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'shortcuts-behavior\.html') 'tests/run-browser-smoke.ps1: Keyboard layout smoke page must run'
 
 $flowchartsIndexPath = Join-Path $Root 'flowcharts/index.html'
 if (Test-Path $flowchartsIndexPath) {

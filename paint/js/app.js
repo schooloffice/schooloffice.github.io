@@ -872,7 +872,7 @@ window.PaintApp = window.PaintApp || {};
       if (event.target.matches('input[type="text"], input[type="number"], input[type="range"], input[type="color"], textarea, select')) return;
 
       if (event.ctrlKey || event.metaKey) {
-        switch (event.key.toLowerCase()) {
+        switch (window.OfficeUI.shortcutKey(event)) {
           case 'z':
             event.preventDefault();
             runOfficeCommand('undo') || undo();
@@ -936,7 +936,7 @@ window.PaintApp = window.PaintApp || {};
         }
       }
 
-      switch (event.key.toLowerCase()) {
+      switch (window.OfficeUI.shortcutKey(event)) {
         case 's':
           setTool('select');
           break;

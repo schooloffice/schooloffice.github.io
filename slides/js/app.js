@@ -1366,11 +1366,11 @@ function handleKeyboardShortcuts(event) {
       event.preventDefault();
       showNextPresentationSlide();
     }
-    if (event.key === 'n' || event.key === 'N' || event.key === 'т' || event.key === 'Т') {
+    if (window.OfficeUI.shortcutKey(event) === 'n') {
       event.preventDefault();
       togglePresentNotes();
     }
-    if (event.key === 'p' || event.key === 'P' || event.key === 'з' || event.key === 'З') {
+    if (window.OfficeUI.shortcutKey(event) === 'p') {
       event.preventDefault();
       togglePresenterMode();
     }
@@ -1394,7 +1394,7 @@ function handleKeyboardShortcuts(event) {
   }
 
   if (ctrlOrMeta) {
-    const key = event.key.toLowerCase();
+    const key = window.OfficeUI.shortcutKey(event);
     if (key === 'c' && !(tableCellFocused && tableController.getActiveRange()?.count > 1)) tableController.clearClipboard();
     if (tableCellFocused && key === 'c' && tableController.getActiveRange()?.count > 1) {
       event.preventDefault();

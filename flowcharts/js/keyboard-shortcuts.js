@@ -41,7 +41,7 @@
 
     function onKeydown(event) {
       const mod = isMacPlatform ? event.metaKey : event.ctrlKey;
-      const key = event.key.toLowerCase();
+      const key = window.OfficeUI.shortcutKey(event);
 
       if (mod && key === 'z') {
         event.preventDefault();

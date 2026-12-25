@@ -162,33 +162,34 @@ async function initTablesEditor() {
 
     // Undo/redo
     if (e.ctrlKey || e.metaKey) {
-      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      const key = window.OfficeUI.shortcutKey(e);
+      if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
         runOfficeCommand('undo') || undo();
         return;
       }
-      if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) {
+      if (key === 'y' || (key === 'z' && e.shiftKey)) {
         e.preventDefault();
         runOfficeCommand('redo') || redo();
         return;
       }
-      if (e.key.toLowerCase() === 's') {
+      if (key === 's') {
         e.preventDefault();
         runOfficeCommand('save') || exportWorkbook();
         return;
       }
-      if (e.key.toLowerCase() === 'n') {
+      if (key === 'n') {
         e.preventDefault();
         if (runOfficeCommand('new')) return;
         askConfirm('Створити нову таблицю? Поточні дані буде очищено.', clearAll);
         return;
       }
-      if (e.key.toLowerCase() === 'o') {
+      if (key === 'o') {
         e.preventDefault();
         runOfficeCommand('open') || triggerWorkbookImport();
         return;
       }
-      if (e.key.toLowerCase() === 'p') {
+      if (key === 'p') {
         e.preventDefault();
         window.print();
         return;

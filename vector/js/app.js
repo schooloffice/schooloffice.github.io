@@ -1309,50 +1309,50 @@ window.VectorApp = window.VectorApp || {};
         return;
       }
 
-      // event.code — та сама клавіша й в українській розкладці.
-      if (event.ctrlKey && !event.altKey && event.code === 'KeyG') {
+      const key = window.OfficeUI.shortcutKey(event);
+      if (event.ctrlKey && !event.altKey && key === 'g') {
         event.preventDefault();
         if (event.shiftKey) ungroupSelected();
         else groupSelected();
         return;
       }
-      if (event.ctrlKey && !event.altKey && event.code === 'KeyA') {
+      if (event.ctrlKey && !event.altKey && key === 'a') {
         event.preventDefault();
         selectAll();
         return;
       }
 
-      if (event.ctrlKey && event.key.toLowerCase() === 'z') {
+      if (event.ctrlKey && key === 'z') {
         event.preventDefault();
         runOfficeCommand('undo') || undo();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'y') {
+      if (event.ctrlKey && key === 'y') {
         event.preventDefault();
         runOfficeCommand('redo') || redo();
         return;
       }
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 's') {
+      if (event.ctrlKey && event.shiftKey && key === 's') {
         event.preventDefault();
         exportPng();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 's') {
+      if (event.ctrlKey && key === 's') {
         event.preventDefault();
         runOfficeCommand('save') || saveProject();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'o') {
+      if (event.ctrlKey && key === 'o') {
         event.preventDefault();
         runOfficeCommand('open') || openProject();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'n') {
+      if (event.ctrlKey && key === 'n') {
         event.preventDefault();
         runOfficeCommand('new') || newProject();
         return;
       }
-      if (event.ctrlKey && event.key === '\\') {
+      if (event.ctrlKey && key === '\\') {
         event.preventDefault();
         togglePropertiesPanel();
         return;
@@ -1362,17 +1362,17 @@ window.VectorApp = window.VectorApp || {};
         zoomReset();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'd') {
+      if (event.ctrlKey && key === 'd') {
         event.preventDefault();
         duplicateSelected();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'c') {
+      if (event.ctrlKey && key === 'c') {
         event.preventDefault();
         copySelected();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'v') {
+      if (event.ctrlKey && key === 'v') {
         event.preventDefault();
         pasteSelected();
         return;
@@ -1386,7 +1386,7 @@ window.VectorApp = window.VectorApp || {};
       const toolHotkeys = {
         v: 'select', p: 'pen', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', d: 'diamond', s: 'star', t: 'text'
       };
-      const hotTool = toolHotkeys[event.key.toLowerCase()];
+      const hotTool = toolHotkeys[key];
       if (hotTool && !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
         setTool(hotTool);

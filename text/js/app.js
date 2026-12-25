@@ -174,7 +174,7 @@ window.TextApp.boot = async () => {
     const isFormField = !!target?.closest?.('input, textarea, select');
     if (isFormField && !isEditorTarget) return;
 
-    const key = e.key.toLowerCase();
+    const key = window.OfficeUI.shortcutKey(e);
     const map = {
       n: () => runOfficeCommand('new'),
       b: () => ArtToolbar.applyCommand('bold'),
