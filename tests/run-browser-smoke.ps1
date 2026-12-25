@@ -17,6 +17,12 @@
   # Скільки разів поспіль запускати кожну вибрану сторінку — щоб відтворити рідкісне падіння.
   [ValidateRange(1, 500)]
   [int]$Repeat = 1,
+  # Скільки груп сторінок запускати одночасно. Кожна група — окремий процес зі своїм сервером і профілями.
+  [ValidateRange(1, 8)]
+  [int]$Parallel = 1,
+  # Внутрішній параметр для -Parallel: «2/4» — друга з чотирьох груп.
+  [ValidatePattern('^(\d+/\d+)?$')]
+  [string]$Shard = '',
   # Порожнє значення — стандартне розташування Chrome.
   [string]$ChromePath = ''
 )
@@ -247,9 +253,22 @@ function Invoke-ChromeRun {
   }
 }
 
+$shardIndex, $shardCount = if ($Shard) { $Shard -split '/' | ForEach-Object { [int]$_ } } else { 1, 1 }
+$script:selectedPages = 0
+$script:pageFailures = New-Object System.Collections.Generic.List[string]
+
 function Test-SmokeSelected {
   param([string]$Name)
-  return (-not $Only) -or ($Name -match $Only)
+  if ($Only -and $Name -notmatch $Only) { return $false }
+  $script:selectedPages += 1
+  return (($script:selectedPages - 1) % $shardCount) -eq ($shardIndex - 1)
+}
+
+# Падіння однієї сторінки не ховає стану решти: прогін іде далі, а наприкінці завершується помилкою.
+function Add-PageFailure {
+  param([string]$Name, [string]$Message)
+  Write-Host "$Name FAILED."
+  $script:pageFailures.Add($Message)
 }
 
 function Invoke-SmokePage {
@@ -263,7 +282,7 @@ function Invoke-SmokePage {
   if (-not (Test-SmokeSelected $Name)) { return }
   for ($attempt = 1; $attempt -le $Repeat; $attempt += 1) {
     $label = if ($Repeat -gt 1) { "$Name [$attempt/$Repeat]" } else { $Name }
-    Invoke-SmokePageOnce $Url $PassPattern $label $ExtraArguments
+    try { Invoke-SmokePageOnce $Url $PassPattern $label $ExtraArguments } catch { Add-PageFailure $label $_.Exception.Message }
   }
 }
 
@@ -370,17 +389,35 @@ function Invoke-SmokePageOnce {
 # Сторінка, чий сценарій спирається на IndexedDB у реальному часі, не проходить під --virtual-time-budget:
 # поки запис триває, віртуальний годинник «доскакує» до тайм-аутів сховища й вичерпує бюджет. Така сторінка
 # йде наживо: Chrome без віртуального часу, результат читається через DevTools, межа — той самий PageTimeoutSeconds.
+# Файли, які браузер так і не отримав (обрив, брак портів): сервер про них не знає, тож питаємо сторінку.
+$lostResourcesScript = @'
+(() => {
+  const lost = [];
+  const visit = win => {
+    try {
+      win.performance.getEntriesByType('resource')
+        .filter(entry => ['script', 'link', 'other'].includes(entry.initiatorType) && entry.responseStatus === 0 && entry.decodedBodySize === 0)
+        .forEach(entry => lost.push(entry.name));
+      for (let index = 0; index < win.frames.length; index += 1) visit(win.frames[index]);
+    } catch { }
+  };
+  visit(window);
+  return lost.join('; ');
+})()
+'@
+
 function Invoke-LiveSmokePage {
   param(
     [string]$Url,
     [string]$PassPattern,
-    [string]$Name
+    [string]$Name,
+    [string[]]$ExtraArguments = @()
   )
 
   if (-not (Test-SmokeSelected $Name)) { return }
   for ($attempt = 1; $attempt -le $Repeat; $attempt += 1) {
     $label = if ($Repeat -gt 1) { "$Name [$attempt/$Repeat]" } else { $Name }
-    Invoke-LiveSmokePageOnce $Url $PassPattern $label
+    try { Invoke-LiveSmokePageOnce $Url $PassPattern $label $ExtraArguments } catch { Add-PageFailure $label $_.Exception.Message }
   }
 }
 
@@ -388,7 +425,8 @@ function Invoke-LiveSmokePageOnce {
   param(
     [string]$Url,
     [string]$PassPattern,
-    [string]$Name
+    [string]$Name,
+    [string[]]$ExtraArguments = @()
   )
 
   $pageProfile = New-PageProfile
@@ -396,7 +434,7 @@ function Invoke-LiveSmokePageOnce {
   $failPattern = $PassPattern -replace 'passed', 'failed'
   $pagePattern = [regex]::Escape(([Uri]$Url).AbsolutePath)
   $debugPort = Get-FreeTcpPort
-  $capture = Start-SafeProcess $chromePath @(
+  $capture = Start-SafeProcess $chromePath (@(
     '--headless=new',
     '--disable-gpu',
     '--disable-crash-reporter',
@@ -405,10 +443,10 @@ function Invoke-LiveSmokePageOnce {
     "--disk-cache-dir=$(Join-Path $pageProfile 'cache')",
     "--remote-debugging-port=$debugPort",
     '--enable-logging=stderr',
-    '--log-level=0',
-    $Url
-  )
+    '--log-level=0'
+  ) + $ExtraArguments + @($Url))
   $dom = ''
+  $lostResources = ''
   $problem = $null
   $result = $null
   try {
@@ -429,6 +467,9 @@ function Invoke-LiveSmokePageOnce {
     if (-not $problem -and $dom -notmatch $PassPattern -and $dom -notmatch $failPattern) {
       $problem = "$Name timed out: no result within $PageTimeoutSeconds s wall-clock."
     }
+    try {
+      $lostResources = [string](Invoke-CdpPageEvaluation -DebugPort $debugPort -UrlPattern $pagePattern -Expression $lostResourcesScript -TimeoutSeconds 5)
+    } catch { }
   } finally {
     # Живий браузер сам не завершується: зупиняємо лише дерево й профіль цього запуску.
     [void](Stop-OwnedProcessTree -Capture $capture -OwnedMarker $pageProfile)
@@ -446,10 +487,46 @@ function Invoke-LiveSmokePageOnce {
     if ($problem) { throw "$problem`nBrowser stderr:`n$($result.Stderr)" }
     Write-Host "$Name passed."
   } catch {
-    throw (Add-ServerLogDetails $_.Exception.Message $serverLogOffset $Name)
+    $lostDetails = if ($lostResources) { "${Name}: the browser never received: $lostResources`n" } else { '' }
+    throw ($lostDetails + (Add-ServerLogDetails $_.Exception.Message $serverLogOffset $Name))
   } finally {
     Remove-PageProfile $pageProfile
   }
+}
+
+if ($Parallel -gt 1) {
+  $groups = foreach ($index in 1..$Parallel) {
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Root', "`"$Root`"", '-Shard', "$index/$Parallel",
+      '-PageTimeoutSeconds', $PageTimeoutSeconds, '-VirtualTimeBudgetMs', $VirtualTimeBudgetMs, '-Repeat', $Repeat)
+    if ($Only) { $arguments += @('-Only', "`"$Only`"") }
+    if ($ChromePath) { $arguments += @('-ChromePath', "`"$ChromePath`"") }
+    Start-CapturedChildProcess -FilePath 'powershell' -Arguments ($arguments -join ' ')
+  }
+  $failedGroups = 0
+  try {
+    foreach ($group in $groups) {
+      # Кожна сторінка вже має свій тайм-аут; це загальна межа на випадок, якщо зависне сам процес групи.
+      $groupLimitMs = [Math]::Min([int]::MaxValue, 60000 + 1000.0 * $PageTimeoutSeconds * $Repeat * 50)
+      if (-not $group.Process.WaitForExit([int]$groupLimitMs)) {
+        $failedGroups += 1
+        Write-Host 'Smoke group did not finish in time.'
+        continue
+      }
+      [void](Wait-OutputTasks -Capture $group -TimeoutSeconds 10)
+      Write-Host (Get-CapturedText $group.StdoutTask '').TrimEnd()
+      if ($group.Process.ExitCode -ne 0) {
+        $failedGroups += 1
+        Write-Host (Get-CapturedText $group.StderrTask '').TrimEnd()
+      }
+    }
+  } finally {
+    foreach ($group in $groups) {
+      if (-not $group.Process.HasExited) { & taskkill.exe /PID $group.Process.Id /T /F | Out-Null }
+    }
+  }
+  if ($failedGroups) { throw "$failedGroups of $Parallel smoke groups failed." }
+  Write-Host 'All browser smoke groups passed.'
+  return
 }
 
 $Port = if ($Port -gt 0) { $Port } else { Get-FreeTcpPort }
@@ -528,6 +605,8 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/starters-a-behavior.html" 'data-starters-a="passed"' 'Starter documents smoke A'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/starters-b-behavior.html" 'data-starters-b="passed"' 'Starter documents smoke B'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/pilot-readiness-behavior.html" 'data-pilot-readiness="passed"' 'Low-end pilot readiness smoke' @('--enable-low-end-device-mode')
+  if ($script:pageFailures.Count) { throw ($script:pageFailures -join "`n`n") }
+  if ($Only -and -not $script:selectedPages) { throw "No smoke page matches -Only '$Only'." }
 } catch {
   $failure = $_
 } finally {

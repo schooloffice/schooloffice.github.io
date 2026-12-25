@@ -448,13 +448,12 @@ foreach ($removed in @('html2canvas', 'html2pdf', 'mammoth', 'fontawesome')) {
   Assert-True (-not (Test-Path (Join-Path $Root "vendor/$removed"))) "vendor/${removed}: the library is no longer used and must not return"
 }
 
-$productionJsFiles = Get-ChildItem -Path $Root -Recurse -File -Include '*.js' |
-  Where-Object {
-    $_.FullName -notmatch '\\vendor\\' -and
-    $_.FullName -notmatch '\\tests\\' -and
-    # Робочі копії агентів (.claude\worktrees) і службові каталоги не є кодом продукту.
-    $_.FullName -notmatch '\\\.(claude|git|wrangler)\\'
-  }
+# Ці теки не обходимо зовсім: робочі копії агентів і службові файли не є кодом продукту, а в tests/ під час
+# browser smoke зникають профілі Chrome, і обхід падав посередині.
+$skippedFolders = @('vendor', 'tests', 'node_modules')
+$productionJsFiles = @(Get-ChildItem -Path $Root -File -Filter '*.js') +
+  @(Get-ChildItem -Path $Root -Directory | Where-Object { $_.Name -notin $skippedFolders -and $_.Name -notlike '.*' } |
+    ForEach-Object { Get-ChildItem -Path $_.FullName -Recurse -File -Filter '*.js' })
 
 # Тексти інтерфейсу (OFFICE_UI_STANDARD.md): звертання на «ви», без жаргону розробки й вигуків.
 $informalPattern = '(?<!\p{L})(натисни|введи|обери|вибери|додай|виділи|перетягни|клікни|клацни|спробуй|створи|створюй|збережи|використовуй|почни|привіт|пілот\p{L}*)(?!\p{L})'

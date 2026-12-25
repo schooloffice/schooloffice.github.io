@@ -30,7 +30,7 @@
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-browser-smoke.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-browser-smoke.ps1 -Parallel 4
 git diff --check
 ```
 
