@@ -307,11 +307,12 @@ function createGridCell(c, r, span = null) {
   inp.addEventListener('paste', (e) => {
     // Багатоклітинкова вставка (таби/переноси) або внутрішня вставка формул.
     const text = e.clipboardData?.getData('text/plain');
-    if (!text) return;
+    const internal = TablesClipboard.isInternalClipboardData(e.clipboardData);
+    if (!text && !internal) return;
     const multiCell = text.includes('\t') || text.includes('\n') || text.includes('\r');
-    if (multiCell || TablesClipboard.isInternalPaste(text)) {
+    if (multiCell || internal || TablesClipboard.isInternalPaste(text)) {
       e.preventDefault();
-      pasteToGrid(text, active.c, active.r);
+      pasteToGrid(text, active.c, active.r, { internal });
     }
   });
 
@@ -541,7 +542,7 @@ function rangeDesc(a, b) { const out = []; for (let i = a; i >= b; i--) out.push
 function isPlainNumberRaw(raw) {
   const s = String(raw ?? '').trim();
   if (s === '' || s.startsWith('=')) return false;
-  return Number.isFinite(Number(s.replace(',', '.')));
+  return Number.isFinite(Number(normalizeNumberText(s)));
 }
 
 function formatFillNumber(n) {
@@ -559,7 +560,7 @@ function computeFillRaw(sourceRaws, seqIndex) {
   if (len === 0) return { type: 'pattern', patternIndex: 0, raw: '' };
 
   if (src.every(isPlainNumberRaw)) {
-    const vals = src.map(s => Number(s.replace(',', '.')));
+    const vals = src.map(s => Number(normalizeNumberText(s)));
     const step = len >= 2 ? vals[len - 1] - vals[len - 2] : 0;
     const value = vals[len - 1] + step * (seqIndex - (len - 1));
     return { type: 'num', raw: formatFillNumber(value) };

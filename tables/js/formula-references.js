@@ -28,7 +28,7 @@ function getCellValueByIndex(col, row) {
     return evaluateFormula(s.substring(1));
   }
 
-  const norm = s.replace(',', '.').trim();
+  const norm = normalizeNumberText(s);
   if (norm !== '' && Number.isFinite(Number(norm))) return Number(norm);
   return s; // текст
 }

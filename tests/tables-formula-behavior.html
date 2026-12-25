@@ -161,6 +161,25 @@
       checks.push(assertEqual('copy shifts relative ref', cellData.D3, '=B3+5'));
       checks.push(assertEqual('copy keeps absolute ref', cellData.D4, '=$A$1+B4'));
 
+      // Пакет 3.1: пропуск (звичайний, нерозривний, вузький) між групами по три цифри.
+      cellData = { A1: '1 234,5', A2: '12\u00a0345\u00a0678,25', A3: '-1\u202f000', A4: '1 234.5' };
+      checks.push(assertEqual('grouped number with a plain space', evaluateFormula('A1*2'), 2469));
+      checks.push(assertEqual('grouped number with a non-breaking space', evaluateFormula('A2+0'), 12345678.25));
+      checks.push(assertEqual('grouped number with a narrow space', evaluateFormula('A3'), -1000));
+      checks.push(assertEqual('grouped number with a decimal point', evaluateFormula('A4'), 1234.5));
+      checks.push(assertEqual('SUM reads grouped numbers', evaluateFormula('SUM(A1:A3)'), 12345912.75));
+      checks.push(assertEqual('criteria read grouped numbers', evaluateFormula('COUNTIF(A1:A4,">1000")'), 3));
+      checks.push(assertEqual('lookup criteria text is read the same way', evaluateFormula('COUNTIF(A1:A4,"1 234,5")'), 2));
+      checks.push(assertEqual('fill series continues grouped numbers', computeFillRaw(['1 000', '2 000'], 2).raw, '3000'));
+      checks.push(assertEqual('chart reads grouped numbers', TablesChartModel.chartValueNumber('1 234,5'), 1234.5));
+      const notNumbers = ['12 34', '1 23', '1 2345', '1234 567', '044 123 456', '0 800 300 345', '+380 441 234', '067 123 45 67', '25 12 2026', '25.12.2026',
+        '1 2 3', '1 234\u00a0567', '1  234', '1 234,', '1 234,5,6', '1 234;5', '1, 234', '1 234 грн', '1,234,567', '5 234 а', '1\t234', '- 1 234'];
+      notNumbers.forEach((text) => {
+        cellData = { A1: text };
+        checks.push(assertEqual(`text stays text: ${text}`, evaluateFormula('COUNT(A1)'), 0));
+        checks.push(assertEqual(`text value is unchanged: ${text}`, evaluateFormula('A1'), text));
+      });
+
       // Wave 1.3: автозаповнення (серії, формули, вгору)
       cellData = { A1: '1', A2: '2' };
       applyAutoFill({ cMin: 0, cMax: 0, rMin: 1, rMax: 2 }, { cMin: 0, cMax: 0, rMin: 1, rMax: 5 });

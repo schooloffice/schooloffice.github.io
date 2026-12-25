@@ -137,6 +137,23 @@ function formulaErrorHint(code) {
   return FORMULA_ERROR_HINTS[String(code)] || '';
 }
 
+// ---- Числа, введені текстом ----
+// «1 234,5»: пропуск (звичайний, нерозривний або вузький нерозривний) розділяє тисячі, лише коли
+// всі групи після першої мають рівно три цифри, а пропуск усюди однаковий. Перша група не
+// починається з нуля й не має «+», тож «044 123 456», «12 34» і «25 12 2026» лишаються текстом.
+const GROUPED_NUMBER_RE = /^-?[1-9]\d{0,2}([ \u00a0\u202f])\d{3}(?:\1\d{3})*(?:[.,]\d+)?$/;
+
+function isGroupedNumberText(value) {
+  return GROUPED_NUMBER_RE.test(String(value ?? '').trim());
+}
+
+// Текст клітинки для Number(): десяткова кома → крапка, без пропусків між тисячами.
+// Єдине правило для формул, показу, сортування, фільтра, діаграм і автозаповнення.
+function normalizeNumberText(value) {
+  const text = String(value ?? '').trim();
+  return (GROUPED_NUMBER_RE.test(text) ? text.replace(/[ \u00a0\u202f]/g, '') : text).replace(',', '.');
+}
+
 function setGridSize(rows, colCount) {
   ROWS = Math.max(1, Math.min(500, Number(rows) || 1));
   COL_COUNT = Math.max(1, Math.min(200, Number(colCount) || 1));
@@ -145,6 +162,8 @@ function setGridSize(rows, colCount) {
 
 window.TablesModel = {
   setGridSize,
+  isGroupedNumberText,
+  normalizeNumberText,
   formulaError,
   formulaErrorHint,
   isFormulaErrorCode,

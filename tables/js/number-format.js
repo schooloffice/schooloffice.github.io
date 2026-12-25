@@ -120,7 +120,7 @@
     if (typeof value === 'number') return value;
     const text = String(value ?? '').trim();
     if (text === '') return NaN;
-    return Number(text.replace(',', '.'));
+    return Number(normalizeNumberText(text));
   }
 
   // Округлення «від нуля» за десятковим записом (1,005 → 1,01), без помилок двійкових дробів.

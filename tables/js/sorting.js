@@ -1,7 +1,7 @@
 // ---- Sorting ----
 function compareSortValues(a, b, desc = false) {
-  const na = Number(String(a).replace(',', '.'));
-  const nb = Number(String(b).replace(',', '.'));
+  const na = Number(normalizeNumberText(a));
+  const nb = Number(normalizeNumberText(b));
   let result;
   if (Number.isFinite(na) && Number.isFinite(nb)) result = na - nb;
   else result = String(a).localeCompare(String(b), 'uk', { numeric: true, sensitivity: 'base' });

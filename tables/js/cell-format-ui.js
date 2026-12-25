@@ -48,7 +48,7 @@ function formatDisplayValue(value, td) {
   const nf = window.TablesNumberFormat;
   const ownToken = nf && classes ? Array.from(classes).find(cls => nf.isToken(cls)) : '';
   if (ownToken) return nf.format(nf.parseToken(ownToken), value);
-  const normalized = raw.replace(',', '.');
+  const normalized = normalizeNumberText(raw);
   const num = Number(normalized);
   const isNumeric = Number.isFinite(num) && normalized !== '';
   if (!isNumeric) return raw;
@@ -86,7 +86,7 @@ function getSelectionStats() {
           num = NaN;
         }
       } else {
-        num = Number(trimmed.replace(',', '.'));
+        num = Number(normalizeNumberText(trimmed));
       }
 
       if (Number.isFinite(num)) {
