@@ -522,6 +522,7 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/accessibility-smoke.html" 'data-accessibility="passed"' 'Contrast and zoom 200% smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/shortcuts-behavior.html" 'data-shortcuts="passed"' 'Keyboard layout smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/large-tools-behavior.html" 'data-large-tools="passed"' 'Large labeled tools smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/site-address-behavior.html" 'data-site-address="passed"' 'Site address smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/starters-a-behavior.html" 'data-starters-a="passed"' 'Starter documents smoke A'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/starters-b-behavior.html" 'data-starters-b="passed"' 'Starter documents smoke B'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/pilot-readiness-behavior.html" 'data-pilot-readiness="passed"' 'Low-end pilot readiness smoke' @('--enable-low-end-device-mode')

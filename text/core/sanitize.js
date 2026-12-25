@@ -14,8 +14,7 @@ const ArtSanitize = (() => {
         // розділу на його розриві (значення перевіряє редактор). Інші data-атрибути відкидаються.
         ALLOWED_ATTR: ['style','href','target','rel','colspan','rowspan','src','alt','data-art-toc','data-art-section'],
         ALLOW_DATA_ATTR: false,
-        FORBID_TAGS: ['script','style','iframe','object','embed','svg','math','form','input','button','textarea','select'],
-        FORBID_ATTR: [/^on/i]
+        FORBID_TAGS: ['script','style','iframe','object','embed','svg','math','form','input','button','textarea','select']
       });
     }
 

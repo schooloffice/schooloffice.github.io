@@ -47,6 +47,11 @@ $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd('\')
 $rootPrefix = $rootPath + '\'
 $failPathList = @($FailPaths -split ',' | ForEach-Object { $_.Trim().TrimStart('/') } | Where-Object { $_ })
 
+# Ті самі заголовки, що їх Cloudflare бере з _headers. Сторінки тестів мають вбудовані скрипти, тож для
+# tests/ їх не додаємо. Прочитано лише блок «/*»: інших у файлі немає.
+$siteHeaders = -join (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $rootPath '_headers') -ErrorAction SilentlyContinue |
+  Where-Object { $_ -match '^\s+[\w-]+: ' } | ForEach-Object { $_.Trim() + "`r`n" })
+
 function Write-RequestLog {
   param([string]$Message)
 
@@ -65,11 +70,12 @@ function Send-Response {
     [string]$StatusText,
     [byte[]]$Body,
     [string]$ContentType = 'text/plain; charset=utf-8',
-    [string]$Location = ''
+    [string]$Location = '',
+    [string]$ExtraHeaders = ''
   )
 
   $locationHeader = if ($Location) { "Location: $Location`r`n" } else { '' }
-  $headers = "HTTP/1.1 $Status $StatusText`r`n${locationHeader}Content-Type: $ContentType`r`nContent-Length: $($Body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+  $headers = "HTTP/1.1 $Status $StatusText`r`n${locationHeader}${ExtraHeaders}Content-Type: $ContentType`r`nContent-Length: $($Body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
   [void]$Socket.Send([Text.Encoding]::ASCII.GetBytes($headers))
   if ($Body.Length -gt 0) {
     [void]$Socket.Send($Body)
@@ -141,7 +147,8 @@ function Invoke-Request {
   }
   $contentType = if ($mime.ContainsKey($ext)) { $mime[$ext] } else { 'application/octet-stream' }
   try {
-    Send-Response $Socket 200 'OK' $bytes $contentType
+    $extraHeaders = if ($requestPath -like 'tests/*') { '' } else { $siteHeaders }
+    Send-Response $Socket 200 'OK' $bytes $contentType '' $extraHeaders
   } catch {
     Write-RequestLog "aborted GET ${urlPath}: $($_.Exception.GetBaseException().Message)"
   }

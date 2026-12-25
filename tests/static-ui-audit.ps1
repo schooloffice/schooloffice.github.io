@@ -32,6 +32,7 @@ $requiredRootFiles = @(
   'CHANGELOG_STANDARD.md',
   'LICENSE',
   'THIRD_PARTY_NOTICES.md',
+  '_headers',
   'office-storage.js',
   'landing.js',
   'text/core/storage.js',
@@ -260,12 +261,15 @@ function Assert-CspBaseline {
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "frame-ancestors 'none'",
     "form-action 'self'",
     "worker-src 'self' blob:"
   )) {
     Assert-True ($policy.Contains($directive)) "${PathLabel}: CSP is missing directive: $directive"
   }
+  # frame-ancestors у <meta> браузер ігнорує, тож він має бути в _headers — разом із тією самою політикою.
+  Assert-True ($policy -notmatch 'frame-ancestors') "${PathLabel}: frame-ancestors does not work in a meta tag; keep it in _headers"
+  $siteHeaders = Get-Content -Raw -Encoding UTF8 (Join-Path $Root '_headers')
+  Assert-True ($siteHeaders.Contains("Content-Security-Policy: $policy frame-ancestors 'self';")) "${PathLabel}: CSP in the meta tag and in _headers must match"
   Assert-True ($policy -notmatch "script-src[^;]*'unsafe-inline'") "${PathLabel}: CSP must not allow inline scripts"
   Assert-True ($policy -notmatch 'connect-src[^;]*https:') "${PathLabel}: CSP must not allow arbitrary HTTPS connections"
 }
@@ -322,7 +326,7 @@ function Assert-NoExternalHtmlAssets {
     [string]$Label
   )
 
-  $externalMatches = [regex]::Matches($Html, '<(?:script|link)\b[^>]*(?:src|href)="((?:https?:)?//[^"]+)"')
+  $externalMatches = [regex]::Matches($Html, '<(?:script|link)\b(?![^>]*rel="canonical")[^>]*(?:src|href)="((?:https?:)?//[^"]+)"')
   foreach ($match in $externalMatches) {
     Assert-True $false "${Label}: external script/style must be vendored locally: $($match.Groups[1].Value)"
   }
@@ -426,6 +430,18 @@ function Assert-ServiceWorkerPrecache {
 
 foreach ($file in $requiredRootFiles) {
   Assert-True (Test-Path (Join-Path $Root $file)) "Missing required root standard file: $file"
+}
+
+# Кожен файл vendor/ описано в THIRD_PARTY_NOTICES.md, і він збігається з опублікованим у npm.
+$noticesText = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'THIRD_PARTY_NOTICES.md')
+$latinEncoding = [Text.Encoding]::GetEncoding(28591)
+foreach ($vendorFile in (Get-ChildItem -Path (Join-Path $Root 'vendor') -Recurse -File)) {
+  $vendorPath = $vendorFile.FullName.Substring((Join-Path $Root '').TrimEnd('\').Length + 1).Replace('\', '/')
+  $vendorBytes = [IO.File]::ReadAllBytes($vendorFile.FullName)
+  # Git на Windows міняє кінці рядків у текстових файлах.
+  if ($vendorFile.Extension -ne '.woff2') { $vendorBytes = $latinEncoding.GetBytes($latinEncoding.GetString($vendorBytes).Replace("`r", '')) }
+  $vendorHash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($vendorBytes)).Replace('-', '')
+  Assert-True ($noticesText -match "(?m)^\|[^\r\n]*``$([regex]::Escape($vendorPath))``[^\r\n]*``$vendorHash``") "${vendorPath}: version and SHA-256 must match THIRD_PARTY_NOTICES.md"
 }
 
 foreach ($removed in @('html2canvas', 'html2pdf', 'mammoth')) {

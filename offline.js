@@ -201,13 +201,71 @@
     }
   }
 
+  // Сайт доступний за двома адресами, а чернетки браузера в кожної свої. На старій лише попереджаємо:
+  // автоматичний перехід сховав би від учня незавершену роботу.
+  const MAIN_ADDRESS = 'https://plus.itnauka.org';
+  const OLD_HOST = 'schooloffice.github.io';
+  const NOTICE_KEY = 'office_address_notice';
+
+  function noticeClosed(close = false) {
+    try {
+      if (close) sessionStorage.setItem(NOTICE_KEY, 'closed');
+      return sessionStorage.getItem(NOTICE_KEY) === 'closed';
+    } catch {
+      return close;
+    }
+  }
+
+  function showAddressNotice(host = window.location.hostname) {
+    if (host !== OLD_HOST || noticeClosed() || document.querySelector('[data-office-address-notice]')) return;
+    const notice = document.createElement('aside');
+    notice.className = 'office-address-notice';
+    notice.dataset.officeAddressNotice = '';
+    notice.setAttribute('aria-label', 'Нова адреса Офіс ПЛЮС');
+    const text = document.createElement('p');
+    text.textContent = isEditor()
+      ? 'Офіс ПЛЮС тепер на plus.itnauka.org. Чернетки туди не переходять: збережіть документ у файл і відкрийте його за новою адресою.'
+      : 'Офіс ПЛЮС тепер на plus.itnauka.org. Незавершена робота лишилася тут: відкрийте її в редакторі, збережіть у файл і продовжте за новою адресою.';
+    const link = document.createElement('a');
+    link.className = 'office-address-action office-address-primary';
+    link.href = MAIN_ADDRESS + window.location.pathname.replace(/index\.html$/, '');
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Відкрити нову адресу';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'office-address-action';
+    close.dataset.officeAddressClose = '';
+    close.textContent = 'Закрити';
+    close.addEventListener('click', () => {
+      noticeClosed(true);
+      notice.remove();
+    });
+    const actions = document.createElement('div');
+    actions.className = 'office-address-actions';
+    if (isEditor()) {
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'office-address-action';
+      save.dataset.officeAddressSave = '';
+      save.textContent = 'Зберегти у файл';
+      save.addEventListener('click', () => window.OfficeShell?.runCommand('save'));
+      actions.append(save);
+    }
+    actions.append(link, close);
+    notice.append(text, actions);
+    document.body.appendChild(notice);
+  }
+
   window.OfficeOffline = {
     checkStatus,
     retryOfflineCache,
+    showAddressNotice,
     ready: null
   };
 
   function start() {
+    showAddressNotice();
     window.OfficeOffline.ready = bootOffline();
   }
   navigator.serviceWorker?.addEventListener?.('controllerchange', () => {

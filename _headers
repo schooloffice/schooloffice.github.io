@@ -1,0 +1,7 @@
+# Захисні заголовки для plus.itnauka.org (Cloudflare Workers static assets). GitHub Pages цей файл не читає.
+# CSP тут і в <meta> кожної сторінки однакова; frame-ancestors діє лише як заголовок. Збіг перевіряє аудит.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:; frame-ancestors 'self';
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()
