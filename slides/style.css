@@ -2314,3 +2314,42 @@ ol.shape-text-element {
     font-size: .85rem;
   }
 }
+
+/* Друк і PDF: один слайд — один аркуш розміром зі слайд (STAGE_WIDTH × STAGE_HEIGHT). */
+.print-deck {
+  display: none;
+}
+
+@page {
+  size: 960px 540px;
+  margin: 0;
+}
+
+@media print {
+  html:has(> body.is-printing-slides),
+  body.is-printing-slides {
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  body.is-printing-slides > :not(.print-deck) {
+    display: none !important;
+  }
+
+  body.is-printing-slides > .print-deck {
+    display: block;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* contain: size робить слайд неподільним: текст, що виходить за край, не переходить на зайвий аркуш. */
+  .print-slide {
+    contain: size paint;
+    break-inside: avoid;
+  }
+
+  .print-slide + .print-slide {
+    break-before: page;
+  }
+}

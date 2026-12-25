@@ -1,5 +1,5 @@
 ﻿import { DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, FONT_FAMILIES, FONT_SIZES, LAYOUTS, LAYOUT_KEYS, LIMITS, LINE_SHAPE_TYPES, STAGE_HEIGHT, STAGE_WIDTH, TEXT_SHAPE_TYPES, THEMES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_TYPES } from './constants.js';
-import { exportPresentationPdf, printPresentation, createSlideSnapshot, createThumbSnapshot, setSnapshotElementHidden } from './export.js';
+import { bindBrowserPrint, printPresentation, createSlideSnapshot, createThumbSnapshot, setSnapshotElementHidden } from './export.js';
 import { preparePptxExport, writePptxPresentation } from './pptx-export.js';
 import { captureState, commitState, pushHistory, redo, resetHistory, undo } from './history.js';
 import {
@@ -214,6 +214,7 @@ function initDom() {
 
 function initSlidesEditor() {
   initDom();
+  bindBrowserPrint(() => ({ fileName: state.fileName, slides: state.slides }));
   registerOfficeCommands();
   renderColorPalette();
   renderTextControls();
@@ -2389,8 +2390,12 @@ function deleteSelectedElement() {
 }
 
 function handleExportPdf() {
-  exportPresentationPdf(state.fileName, state.slides).catch(() => {
-    showInfoModal('Експорт не вдався', 'Не вдалося створити PDF. Спробуйте ще раз.');
+  showModal({
+    title: 'Зберегти презентацію як PDF',
+    text: 'Зараз відкриється вікно друку браузера.\n1. У полі «Принтер» виберіть «Зберегти як PDF».\n2. Натисніть «Зберегти» й оберіть папку.\n\nКожен слайд буде окремою сторінкою, а текст можна буде виділяти й шукати.',
+    icon: 'fa-solid fa-file-pdf',
+    confirmText: 'Відкрити вікно друку',
+    onConfirm: () => { handlePrint(); }
   });
 }
 
@@ -2449,8 +2454,7 @@ async function writePreparedPptx(presentation, report) {
 }
 
 function handlePrint() {
-  const ok = printPresentation(state.fileName, state.slides);
-  if (!ok) showInfoModal('Друк заблоковано', 'Браузер не відкрив вікно друку. Дозвольте спливаючі вікна для цієї сторінки.');
+  printPresentation(state.fileName, state.slides);
 }
 
 // Ефемерна видимість об'єктів показу після дій при кліку: лише для поточного слайда
