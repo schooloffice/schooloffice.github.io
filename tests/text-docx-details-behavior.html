@@ -172,19 +172,157 @@
         && restored.querySelectorAll('td').length === 2);
       check('читання: текст не втрачено', restored.textContent.indexOf('після лінії') >= 0);
 
-      // 5. Чесні попередження про те, що Mammoth не переносить.
-      const lossyNotices = (await docx.importDocx(asFile(await docx.exportDocx(
-        '<p><span style="color:#dc2626">червоний</span> <span style="background-color:#bfdbfe">виділений</span></p>'
-        + '<table><tbody><tr><td style="width:30%">Вужча</td><td>Ширша</td></tr></tbody></table>', {}))))
-        .meta.notices;
-      const plainNotices = (await docx.importDocx(asFile(await docx.exportDocx('<p>Звичайний абзац</p>', {}))))
-        .meta.notices;
-      diagnostics.notices = { lossyNotices, plainNotices };
-      check('попередження: про кольори тексту й виділення',
-        lossyNotices.some(notice => notice.indexOf('Кольори тексту й виділення') === 0));
-      check('попередження: про ширини колонок і заливку клітинок',
-        lossyNotices.some(notice => notice.indexOf('Ширини колонок') === 0));
-      check('попередження: звичайний документ відкривається без зайвих попереджень', plainNotices.length === 0);
+      // 5. «Зберегти → відкрити» не змінює документ: порівнюємо оформлення без огляду на запис стилів.
+      const canvas = doc.createElement('canvas');
+      canvas.width = 200;
+      canvas.height = 50;
+      canvas.getContext('2d').fillRect(0, 0, 100, 50);
+      const picture = canvas.toDataURL('image/png');
+      const normal = html => {
+        const box = parse(html);
+        box.querySelectorAll('[style]').forEach(node => {
+          const names = Array.from(node.style).sort();
+          node.setAttribute('style', names.map(name => name + ':' + node.style.getPropertyValue(name)).join(';'));
+        });
+        box.querySelectorAll('img').forEach(node => node.setAttribute('src', 'IMG'));
+        // Порядок атрибутів для документа не важить.
+        box.querySelectorAll('*').forEach(node => {
+          const pairs = Array.from(node.attributes).map(item => [item.name, item.value]).sort();
+          pairs.forEach(([name]) => node.removeAttribute(name));
+          pairs.forEach(([name, value]) => node.setAttribute(name, value));
+        });
+        return box.innerHTML;
+      };
+      const same = [
+        ['вирівнювання, шрифт, розмір і колір', '<h2>Тема</h2><p style="text-align:center"><span style="font-family:Arial;font-size:20pt;color:#ff0000">Реферат</span></p><p style="text-align:right">клас</p>'],
+        ['відступи, інтервали, посилання й індекси', '<p style="margin-left:40px;text-indent:47px;margin-top:6pt;margin-bottom:8pt;line-height:1.725">Абзац<br>рядок <a href="https://example.org/">сайт</a> H<span style="vertical-align:sub;font-size:.7em">2</span>O</p>'],
+        ['накреслення й виділення', '<p style="text-align:justify"><strong>ж</strong> <em>к</em> <u>п</u> <s>з</s> <strong><em>жк</em></strong> <span style="background-color:#bbf7d0">в</span></p>'],
+        ['вкладені й окремі списки', '<ol><li>а<ol><li>б</li></ol></li><li>г</li></ol><p>між</p><ol><li>д</li></ol><ul><li>е</li></ul>'],
+        ['ширини, фон і об’єднання клітинок', '<table><tbody><tr><th style="width:70%">А</th><th style="width:30%">Б</th></tr><tr><td colspan="2" style="background-color:#ffff00">В</td></tr></tbody></table>'],
+        ['вкладена таблиця й список у клітинці', '<table><tbody><tr><td rowspan="2">А</td><td><p>з</p><table><tbody><tr><td>вн</td></tr></tbody></table></td></tr><tr><td><p>1</p><ul><li>2</li></ul></td></tr></tbody></table>'],
+        ['цитата, лінія й розриви', '<blockquote>Цитата</blockquote><hr><p>а</p><hr style="break-after:page"><p>б</p><hr style="break-after:page" data-art-section="landscape a5 1 1 1 1 2"><p>в</p>'],
+        ['зображення з обтіканням', '<p>т<img src="' + picture + '" alt="опис" style="width:80px;float:right;margin:.2rem 0 .6rem 1rem">екст</p>'],
+        ['спецсимволи й порожній абзац', '<p>a&lt;b&gt; &amp;amp; c</p><p><br></p><p>кінець</p>']
+      ];
+      for (const [label, source] of same) {
+        const back = await docx.importDocx(asFile(await docx.exportDocx(source, {})));
+        const ok = normal(back.html) === normal(source) && back.meta.notices.length === 0;
+        if (!ok) diagnostics[label] = { source: normal(source), back: normal(back.html), notices: back.meta.notices };
+        check('зберегти → відкрити: ' + label, ok);
+      }
+
+      const setup = { pageSize: 'a5', orientation: 'landscape', margins: { top: 1, right: 2, bottom: 3, left: 4 }, columns: 2,
+        headerFooter: { header: 'Шапка', footer: 'Низ', pageNumber: 'header' } };
+      const setupFile = await docx.exportDocx('<h1>Т</h1><p>сторінка</p>', setup);
+      const setupBack = (await docx.importDocx(asFile(setupFile))).meta;
+      diagnostics.setup = setupBack;
+      check('зберегти → відкрити: сторінка, колонки й колонтитули',
+        JSON.stringify([setupBack.page.pageSize, setupBack.page.orientation, setupBack.page.margins, setupBack.page.columns, setupBack.headerFooter])
+          === JSON.stringify(['a5', 'landscape', setup.margins, 2, setup.headerFooter]));
+      const setupParts = await zipEntries(setupFile);
+      check('альбомний аркуш у Word ширший за висоту', /<w:pgSz w:w="11906" w:h="8391" w:orient="landscape"/.test(setupParts['word/document.xml']));
+      check('звичайний текст у Word має кегль 14, а не 10', /<w:rPrDefault><w:rPr><w:sz w:val="28"/.test(setupParts['word/styles.xml']));
+
+      // Редактор застосовує прочитане до документа, а не лише повертає його.
+      await win.art.editor.openDocumentFile(asFile(setupFile));
+      const applied = win.art.state.documentSnapshot();
+      check('редактор: сторінка й колонтитули з файлу застосовано',
+        applied.orientation === 'landscape' && applied.pageSize === 'a5' && applied.columns === 2 && applied.headerFooter.header === 'Шапка');
+
+      // 6. Файл, схожий на Word: успадкування стилів, тема, об’єднання по вертикалі, зовнішнє зображення.
+      const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+      const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+      const relations = items => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + items + '</Relationships>';
+      // Архів без стиснення: коротший за сторонню бібліотеку й дає змогу зіпсувати заголовки.
+      function pack(parts, declared = {}) {
+        const encoder = new TextEncoder();
+        const chunks = [];
+        const central = [];
+        let offset = 0;
+        Object.entries(parts).forEach(([name, text]) => {
+          const title = encoder.encode(name);
+          const data = encoder.encode(text);
+          const local = new DataView(new ArrayBuffer(30));
+          local.setUint32(0, 0x04034b50, true);
+          local.setUint16(26, title.length, true);
+          const entry = new DataView(new ArrayBuffer(46));
+          entry.setUint32(0, 0x02014b50, true);
+          entry.setUint32(20, data.length, true);
+          entry.setUint32(24, declared[name] || data.length, true);
+          entry.setUint16(28, title.length, true);
+          entry.setUint32(42, offset, true);
+          chunks.push(local, title, data);
+          central.push(entry, title);
+          offset += 30 + title.length + data.length;
+        });
+        const end = new DataView(new ArrayBuffer(22));
+        end.setUint32(0, 0x06054b50, true);
+        end.setUint16(8, Object.keys(parts).length, true);
+        end.setUint16(10, Object.keys(parts).length, true);
+        end.setUint32(12, central.reduce((sum, item) => sum + item.byteLength, 0), true);
+        end.setUint32(16, offset, true);
+        return new Blob([...chunks, ...central, end]);
+      }
+      const wordParts = body => ({
+        '_rels/.rels': relations('<Relationship Id="r1" Type="' + REL + 'officeDocument" Target="word/document.xml"/>'),
+        'word/_rels/document.xml.rels': relations('<Relationship Id="s" Type="' + REL + 'styles" Target="styles.xml"/><Relationship Id="t" Type="' + REL + 'theme" Target="theme.xml"/>'
+          + '<Relationship Id="x" Type="' + REL + 'image" Target="https://example.org/a.png" TargetMode="External"/>'),
+        'word/theme.xml': '<a:theme ' + W + '><a:fontScheme><a:majorFont><a:latin typeface="Georgia"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme></a:theme>',
+        'word/styles.xml': '<w:styles ' + W + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>'
+          + '<w:style w:type="paragraph" w:styleId="A"><w:name w:val="A"/><w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:color w:val="112233"/></w:rPr></w:style>'
+          + '<w:style w:type="paragraph" w:styleId="B"><w:name w:val="B"/><w:basedOn w:val="A"/><w:rPr><w:sz w:val="40"/></w:rPr></w:style></w:styles>',
+        'word/document.xml': '<w:document ' + W + '><w:body>' + body + '</w:body></w:document>'
+      });
+      const cell = (text, merge) => '<w:tc><w:tcPr>' + merge + '</w:tcPr><w:p><w:r><w:t>' + text + '</w:t></w:r></w:p></w:tc>';
+      const word = await docx.importDocx(asFile(pack(wordParts(
+        '<w:p><w:pPr><w:pStyle w:val="B"/></w:pPr><w:r><w:t>Спадок</w:t></w:r><w:r><w:rPr><w:b w:val="0"/></w:rPr><w:t>!</w:t></w:r></w:p>'
+        + '<w:tbl><w:tr>' + cell('А', '<w:vMerge w:val="restart"/>') + cell('Б', '') + '</w:tr><w:tr>' + cell('', '<w:vMerge/>') + cell('В', '') + '</w:tr></w:tbl>'
+        + '<w:p><w:r><w:drawing><a:blip r:embed="x"/></w:drawing></w:r><w:del><w:r><w:delText>старе</w:delText></w:r></w:del><w:ins><w:r><w:t>нове &lt;img src=x onerror=alert(1)&gt;</w:t></w:r></w:ins></w:p>'))));
+      const wordBox = parse(word.html);
+      diagnostics.word = { html: word.html, notices: word.meta.notices };
+      const strong = wordBox.querySelector('strong');
+      check('Word: стилі успадковуються, пряме оформлення перемагає',
+        wordBox.querySelector('p').style.textAlign === 'center' && strong.textContent === 'Спадок'
+        && /Calibri/.test(strong.innerHTML) && /font-size:20pt/.test(strong.innerHTML) && /#112233/.test(strong.innerHTML));
+      check('Word: вертикальне об’єднання стає rowspan', wordBox.querySelector('td').rowSpan === 2 && wordBox.querySelectorAll('td').length === 3);
+      check('Word: зовнішнє зображення не завантажується, про втрати сказано',
+        !wordBox.querySelector('img') && word.meta.notices.some(note => /зображень/.test(note)) && word.meta.notices.some(note => /виправлення/.test(note)));
+      check('Word: текст із розміткою лишається текстом', wordBox.textContent.includes('нове <img src=x onerror=alert(1)>') && !wordBox.textContent.includes('старе'));
+
+      // Знахідки з перевірки на шаблонах Word: формула, кегль за замовчуванням, шрифт теми для кирилиці.
+      const M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+      const m = text => '<m:r><m:t>' + text + '</m:t></m:r>';
+      const mathParts = wordParts('<w:p><m:oMath ' + M + '><m:sSup><m:e>' + m('x') + '</m:e><m:sup>' + m('2') + '</m:sup></m:sSup>' + m('+')
+        + '<m:f><m:num>' + m('a+1') + '</m:num><m:den>' + m('2') + '</m:den></m:f>' + m('=') + '<m:rad><m:deg/><m:e>' + m('9') + '</m:e></m:rad></m:oMath></w:p>'
+        + '<w:p><w:r><w:t>Текст</w:t></w:r></w:p>');
+      mathParts['word/styles.xml'] = mathParts['word/styles.xml'].replace('<w:sz w:val="22"/>', '');
+      mathParts['word/theme.xml'] = mathParts['word/theme.xml'].replace('<a:latin typeface="Calibri"/>', '<a:latin typeface="Gill Sans MT"/><a:font script="Cyrl" typeface="Verdana"/>');
+      mathParts['word/settings.xml'] = '<w:settings ' + W + '><w:themeFontLang w:val="uk-UA"/></w:settings>';
+      mathParts['word/_rels/document.xml.rels'] = mathParts['word/_rels/document.xml.rels'].replace('</Relationships>', '<Relationship Id="set" Type="' + REL + 'settings" Target="settings.xml"/></Relationships>');
+      const math = await docx.importDocx(asFile(pack(mathParts)));
+      const mathBox = parse(math.html);
+      diagnostics.math = math.html;
+      check('Word: формула лишається правильною в одному рядку', mathBox.firstElementChild.textContent === 'x^2+(a+1)/2=√9' && math.meta.notices.some(note => /Формули/.test(note)));
+      check('Word: без розміру у файлі — кегль 10, для кирилиці — свій шрифт теми', /Verdana[^>]*font-size:10pt/.test(mathBox.lastElementChild.innerHTML));
+
+      // 7. Небезпечні файли не відкриваються й запасним шляхом.
+      const rejected = async blob => {
+        try {
+          await docx.importDocx(asFile(blob));
+          return '';
+        } catch (error) {
+          return error.message;
+        }
+      };
+      const entity = wordParts('<w:p><w:r><w:t>&x;</w:t></w:r></w:p>');
+      entity['word/document.xml'] = '<!DOCTYPE d [<!ENTITY x "xx">]>' + entity['word/document.xml'];
+      const entityError = await rejected(pack(entity));
+      const bombError = await rejected(pack(wordParts('<w:p/>'), { 'word/document.xml': 900 * 1024 * 1024 }));
+      const deepError = await rejected(pack(wordParts('<w:sdt><w:sdtContent>'.repeat(60) + '<w:p/>' + '</w:sdtContent></w:sdt>'.repeat(60))));
+      diagnostics.rejected = { entityError, bombError, deepError };
+      check('захист: DTD і сутності відхилено', /оголошення/.test(entityError));
+      check('захист: завеликий розпакований вміст відхилено', /завеликий/.test(bombError));
+      check('захист: надмірну вкладеність відхилено', /вкладеність/.test(deepError));
 
       const failed = checks.filter(item => !item.ok);
       result.textContent = checks

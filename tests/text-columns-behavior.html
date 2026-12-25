@@ -277,7 +277,7 @@
       const printKeepsFill = fillsInOrder && printFullWidth && printBalances;
       diagnostics.print = { fillsInOrder, printFullWidth, printBalances };
 
-      // 8. DOCX: колонки розділів Word; Mammoth їх не читає — попередження.
+      // 8. DOCX: колонки розділів Word; відкриття повертає їх.
       const html = exportHTML();
       let docxWorks = false;
       try {
@@ -285,7 +285,8 @@
         const xml = await entryText((await zipEntries(blob)).get('word/document.xml'));
         const imported = await win.art.formats.docx.importDocx(new win.File([blob], 'columns.docx', { type: DOCX_MIME }));
         docxWorks = /<w:cols[^>]*w:num="2"/.test(xml) && /<w:cols[^>]*w:num="3"/.test(xml)
-          && (imported.meta.notices || []).some(note => /колонк/i.test(note));
+          && imported.meta.notices.length === 0
+          && [imported.meta.page.columns, ...[...imported.html.matchAll(/data-art-section="([^"]+)"/g)].map(match => Number(match[1].split(' ')[6] || 1))].sort().join() === '2,3';
         diagnostics.docx = { cols: xml.match(/<w:cols[^>]*>/g), notices: imported.meta.notices };
       } catch (error) {
         diagnostics.docx = { error: error.message };

@@ -831,8 +831,9 @@
         win.docx.Packer.toBlob = realToBlob;
       }
       const exportedPage = capturedDocxOptions?.sections?.[0]?.properties?.page;
-      const docxKeepsPageGeometry = exportedPage?.size?.width === 11906
-        && exportedPage?.size?.height === 8391
+      const docxKeepsPageGeometry = exportedPage?.size?.width === 8391
+        && exportedPage?.size?.height === 11906
+        && exportedPage?.size?.orientation === 'landscape'
         && exportedPage?.margin?.top === 567
         && exportedPage?.margin?.right === 1134
         && exportedPage?.margin?.bottom === 1701

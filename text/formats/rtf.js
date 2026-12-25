@@ -96,14 +96,17 @@ const ArtRtf = (() => {
   // стоять замінні символи для старих читачів; їх кількість задає ucN (типово 1), а замінним
   // символом вважається один знак або одна послідовність 'xx. Екранований зворотний скісний
   // лишається для наступних замін.
+  // Решта тексту файлу теж може містити <, > чи &: екрануємо їх тут, після пропуску замінних символів.
+  // Знак одразу після зворотного скісного лишаємо: його екранує _rtfToHtml.
   function _decodeUnicodeEscapes(source) {
+    const literal = text => text.replace(/(?<!\\)[&<>]/g, _htmlChar);
     const pattern = /\\(?:uc(\d+) ?|u(-?\d+) ?|\\)/g;
     let result = '';
     let index = 0;
     let fallback = 1;
     let match;
     while ((match = pattern.exec(source))) {
-      result += source.slice(index, match.index);
+      result += literal(source.slice(index, match.index));
       index = pattern.lastIndex;
       if (match[1] !== undefined) {
         fallback = Math.min(Number(match[1]), 8);
@@ -120,42 +123,95 @@ const ArtRtf = (() => {
         result += match[0];
       }
     }
-    return result + source.slice(index);
+    return result + literal(source.slice(index));
   }
 
-  function _rtfToHtml(rtf) {
-    let s = _decodeUnicodeEscapes(rtf)
-      .replace(/\{\\fonttbl[^}]*\}/g, '')
-      .replace(/\{\\colortbl[^}]*\}/g, '')
-      .replace(/\{\\stylesheet(?:[^{}]|\{[^}]*\})*\}/g, '')
-      .replace(/\{\\info(?:[^{}]|\{[^}]*\})*\}/g, '')
-      // Службові групи без вкладених (на кшталт *generator), але не сама група документа rtf1:
-      // інакше документ без вкладених груп зникав повністю.
-      .replace(/\{\\(?!rtf)[^{}]*\}/g, '')
-      .replace(/\\([a-z]+)(-?\d+)? ?/g, (m, cmd, num) => {
-        const key = num !== undefined ? `\\${cmd}${num}` : `\\${cmd}`;
-        const map = {
-          '\\b':        '<b>',  '\\b0':      '</b>',
-          '\\i':        '<i>',  '\\i0':      '</i>',
-          '\\ul':       '<u>',  '\\ulnone':  '</u>',
-          '\\strike':   '<s>',  '\\strike0': '</s>',
-          '\\par':      '</p><p>',
-          '\\line':     '<br>',
-          '\\page':     '</p><hr style="break-after: page;"><p>',
-          // Розділи RTF не переносяться: новий розділ стає розривом сторінки.
-          '\\sect':     '</p><hr style="break-after: page;"><p>',
-          '\\tab':      '&nbsp;&nbsp;&nbsp;&nbsp;',
-          '\\pard':     '', '\\plain': '',
-        };
-        // Розмір шрифту (fsN) не переносимо: заміна без розбору груп не знає, де розмір
-        // закінчується, і відкритий span лишався незакритим.
-        return map[key] ?? '';
-      })
-      // Escaped символи 'xx — однобайтові знаки кодової сторінки 1251.
-      .replace(/\\'([0-9a-fA-F]{2})/g, (_, hex) => _decodeCp1251(parseInt(hex, 16)))
-      .replace(/[{}\\]/g, '');
+  // Групи, вміст яких не є текстом документа. Групи {\*…} пропускаються так само.
+  const SKIPPED_GROUPS = new Set([
+    'fonttbl', 'colortbl', 'stylesheet', 'info', 'filetbl', 'pict', 'nonshppict', 'objdata',
+    'fldinst', 'listtext', 'pntext', 'xe', 'tc'
+  ]);
+  const STYLE_TAGS = { b: 'b', i: 'i', ul: 'u', strike: 's' };
+  const PAGE_BREAK_HTML = '<hr style="break-after: page;">';
 
-    return _sanitizeHtml(`<p>${s.trim()}</p>`);
+  // Читаємо RTF послідовно: накреслення діє до кінця своєї групи, тож стан зберігаємо в стеку.
+  // Текст будь-якої іншої групи ({\b слово}, {\f1\fs28 слово}) лишається в документі.
+  function _rtfToHtml(rtf) {
+    const source = _decodeUnicodeEscapes(rtf);
+    const token = /\{\s*\\(\*|[a-zA-Z]+)|[{}]|\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([^])|[^{}\\]+/g;
+    const stack = [];
+    let style = {};
+    let openTags = [];
+    let html = '';
+    let match;
+
+    const closeTags = () => {
+      html += openTags.reverse().map(tag => `</${tag}>`).join('');
+      openTags = [];
+    };
+    const addText = text => {
+      if (!text) return;
+      const wanted = Object.keys(STYLE_TAGS).filter(word => style[word]).map(word => STYLE_TAGS[word]);
+      if (wanted.join() !== openTags.join()) {
+        closeTags();
+        openTags = wanted;
+        html += wanted.map(tag => `<${tag}>`).join('');
+      }
+      html += text;
+    };
+    // Теги накреслення не перетинають меж абзацу; наступний текст відкриє їх знову.
+    const endParagraph = (between = '') => {
+      closeTags();
+      html += `</p>${between}<p>`;
+    };
+
+    while ((match = token.exec(source))) {
+      const [text, groupWord, word, number, hex, symbol] = match;
+      if (groupWord !== undefined) {
+        if (groupWord === '*' || SKIPPED_GROUPS.has(groupWord)) {
+          token.lastIndex = _groupEnd(source, match.index);
+        } else {
+          stack.push({ ...style });
+          // Керівне слово після дужки розбираємо наступним кроком разом із його числом.
+          token.lastIndex = match.index + text.lastIndexOf('\\');
+        }
+      } else if (text === '{') {
+        stack.push({ ...style });
+      } else if (text === '}') {
+        style = stack.pop() || {};
+      } else if (word !== undefined) {
+        if (word in STYLE_TAGS) style[word] = number === undefined || Number(number) !== 0;
+        else if (word === 'ulnone') style.ul = false;
+        else if (word === 'plain') style = {};
+        else if (word === 'par') endParagraph();
+        else if (word === 'line') addText('<br>');
+        // Розділи RTF не переносяться: новий розділ стає розривом сторінки.
+        else if (word === 'page' || word === 'sect') endParagraph(PAGE_BREAK_HTML);
+        else if (word === 'tab') addText('&nbsp;&nbsp;&nbsp;&nbsp;');
+        // Решту керівних слів, зокрема розмір шрифту (fsN), не переносимо.
+      } else if (hex !== undefined) {
+        // Escaped символи 'xx — однобайтові знаки кодової сторінки 1251.
+        addText(_decodeCp1251(parseInt(hex, 16)));
+      } else {
+        addText(symbol !== undefined ? _htmlChar(symbol) : text);
+      }
+    }
+    closeTags();
+
+    // Теги тут лише наші, а весь текст файлу екрановано; редактор ще пропускає результат через ArtSanitize.
+    return `<p>${html.trim()}</p>`;
+  }
+
+  // Позиція одразу після дужки, що закриває групу з початком у start.
+  function _groupEnd(source, start) {
+    let depth = 0;
+    for (let index = start; index < source.length; index += 1) {
+      const ch = source[index];
+      if (ch === '\\') index += 1;
+      else if (ch === '{') depth += 1;
+      else if (ch === '}' && --depth === 0) return index + 1;
+    }
+    return source.length;
   }
 
   // ── EXPORT ──────────────────────────────────
@@ -285,11 +341,12 @@ const ArtRtf = (() => {
     const tag = node.tagName.toLowerCase();
     const inner = () => Array.from(node.childNodes).map(child => _nodeToRtf(child, context)).join('');
 
+    // Група обмежує жирний і розмір самим заголовком: \pard скидає лише властивості абзацу.
     const headings = {
-      h1: '\\pard\\sb240\\sa120\\b\\fs48 ',
-      h2: '\\pard\\sb200\\sa100\\b\\fs40 ',
-      h3: '\\pard\\sb160\\sa80\\b\\fs32 ',
-      h4: '\\pard\\sb120\\sa60\\b\\fs28 ',
+      h1: '\\pard\\sb240\\sa120{\\b\\fs48 ',
+      h2: '\\pard\\sb200\\sa100{\\b\\fs40 ',
+      h3: '\\pard\\sb160\\sa80{\\b\\fs32 ',
+      h4: '\\pard\\sb120\\sa60{\\b\\fs28 ',
     };
 
     if (tag === 'p' && node.hasAttribute('data-art-toc')) return _tocRtf(node, context);
@@ -302,7 +359,7 @@ const ArtRtf = (() => {
       case 'u':               return `{\\ul ${inner()}}`;
       case 's': case 'strike':return `{\\strike ${inner()}}`;
       case 'h1': case 'h2': case 'h3': case 'h4':
-        return `${headings[tag]}${inner()}{\\b0}\\par\n`;
+        return `${headings[tag]}${inner()}}\\par\n`;
       case 'p':  return `\\pard\\sa160 ${inner()}\\par\n`;
       case 'br': return '\\line\n';
       case 'li': return `\\pard\\sa100 \\bullet  ${inner()}\\par\n`;
@@ -333,14 +390,6 @@ const ArtRtf = (() => {
       }
     }
     return out;
-  }
-
-  // Мінімальний sanitize без DOMParser (бо formats/ не повинні залежати від UI)
-  function _sanitizeHtml(html) {
-    // Просто прибираємо script/on* — достатньо для rtf→html
-    return html
-      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-      .replace(/ on\w+="[^"]*"/gi, '');
   }
 
   return { importRtf, exportRtf };

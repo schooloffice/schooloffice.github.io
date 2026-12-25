@@ -108,6 +108,49 @@
       }
       diagnostics.crafted = crafted;
 
+      // 4. Накреслення: експорт пише його групами {\b …}. Слова в таких групах мають лишатися в тексті
+      // разом із накресленням, яке діє лише до кінця групи, зокрема коли групи вкладені.
+      const styledSource = '<p>Початок <b>жирне слово</b> кінець <i>курсив</i></p>'
+        + '<p><u>лінія</u> <s>стерто</s> <b>жирне <i>обидва</i> знову</b> край</p>'
+        + '<p><b>Увесь абзац</b></p><p>Звичайний {у дужках}</p>';
+      // Чужі файли: текст у групі зі шрифтом і розміром, накреслення через \b0 та \plain, жирний
+      // через межу абзацу; службові групи (*, pict, mmathPr) тексту не дають.
+      const foreignSource = `{${B}rtf1{${B}fonttbl{${B}f0 Arial;}}{${B}*${B}generator Test{x};}{${B}pict 0102}{${B}mmathPr${B}mmathFont34}`
+        + `{${B}f0${B}fs28 abc}{${B}b def${B}b0  ghi}${B}par ${B}b one${B}par two${B}plain  three${B}par}`;
+      const headingSource = [1, 2, 3, 4].map(level => `<h${level}>Тема ${level}</h${level}><p>текст ${level}</p>`).join('');
+      // Знаки HTML у тексті учня — це текст: порівняння без пробілів, приклад коду, записані сутності.
+      const literalLines = ['якщо a<b і c>d то', '<button onclick="go()">Так</button>', '<script>alert(1)<\/script> кінець', 'AT&T &lt; &amp; край', 'шлях C:' + B + '<тека>'];
+      const literal = { lines: [], tags: null, fallback: '', error: null };
+      try {
+        const source = doc.createElement('div');
+        literalLines.forEach(text => { source.appendChild(doc.createElement('p')).textContent = text; });
+        const imported = await readRtf(win.art.formats.rtf.exportRtf(source.innerHTML));
+        literal.lines = lines(imported);
+        literal.tags = /<(?:button|script|b)\b/i.test(imported);
+        // Замінний символ після \uN може сам бути знаком HTML: він пропускається цілим.
+        literal.fallback = lines(await readRtf(`{${B}rtf1 ${B}u1071<${B}u1041& a<b}`)).join('|');
+      } catch (error) {
+        literal.error = error && error.message ? error.message : String(error);
+      }
+      diagnostics.literal = literal;
+
+      const styles = { exported: '', foreign: '', headings: '', error: null };
+      const shape = html => {
+        const box = doc.createElement('div');
+        box.innerHTML = html;
+        return Array.from(box.querySelectorAll('p')).map(p => p.innerHTML.trim()).filter(Boolean).join('|');
+      };
+      try {
+        styles.exported = shape(await readRtf(win.art.formats.rtf.exportRtf(styledSource)));
+        // Жирний і розмір заголовка не мають переходити на наступні абзаци.
+        styles.headings = shape(await readRtf(win.art.formats.rtf.exportRtf(headingSource)));
+        styles.headingGroups = (win.art.formats.rtf.exportRtf(headingSource).match(/\{\\b\\fs(?:48|40|32|28) [^{}]*\}\\par/g) || []).length;
+        styles.foreign = shape(await readRtf(foreignSource));
+      } catch (error) {
+        styles.error = error && error.message ? error.message : String(error);
+      }
+      diagnostics.styles = styles;
+
       return {
         diagnostics,
         checks: [
@@ -117,6 +160,17 @@
             !crafted.error && crafted.lines[0] === '가' && crafted.lines[1] === 'ЯБ1'),
           check('RTF import still decodes cp1251 escapes including Ukrainian letters',
             !crafted.error && crafted.lines[2] === 'Перша іїєґ'),
+          check('RTF round trip keeps bold, italic, underlined and struck words with their formatting',
+            !styles.error && styles.exported === 'Початок <b>жирне слово</b> кінець <i>курсив</i>'
+              + '|<u>лінія</u> <s>стерто</s> <b>жирне </b><b><i>обидва</i></b><b> знову</b> край'
+              + '|<b>Увесь абзац</b>|Звичайний {у дужках}'),
+          check('RTF round trip keeps literal <, > and & as text',
+            !literal.error && JSON.stringify(literal.lines) === JSON.stringify(literalLines) && literal.tags === false && literal.fallback === 'ЯБ a<b'),
+          check('RTF export limits heading weight and size to the heading',
+            !styles.error && styles.headingGroups === 4
+              && styles.headings === [1, 2, 3, 4].map(level => `<b>Тема ${level}</b>|текст ${level}`).join('|')),
+          check('RTF import keeps text of font groups and ends formatting where the file ends it',
+            !styles.error && styles.foreign === 'abc<b>def</b> ghi|<b>one</b>|<b>two</b> three'),
           check('RTF import leaves no unclosed font-size spans',
             roundTrip.spans === 0 && crafted.spans === 0)
         ]

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'office-plus-v86';
+const CACHE_VERSION = 'office-plus-v87';
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_STATUS_CACHE = `${CACHE_VERSION}-offline-status`;
 const OFFLINE_STATUS_URL = new URL('./__offline_status__', self.registration.scope).href;
@@ -146,6 +146,7 @@ const ALL_LOCAL_ASSETS = [
   './text/core/selection.js',
   './text/core/state.js',
   './text/core/storage.js',
+  './text/formats/docx-import.js',
   './text/formats/docx.js',
   './text/formats/rtf.js',
   './text/formats/txt.js',

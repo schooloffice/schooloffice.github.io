@@ -1478,6 +1478,15 @@ if ((Test-Path $textStylePath) -and (Test-Path $textDocxPath)) {
   Assert-True ($textDocx -match 'column:\s*\{\s*count:\s*columns' -and $textDocx -match 'w:cols') 'text/formats/docx.js: columns must export as Word section columns and be flagged on import'
 }
 
+# 1.2: власне читання DOCX — з межами, без DTD і зовнішніх ресурсів, результат через санітайзер.
+$docxImport = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'text/formats/docx-import.js')
+foreach ($limit in @('MAX_ENTRIES', 'MAX_TOTAL_BYTES', 'MAX_XML_BYTES', 'MAX_COMPRESSION_RATIO', 'MAX_XML_NODES', 'MAX_DEPTH')) {
+  Assert-True ($docxImport -match "$limit\s*:") "text/formats/docx-import.js: missing $limit limit"
+}
+Assert-True ($docxImport -match 'DOCTYPE\|ENTITY') 'text/formats/docx-import.js: DTD and entities must be rejected'
+Assert-True ($docxImport -notmatch 'fetch\(|XMLHttpRequest') 'text/formats/docx-import.js: the importer must not load external resources'
+Assert-True ($textDocx -match 'ArtSanitize\.clean\(own\.html\)' -and $textDocx -match 'error\?\.safety') 'text/formats/docx.js: imported DOCX must be sanitized and unsafe files must not reach the fallback'
+
 $textHistoryPath = Join-Path $Root 'text/core/history.js'
 if (Test-Path $textHistoryPath) {
   $textHistory = Get-Content -Raw -Encoding UTF8 $textHistoryPath

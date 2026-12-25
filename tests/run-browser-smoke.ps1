@@ -479,14 +479,15 @@ try {
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/browser-smoke.html" 'data-smoke="passed"' 'Browser smoke'
   # Сценарій спільного ПК спирається на IndexedDB у реальному часі, тож іде наживо, без віртуального часу.
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/storage-ui-behavior.html" 'data-storage-ui="passed"' 'Storage UI smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-behavior.html" 'data-text-behavior="passed"' 'Text behavior smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-model-behavior.html" 'data-text-model="passed"' 'Text document model smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-header-footer-behavior.html" 'data-text-header-footer="passed"' 'Text header and footer smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-behavior.html" 'data-text-behavior="passed"' 'Text behavior smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-model-behavior.html" 'data-text-model="passed"' 'Text document model smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-header-footer-behavior.html" 'data-text-header-footer="passed"' 'Text header and footer smoke'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-toc-behavior.html" 'data-text-toc="passed"' 'Text table of contents smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-sections-behavior.html" 'data-text-sections="passed"' 'Text sections smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-columns-behavior.html" 'data-text-columns="passed"' 'Text columns smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-sections-behavior.html" 'data-text-sections="passed"' 'Text sections smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-columns-behavior.html" 'data-text-columns="passed"' 'Text columns smoke'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-formats-behavior.html" 'data-text-formats="passed"' 'Text formats smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-docx-details-behavior.html" 'data-text-docx-details="passed"' 'Text DOCX details smoke'
+  # Розпакування DOCX (DecompressionStream) іде в реальному часі й вичерпує віртуальний бюджет: сторінки, що відкривають .docx, ідуть наживо.
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-docx-details-behavior.html" 'data-text-docx-details="passed"' 'Text DOCX details smoke'
   # Під віртуальним часом таймери сховища (1-1,5 с) «доскакують» раніше, ніж завершується запис IndexedDB:
   # виміряно 2026-09-16 — тайм-аут IndexedDB майже в кожному віртуальному прогоні, наживо жодного.
   # Сторінки, що перевіряють чернетки, тому йдуть наживо.
@@ -512,7 +513,7 @@ try {
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/responsive-smoke.html" 'data-responsive="passed"' 'Responsive layout smoke'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/accessibility-smoke.html" 'data-accessibility="passed"' 'Contrast and zoom 200% smoke'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/large-tools-behavior.html" 'data-large-tools="passed"' 'Large labeled tools smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/starters-a-behavior.html" 'data-starters-a="passed"' 'Starter documents smoke A'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/starters-a-behavior.html" 'data-starters-a="passed"' 'Starter documents smoke A'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/starters-b-behavior.html" 'data-starters-b="passed"' 'Starter documents smoke B'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/pilot-readiness-behavior.html" 'data-pilot-readiness="passed"' 'Low-end pilot readiness smoke' @('--enable-low-end-device-mode')
 } catch {

@@ -160,8 +160,10 @@ const ArtEditor = (() => {
       clearFindHighlights();
       clearSelectedImage();
       ArtState.resetDocument?.();
-      // Колонтитули, які адаптер формату прочитав із файлу (зараз RTF).
-      if (result.meta.headerFooter) ArtState.set('headerFooter', ArtState.normalizeHeaderFooter(result.meta.headerFooter));
+      // Сторінка й колонтитули, які адаптер формату прочитав із файлу (DOCX; RTF — лише колонтитули).
+      if (result.meta.page) {
+        ArtState.restoreDocument({ ...ArtPage.normalizeSettings(result.meta.page, ArtPage.documentSettings()), headerFooter: result.meta.headerFooter });
+      } else if (result.meta.headerFooter) ArtState.set('headerFooter', ArtState.normalizeHeaderFooter(result.meta.headerFooter));
       _setDocumentHTML(result.html);
       ArtState.set('fileName', _stripExt(file.name));
       ArtState.set('fileFormat', result.meta.format);
@@ -1713,6 +1715,7 @@ const ArtEditor = (() => {
       _dropEmptyTableContinuations();
       _removeTrailingEmptyPages();
       _editor.querySelectorAll('[data-art-flow-tail]').forEach(el => el.removeAttribute('data-art-flow-tail'));
+      _markContinuations();
       _updatePageNumbers();
       _markStaleToc();
       _updateEmptyState();
@@ -2090,6 +2093,16 @@ const ArtEditor = (() => {
     return !!head.dataset.artSplit && node.tagName === head.tagName && node.dataset.artSplit === head.dataset.artSplit;
   }
 
+  // Продовження абзацу на новому аркуші не має ще раз отримувати відступ першого рядка.
+  function _markContinuations() {
+    _editor.querySelectorAll('[data-art-continued]').forEach(el => el.removeAttribute('data-art-continued'));
+    const contents = _getPages().map(_getPageContent);
+    contents.slice(1).forEach((content, index) => {
+      const first = content?.firstElementChild;
+      if (first?.dataset.artSplit && _isContinuationOf(first, contents[index]?.lastElementChild)) first.dataset.artContinued = '1';
+    });
+  }
+
   function _ensureSplitId(block) {
     if (!block.dataset.artSplit) block.dataset.artSplit = _newSplitId();
   }
@@ -2199,7 +2212,13 @@ const ArtEditor = (() => {
       frame.style.width = `${Math.round(desiredWidth)}px`;
       frame.style.maxWidth = '100%';
 
+      // Переносна форма тримає вирівнювання й обтікання в стилях зображення (_portableImages).
+      const { float: side, marginLeft, marginRight, display } = img.style;
+      if (side === 'left' || side === 'right') figure.classList.add(`img-wrap-${side}`);
+      else if (display === 'block') figure.classList.add(marginLeft !== 'auto' ? 'img-align-left' : marginRight === 'auto' ? 'img-align-center' : 'img-align-right');
+
       const cleanImg = img.cloneNode(true);
+      ['float', 'margin', 'display'].forEach(prop => cleanImg.style.removeProperty(prop));
       cleanImg.style.width = '100%';
       cleanImg.removeAttribute('width');
       cleanImg.removeAttribute('height');
