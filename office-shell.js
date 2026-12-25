@@ -128,7 +128,13 @@
   // Повертає 'file', 'download' або 'cancelled'. create() викликається вже після вибору місця, тож
   // у файл потрапляє останній вміст; rename(назва) — якщо учень дав файлу іншу назву.
   // sameExtension: не писати в прив'язаний файл іншого формату; remember: false — разова копія.
-  async function saveFile({ name, extension, mime, description = '', create, rename, saveAs = false, sameExtension = false, remember = true }) {
+  async function saveFile(options) {
+    const outcome = await writeFile(options);
+    leaveAfterSave(outcome);
+    return outcome;
+  }
+
+  async function writeFile({ name, extension, mime, description = '', create, rename, saveAs = false, sameExtension = false, remember = true }) {
     if (picking) return 'cancelled';
     const target = place;
     const suffix = `.${extension}`;
@@ -189,8 +195,65 @@
   // але файл учень ще не зберіг. «Завершити роботу» й «Оновити» вимикають його в office-storage.js.
   function warnUnsaved(check) { hasUnsavedChanges = check; }
 
+  // Вихід стрілкою в шапці: власне вікно з назвами дій. Закриття вкладки й кнопки самого браузера
+  // сторінка перехопити не може, там лишається його стандартне вікно.
+  let leaving = false;
+  let leaveTo = '';
+
+  function leave(url) {
+    leaving = true;
+    window.location.href = url;
+    // Якщо перехід не відбувся, попередження про незбережене має діяти далі.
+    setTimeout(() => { leaving = false; }, 5000);
+  }
+
+  async function askBeforeLeaving(url) {
+    const answer = await window.OfficeStorage.confirmAction({
+      title: 'Зберегти документ перед виходом?',
+      message: 'Останніх змін ще немає у файлі. Якщо вийти без збереження, на цьому комп’ютері залишиться лише чернетка.',
+      confirmText: 'Зберегти й вийти',
+      extraText: 'Вийти без збереження',
+      cancelText: 'Залишитися',
+      danger: false
+    });
+    if (answer === 'extra') leave(url);
+    if (answer === true) {
+      leaveTo = url;
+      runCommand('save');
+    }
+  }
+
+  // Виходимо, лише коли редактор сам визнав документ збереженим. Скасований вибір файла — лишаємось.
+  function leaveAfterSave(outcome) {
+    const url = leaveTo;
+    leaveTo = '';
+    if (!url || outcome === 'cancelled') return;
+    const started = Date.now();
+    // Завантаженню копії даємо розпочатися, перш ніж покинути сторінку.
+    const pause = outcome === 'download' ? 1200 : 0;
+    const check = () => {
+      const waited = Date.now() - started;
+      if (waited >= pause && !hasUnsavedChanges?.()) leave(url);
+      else if (waited < 3000) setTimeout(check, 50);
+    };
+    check();
+  }
+
+  document.addEventListener('click', event => {
+    const link = event.target.closest?.('.back-link');
+    if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!hasUnsavedChanges?.() || !window.OfficeStorage?.confirmAction) return;
+    event.preventDefault();
+    askBeforeLeaving(link.href);
+  });
+
+  // Учень повернувся до роботи, не завершивши збереження, — пізніше збереження не має закрити редактор.
+  ['pointerdown', 'keydown'].forEach(type => document.addEventListener(type, event => {
+    if (leaveTo && !event.target.closest?.('.modal-overlay, .modal, [role="dialog"], [role="alertdialog"]')) leaveTo = '';
+  }, true));
+
   window.addEventListener('beforeunload', event => {
-    if (!hasUnsavedChanges?.()) return;
+    if (leaving || !hasUnsavedChanges?.()) return;
     event.preventDefault();
     event.returnValue = '';
   });

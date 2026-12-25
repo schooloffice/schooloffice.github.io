@@ -1,4 +1,5 @@
 import { LIMITS, STAGE_HEIGHT, STAGE_WIDTH } from './constants.js';
+import { readAnimations } from './animations.js';
 import { normalizePresentation } from './project.js';
 
 // PPTX Import Lite (пілот): власний читач обмеженої підмножини PresentationML без сторонніх
@@ -318,6 +319,8 @@ const WARNING_TEXT = {
   layoutDecor: entry => `Декоративні об’єкти макета чи зразка слайдів не перенесено: ${entry.count}`,
   transitions: entry => `Переходи інших типів не перенесено: ${entry.count}`,
   animations: entry => `Анімації не перенесено: ${entry.count}`,
+  animationEffects: entry => `Ефекти анімації замінено схожими: ${entry.count}`,
+  animationText: entry => `Текст, що з’являвся за абзацами, з’явиться цілим: ${entry.count}`,
   notes: entry => `Нотатки доповідача не перенесено: ${entry.count}`
 };
 
@@ -896,6 +899,7 @@ async function convertTree(tree, scope, ctx, report, elements) {
       continue;
     }
     let element = null;
+    const firstElement = elements.length;
     if (node.localName === 'sp') element = convertShape(node, scope, ctx, report);
     else if (node.localName === 'pic') element = await convertPicture(node, scope, ctx, report);
     else if (node.localName === 'grpSp') {
@@ -907,6 +911,9 @@ async function convertTree(tree, scope, ctx, report, elements) {
     else if (node.localName === 'cxnSp') report.add('lines');
     else if (node.localName === 'contentPart') report.add('embedded');
     if (element) elements.push({ ...element, id: `pptx-${ctx.slideIndex + 1}-${elements.length + 1}`, z: elements.length + 1 });
+    // Анімація посилається на номер фігури або групи у файлі.
+    const shapeId = child(nonVisualProps(node), 'p:cNvPr')?.getAttribute('id');
+    if (shapeId && elements.length > firstElement) scope.shapeIds.set(shapeId, elements.slice(firstElement).map(item => item.id));
   }
 }
 
@@ -930,6 +937,7 @@ async function slideScope(ctx, slidePart, slideDoc, defaultTextStyle) {
     ...attributesOf(find(slideDoc.documentElement, 'p:clrMapOvr', 'a:overrideClrMapping'))
   };
   return {
+    shapeIds: new Map(),
     slideRels, layoutPart, layout, masterPart, master, clrMap, defaultTextStyle,
     theme: ctx.themes.get(themePart),
     layoutPlaceholders: collectPlaceholders(layout),
@@ -991,7 +999,11 @@ async function convertSlide(ctx, slidePart, defaultTextStyle, report) {
   await convertTree(find(root, 'p:cSld', 'p:spTree'), scope, ctx, report, elements);
   reportLayoutDecor(ctx, scope, doc, report);
   const transition = readTransition(doc, report);
-  if (doc.getElementsByTagNameNS(NS.p, 'spTgt').length) report.add('animations');
+  const { animations, lost, changed, paragraphs } = readAnimations(doc, scope.shapeIds);
+  elements.forEach(element => { element.animation = animations.get(element.id) || null; });
+  if (lost) report.add('animations', { amount: lost });
+  if (changed) report.add('animationEffects', { amount: changed });
+  if (paragraphs) report.add('animationText', { amount: paragraphs });
   const notesDoc = await readXml(ctx, firstRelPart(ctx, scope.slideRels, 'notesSlide'));
   const notesText = [...(notesDoc?.getElementsByTagNameNS(NS.p, 'sp') || [])]
     .some(shape => placeholderOf(shape)?.getAttribute('type') === 'body' && shape.textContent.trim());

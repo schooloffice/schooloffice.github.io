@@ -1128,7 +1128,8 @@ ol.shape-text-element {
 
 /* Дія при кліку (редактор): бейдж тригера зліва, позначка «прихований на початку показу» справа. */
 .action-badge,
-.start-hidden-badge {
+.start-hidden-badge,
+.animation-badge {
   position: absolute;
   top: -10px;
   width: 20px;
@@ -1152,6 +1153,15 @@ ol.shape-text-element {
 .start-hidden-badge {
   right: -10px;
   background: #475569;
+}
+
+/* Номер у порядку появи; нижче бейджа дії, щоб обидва було видно. */
+.animation-badge {
+  top: 12px;
+  left: -10px;
+  background: #6d28d9;
+  font-size: .72rem;
+  font-weight: 600;
 }
 
 .present-stage [data-action-kind] {
@@ -1370,7 +1380,129 @@ ol.shape-text-element {
   to { opacity: 1; transform: scale(var(--present-stage-scale)); }
 }
 
+/* Поява об'єктів. translate і scale не зачіпають transform, у якому лежить поворот об'єкта. */
+.present-effect-appear,
+.present-effect-fade,
+.present-effect-fly,
+.present-effect-zoom {
+  animation-duration: 500ms;
+  animation-timing-function: ease-out;
+  animation-fill-mode: backwards;
+}
+
+.present-effect-appear { animation-name: present-effect-appear; animation-duration: 1ms; }
+.present-effect-fade { animation-name: present-effect-fade; }
+.present-effect-fly { animation-name: present-effect-fly; }
+.present-effect-zoom { animation-name: present-effect-zoom; }
+
+@keyframes present-effect-appear { from { opacity: 0; } }
+@keyframes present-effect-fade { from { opacity: 0; } }
+@keyframes present-effect-fly { from { translate: 0 540px; } }
+@keyframes present-effect-zoom { from { scale: 0; } }
+
+.animation-form {
+  display: grid;
+  gap: 12px;
+}
+
+.animation-list {
+  display: grid;
+  gap: 8px;
+  max-height: min(46vh, 380px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.animation-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: var(--office-radius-sm);
+}
+
+.animation-row.is-selected {
+  border-color: var(--accent, #6d28d9);
+}
+
+.animation-name {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .9rem;
+}
+
+.animation-form select {
+  min-width: 0;
+  width: 100%;
+  padding: .5rem .4rem;
+  font-size: .9rem;
+}
+
+.animation-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.animation-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: var(--office-radius-sm);
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+
+.animation-btn:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.animation-empty {
+  margin: 0;
+  font-size: .9rem;
+}
+
+.animation-add {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.animation-add[hidden],
+.animation-empty[hidden] {
+  display: none;
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  .animation-row {
+    grid-template-columns: 2fr 3fr;
+  }
+
+  .animation-buttons {
+    grid-column: 1 / -1;
+  }
+
+  .animation-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [class*="present-effect-"] {
+    animation: none;
+  }
+
   .present-transition-fade,
   .present-transition-slide-left,
   .present-transition-zoom {

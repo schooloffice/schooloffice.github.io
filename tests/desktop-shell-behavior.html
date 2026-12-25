@@ -7,10 +7,11 @@
 <body>
   <pre id="result">Running...</pre>
   <script>
-    // Пакет Б: нейтральна шапка, спокійні шрифти, тихий рядок стану, спільний масштаб і стан файлу.
+    // Шапка в кольорі редактора, спокійні шрифти, тихий рядок стану, спільний масштаб і стан файлу.
     const result = document.getElementById('result');
     const lines = [];
     let failed = 0;
+    const headers = [];
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const check = (name, ok, details = '') => {
       if (!ok) failed += 1;
@@ -60,11 +61,21 @@
       const shown = node => !!node && node.getClientRects().length > 0 && css(node).visibility !== 'hidden' && css(node).opacity !== '0';
 
       const header = doc.querySelector('.office-header');
-      const rgb = css(header).backgroundColor.match(/\d+/g).map(Number);
-      check(`${service}: header is neutral`, Math.min(...rgb.slice(0, 3)) >= 235 && Math.max(...rgb.slice(0, 3)) - Math.min(...rgb.slice(0, 3)) <= 10, css(header).backgroundColor);
+      // Кольори з color-mix браузер віддає як color(srgb …), тож читаємо їх із намальованого пікселя.
+      const paint = doc.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const pixel = color => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = color; paint.fillRect(0, 0, 1, 1); return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const light = color => pixel(color).map(v => v / 255).map(v => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+      const headerColor = css(header).backgroundColor;
+      const rgb = pixel(headerColor);
+      headers.push(rgb.join());
+      check(`${service}: header carries the editor colour`, Math.max(...rgb) - Math.min(...rgb) > 60, headerColor);
+      const headerTexts = ['.app-logo', '#fileName', '[data-office-save-state]', '.back-link'].map(selector => contrast(css(header.querySelector(selector)).color, headerColor));
+      check(`${service}: header text is readable`, headerTexts.every(value => value >= 4.5), headerTexts.map(value => value.toFixed(1)).join(', '));
+      const menubar = doc.querySelector('.office-menubar');
+      const tint = pixel(css(menubar).backgroundColor);
+      check(`${service}: menu bar has a light tint and readable text`, Math.min(...tint) >= 215 && Math.max(...tint) - Math.min(...tint) >= 6 && contrast(css(menubar.querySelector('.menu-title')).color, css(menubar).backgroundColor) >= 4.5, css(menubar).backgroundColor);
       check(`${service}: header is 36-40px high`, header.offsetHeight >= 36 && header.offsetHeight <= 40, `${header.offsetHeight}px`);
-      const accent = css(header).borderBottomColor.match(/\d+/g).map(Number);
-      check(`${service}: accent strip under the header`, css(header).borderBottomWidth === '3px' && Math.max(...accent) - Math.min(...accent) > 60, `${css(header).borderBottomWidth} ${css(header).borderBottomColor}`);
 
       const heavy = [...doc.body.querySelectorAll('*')]
         .filter(node => shown(node) && !node.closest(contentSelector) && [...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim()) && Number(css(node).fontWeight) > 600)
@@ -129,6 +140,7 @@
 
     (async () => {
       for (const service of ['text', 'tables', 'slides', 'paint', 'vector', 'flowcharts']) await checkEditor(service);
+      check('every editor has its own header colour', new Set(headers).size === 6, headers.join(' | '));
     })().catch(error => { failed += 1; lines.push(`FAIL stopped: ${error?.stack || error}`); }).finally(() => {
       result.textContent = lines.join('\n');
       document.body.dataset.desktopShell = failed ? 'failed' : 'passed';

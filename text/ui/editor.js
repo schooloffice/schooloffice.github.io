@@ -1080,7 +1080,7 @@ const ArtEditor = (() => {
       ArtModals.confirm('Видалити всю таблицю?', () => {
         _deleteTable(parts);
         _finishTableAction();
-      });
+      }, null, { yesText: 'Видалити таблицю' });
       return true;
     }
 

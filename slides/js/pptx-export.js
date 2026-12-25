@@ -1,6 +1,7 @@
 import { STAGE_HEIGHT, STAGE_WIDTH } from './constants.js';
 import { normalizeChart } from './chart-element.js';
 import { normalizeTable } from './table-element.js';
+import { buildAnimationTimeline, timingXml } from './animations.js';
 
 const PPTX_WIDTH = 13.333;
 const PPTX_HEIGHT = 7.5;
@@ -312,15 +313,24 @@ export function buildPptxPresentation(fileName, slides, PptxCtor = globalThis.Pp
     exportedElements: 0,
     skippedPlaceholders: 0,
     skippedUnsupported: 0,
+    // Для кожного слайда: послідовність появи й місце об'єктів у файлі. Бібліотека анімацій не вміє.
+    animations: [],
     warnings: new Set()
   };
   const slideNumberById = new Map(slides.map((slide, index) => [slide.id, index + 1]));
 
   slides.forEach(source => {
     const slide = pptx.addSlide();
+    const placed = [];
     slide.background = { color: color(source.background, 'FFFFFF') };
     [...source.elements].sort((a, b) => (a.z || 1) - (b.z || 1))
-      .forEach(element => addElement(slide, element, pptx, slideNumberById, report));
+      .forEach(element => {
+        const before = report.exportedElements;
+        addElement(slide, element, pptx, slideNumberById, report);
+        if (report.exportedElements > before) placed.push(element.id);
+      });
+    const timeline = buildAnimationTimeline(source);
+    report.animations.push(timeline.auto.length || timeline.clicks.length ? { timeline, placed } : null);
     if (source.notes && typeof slide.addNotes === 'function') slide.addNotes(source.notes);
     if (source.transition?.type && source.transition.type !== 'none') {
       report.warnings.add('Переходи між слайдами не переносяться у PPTX.');
@@ -355,12 +365,49 @@ export async function preparePptxExport(fileName, slides, PptxCtor = null) {
   return buildPptxPresentation(fileName, slides, Ctor);
 }
 
-export async function writePptxPresentation(presentation, fileName) {
-  await presentation.writeFile({ fileName: `${fileName || 'presentation'}.pptx`, compression: true });
+// PptxGenJS не пише анімацій, тож дописуємо їх у готовий пакет. Номери фігур на такому слайді
+// роздаємо заново: бібліотека дає таблицям номери, що можуть збігтися з іншими об'єктами.
+export async function createPptxBlob(presentation, animations = []) {
+  const zip = await globalThis.JSZip.loadAsync(await presentation.write({ outputType: 'arraybuffer', compression: true }));
+  for (const [index, entry] of animations.entries()) {
+    if (!entry) continue;
+    const part = `ppt/slides/slide${index + 1}.xml`;
+    const doc = new DOMParser().parseFromString(await zip.file(part).async('string'), 'application/xml');
+    const objects = [...doc.getElementsByTagName('p:spTree')[0].children].filter(node => !['p:nvGrpSpPr', 'p:grpSpPr'].includes(node.nodeName));
+    if (doc.getElementsByTagName('parsererror').length || objects.length !== entry.placed.length) throw new Error(`Unexpected PPTX slide markup: ${part}`);
+    const shapeIds = new Map();
+    objects.forEach((node, position) => {
+      const spid = position + 2;
+      node.getElementsByTagName('p:cNvPr')[0].setAttribute('id', String(spid));
+      shapeIds.set(entry.placed[position], { spid, shape: node.nodeName === 'p:sp' });
+    });
+    const xml = timingXml(entry.timeline, shapeIds);
+    if (!xml) continue;
+    const timing = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
+    doc.documentElement.appendChild(doc.importNode(timing, true));
+    zip.file(part, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^>]*\?>\s*/, '')}`);
+  }
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+}
+
+export async function writePptxPresentation(presentation, fileName, animations = []) {
+  const name = `${fileName || 'presentation'}.pptx`;
+  if (!animations.some(Boolean)) {
+    await presentation.writeFile({ fileName: name, compression: true });
+    return;
+  }
+  const url = URL.createObjectURL(await createPptxBlob(presentation, animations));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function exportPresentationPptx(fileName, slides, PptxCtor = null) {
   const { presentation, report } = await preparePptxExport(fileName, slides, PptxCtor);
-  await writePptxPresentation(presentation, fileName);
+  await writePptxPresentation(presentation, fileName, report.animations);
   return report;
 }

@@ -39,12 +39,21 @@
 - Кожна операція, що видаляє чи копіює об'єкти (видалення, вставка, Alt+перетягування, дублювання слайда, макет), після зміни викликає `normalizeSlideActions`.
 - Показ бере `createSlideSnapshot(slide, { presentation: true })`. Видимість змінюється лише в DOM показу й не записується в модель, історію чи чернетку. PDF, друк і мініатюри показують усі об'єкти.
 - Тригер доступний з клавіатури: `role="button"`, `tabindex="0"`, Enter і пробіл.
-- Це не рушій анімацій. PPTX-експорт попереджає, що дії не переносяться.
+- PPTX-експорт попереджає, що дії не переносяться.
+
+## Анімація появи
+
+- Модель: `element.animation = { effect: 'appear' | 'fade' | 'fly' | 'zoom', start: 'click' | 'with' | 'after', order }` або `null`; одна поява на об'єкт. Порядок 1…n вирівнює `normalizeSlideAnimations`, яку викликає `normalizeSlideActions`.
+- Послідовність показу будує `buildAnimationTimeline`. Видимість у показі — той самий `presentHiddenOverrides`, що й у дій при кліку; ефект — лише CSS-клас, після перемальовування не повторюється.
+- Клацання по слайду, →, пробіл і «Далі» показують наступний об'єкт, потім наступний слайд. ← повертає крок; попередній слайд відкривається повним.
+- PptxGenJS анімацій не вміє: `createPptxBlob` дописує `<p:timing>` у готовий пакет. Імпорт читає `readAnimations`: незнайомі ефекти входу замінює схожими, а виділення, вихід і рух за траєкторією не переносить і каже про це у звіті.
+- Друк, PDF і мініатюри показують усі об'єкти.
 
 ## Локальна структура
 
 - `slides/index.html` — HTML shell редактора.
 - `slides/style.css` — локальні стилі редактора.
+- `slides/js/animations.js` — модель появи, послідовність показу, розмітка PowerPoint; `slides/js/animation-dialog.js` — її вікно.
 - `slides/js/runtime.js` — стабільний module entrypoint, який лише піднімає застосунок.
 - `slides/js/app.js` — coordinator для `SlidesApp.boot`, shell-adapter, command dispatch, stage UI та взаємодій.
 - `slides/js/chart-controller.js` — вставлення й редагування діаграм через callbacks coordinator-а.

@@ -233,11 +233,12 @@
       check('complex group/table: slide transition is mapped to the editor one',
         first.transition.type === 'fade' && first.transition.duration === 'slow', JSON.stringify(first.transition));
       check('complex group/table: gradient background uses the first stop', first.background === '#ffffff', first.background);
+      check('complex group/table: the text box keeps its entrance animation', JSON.stringify(first.elements.map(element => element.animation).filter(Boolean)) === '[{"effect":"fade","start":"click","order":1}]'
+        && !!byText(first, 'Складний слайд').animation, JSON.stringify(first.elements.map(element => element.animation)));
       check('complex group/table: exact losses', sameList(report.warnings, [
         'Градієнтний фон замінено першим кольором: 1',
         'Таблиці не перенесено: 1',
-        'Фігури інших типів не перенесено: 2 (довільна фігура, зірка)',
-        'Анімації не перенесено: 1'
+        'Фігури інших типів не перенесено: 2 (довільна фігура, зірка)'
       ]), JSON.stringify(report.warnings));
 
       // 5. Складний: гіперпосилання, змішані runs, лінія, віддзеркалення, пов'язане зображення, нотатки.

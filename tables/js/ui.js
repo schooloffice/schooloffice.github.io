@@ -12,7 +12,7 @@ function showInfoModal(titleOrText, maybeText) {
   openModal('msgModal');
 }
 
-function askConfirm(txt, cb, confirmText = 'Продовжити') {
+function askConfirm(txt, cb, confirmText) {
   const el = document.getElementById('confirmText');
   const yesBtn = document.getElementById('confirmBtnYes');
   if (el) el.innerText = txt;
@@ -187,9 +187,15 @@ function initFileNameUi() {
   });
 }
 
-function editWorkbookName() {
-  const next = window.prompt('Назва файлу:', workbookName);
-  if (next === null) return;
+async function editWorkbookName() {
+  const next = await window.OfficeStorage.confirmAction({
+    title: 'Назва таблиці',
+    message: 'Так називатиметься файл під час збереження.',
+    confirmText: 'Перейменувати',
+    danger: false,
+    input: workbookName
+  });
+  if (next === false) return;
   workbookName = normalizeFileName(next);
   updateFileNameUi();
   persistStateToStorage();

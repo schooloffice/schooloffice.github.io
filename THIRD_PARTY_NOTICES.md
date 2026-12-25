@@ -13,7 +13,7 @@ This file is an engineering inventory, not legal advice. The repository's own co
 | docx | `docx` | `vendor/docx/index.umd.js` | 8.5.0 | MIT | `02D568D203C0180AF37609BCF5FF6C0919D220F933A88CA896EBA0556A08FAAD` |
 | JSZip, bundled by docx | `jszip` | `vendor/docx/index.umd.js` | 3.10.1 | MIT OR GPL-3.0-or-later (used under MIT) | included in docx bundle above |
 | DOMPurify | `dompurify` | `vendor/dompurify/purify.min.js` | 3.5.2 | Apache-2.0 OR MPL-2.0 | `4393B00A2550753CE7EA2B54034F88D9A0759242AF9D28C4315823EE52AAF4F9` |
-| Lucide | `lucide-static` | `vendor/lucide/icons.css` | 1.96.0 | ISC; Feather icons: MIT | `22F4F09D2B26A1907F50A1A60DA281B2474C67033655710D8AF384BA7A91F50F` |
+| Lucide | `lucide-static` | `vendor/lucide/icons.css` | 1.96.0 | ISC; Feather icons: MIT | `A7CC697C1439BF3A41123F881748793886F2BD8E32F4E25F717ABAA2BD08C485` |
 | PptxGenJS | `pptxgenjs` | `vendor/pptxgenjs/pptxgen.bundle.js` | 4.0.1 | MIT | `4FB9EAC5CFEFB213E2D8743C2B7151025F31BFB3F834C73C12062916DAA0F3F8` |
 | JSZip, bundled by PptxGenJS | `jszip` | `vendor/pptxgenjs/pptxgen.bundle.js` | 3.10.1 | MIT OR GPL-3.0-or-later (used under MIT) | included in PptxGenJS bundle above |
 | PptxGenJS license text | `pptxgenjs` | `vendor/pptxgenjs/LICENSE` | 4.0.1 | MIT | `7A2BFE96150786ED1908B8E63F98EBAB88875C1E79E28FAFF6649E0F11F77E52` |

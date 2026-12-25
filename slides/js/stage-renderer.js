@@ -172,6 +172,14 @@ function renderElementNode(element, handlers) {
     wrap.appendChild(createBadge('start-hidden-badge', 'oi-eye-off', 'Прихований на початку показу'));
   }
 
+  if (element.animation) {
+    const badge = document.createElement('span');
+    badge.className = 'animation-badge';
+    badge.title = 'Порядок появи в показі';
+    badge.textContent = String(element.animation.order);
+    wrap.appendChild(badge);
+  }
+
   wrap.appendChild(content);
   wrap.appendChild(createHandles(element, handlers.onHandlePointerDown, handlers.onRotateHandlePointerDown));
   wrap.addEventListener('pointerdown', event => handlers.onElementPointerDown(event, element.id));

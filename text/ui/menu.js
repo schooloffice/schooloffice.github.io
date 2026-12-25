@@ -69,16 +69,16 @@ const ArtMenu = (() => {
     };
     switch (action) {
       case 'new':
-        if (ArtState.isDirty()) ArtModals.confirm('Є незбережені зміни. Створити новий документ?', ArtEditor.newDoc);
+        if (ArtState.isDirty()) ArtModals.confirm('Останніх змін ще немає у файлі. Створити новий документ замість поточного?', ArtEditor.newDoc, null, { yesText: 'Створити новий' });
         else ArtEditor.newDoc();
         break;
       case 'open':
-        if (ArtState.isDirty()) ArtModals.confirm('Є незбережені зміни. Відкрити інший файл?', openFile);
+        if (ArtState.isDirty()) ArtModals.confirm('Останніх змін ще немає у файлі. Відкрити інший файл замість поточного документа?', openFile, null, { yesText: 'Вибрати файл' });
         else openFile();
         break;
       case 'open-starter':
         if (ArtState.isDirty()) {
-          ArtModals.confirm('Є незбережені зміни. Відкрити приклад замість поточного документа?', ArtEditor.openStarter, null, { yesText: 'Відкрити приклад' });
+          ArtModals.confirm('Останніх змін ще немає у файлі. Відкрити приклад замість поточного документа?', ArtEditor.openStarter, null, { yesText: 'Відкрити приклад' });
         } else {
           ArtEditor.openStarter();
         }

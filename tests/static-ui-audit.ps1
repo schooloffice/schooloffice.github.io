@@ -691,6 +691,8 @@ $runtimeFiles = @(
   'tables/js/runtime.js',
   'tables/js/state.js',
   'tables/js/workbook.js',
+  'slides/js/animation-dialog.js',
+  'slides/js/animations.js',
   'slides/js/app.js',
   'slides/js/chart-controller.js',
   'slides/js/chart-element.js',
@@ -1949,11 +1951,19 @@ if (Test-Path $toolbarPath) {
   Assert-True ($toolbar -notmatch "highlightNoColor[\s\S]{0,120}applyHighlight\('transparent'\)") "text/ui/toolbar.js: highlightNoColor must not also apply transparent highlight after clearing highlight"
 }
 
-# Пакет Б: нейтральна шапка й спокійні токени. Шапку описує лише shell-overrides.css.
+# Системні вікна браузера не мають зрозумілих назв дій: лише OfficeStorage.confirmAction або вікна редакторів.
+foreach ($script in Get-ChildItem -Path $Root -Filter *.js -File) { Assert-True ((Get-Content -Raw -Encoding UTF8 $script.FullName) -notmatch '(?<![\w.])(window\.)?(alert|prompt)\(|window\.confirm\(') "$($script.Name): use an own dialog instead of alert/prompt/confirm" }
+foreach ($service in $services) {
+  foreach ($script in Get-ChildItem -Path (Join-Path $Root $service.Path) -Filter *.js -File -Recurse) {
+    Assert-True ((Get-Content -Raw -Encoding UTF8 $script.FullName) -notmatch '(?<![\w.])(window\.)?(alert|prompt)\(|window\.confirm\(') "$($service.Path)/$($script.Name): use an own dialog instead of alert/prompt/confirm"
+  }
+}
+
+# Шапка в кольорі редактора й спокійні токени. Шапку описує лише shell-overrides.css.
 $tokens = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'UI_TOKENS.css')
 Assert-True ($tokens -match '--office-font-weight-ui:\s*400' -and $tokens -match '--office-font-weight-strong:\s*600') 'UI_TOKENS.css: interface weights must stay 400 / 600'
 Assert-True ($tokens -match '--office-radius-sm:\s*3px' -and $tokens -match '--office-radius-md:\s*4px' -and $tokens -match '--office-radius-lg:\s*6px') 'UI_TOKENS.css: radii must stay 3 / 4 / 6 px'
-Assert-True ($tokens -match '\.office-header\s*\{[^}]*background:\s*var\(--office-color-bg-header\)[^}]*border-bottom:[^;]*var\(--office-accent\)') 'UI_TOKENS.css: header must be neutral with an accent strip'
+Assert-True ($tokens -match '\.office-header\s*\{[^}]*background:\s*var\(--office-color-bg-header\)' -and $tokens -match '--office-color-bg-header:\s*color-mix\(in srgb, var\(--office-accent\)') 'UI_TOKENS.css: header must be filled with the service accent'
 Assert-True ($tokens -notmatch 'Nunito') 'UI_TOKENS.css: Nunito is not shipped, use the system font stack'
 foreach ($service in $services) {
   $serviceName = $service.Path

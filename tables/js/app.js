@@ -182,7 +182,7 @@ async function initTablesEditor() {
       if (key === 'n') {
         e.preventDefault();
         if (runOfficeCommand('new')) return;
-        askConfirm('Створити нову таблицю? Поточні дані буде очищено.', clearAll);
+        askConfirm('Створити нову таблицю? Поточні дані буде очищено.', clearAll, 'Створити');
         return;
       }
       if (key === 'o') {
@@ -248,7 +248,7 @@ async function initTablesEditor() {
 
         askConfirm(`Імпортувати CSV і перезаписати таблицю?\nРозмір: ${rows.length}×${cCount}`, () => {
           importCSVText(text);
-        });
+        }, 'Замінити таблицю');
       };
       reader.readAsText(file);
     });

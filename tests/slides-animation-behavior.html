@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Slides animation smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="slidesFrame" src="../slides/index.html" title="ПЛЮС Слайди"></iframe>
+  <script type="module">
+    const result = document.getElementById('result');
+    const frame = document.getElementById('slidesFrame');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await wait(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+
+    async function runModel() {
+      const { buildAnimationTimeline, normalizeSlideAnimations } = await import('../slides/js/animations.js');
+      const { parsePresentationText } = await import('../slides/js/project.js');
+      const { buildPptxPresentation, loadPptxLibrary, createPptxBlob } = await import('../slides/js/pptx-export.js');
+      const { importPptxArrayBuffer } = await import('../slides/js/pptx-import.js');
+
+      const box = (id, animation, extra = {}) => ({ id, type: 'text', content: id, x: 50, y: 50, w: 200, h: 60, animation, ...extra });
+      const project = parsePresentationText(JSON.stringify({
+        slides: [{
+          id: 's1', background: '#ffffff', elements: [
+            box('plain', null),
+            box('third', { effect: 'zoom', start: 'after', order: 9 }),
+            box('first', { effect: 'fade', start: 'click', order: 2 }),
+            box('second', { effect: 'fly', start: 'with', order: 2 }),
+            box('fourth', { effect: 'appear', start: 'click', order: 40 }),
+            box('bad', { effect: 'url(x)', start: 'click', order: 1 })
+          ]
+        }, { id: 's2', background: '#ffffff', elements: [box('auto', { effect: 'fade', start: 'after', order: 1 })] }]
+      }));
+      const look = slide => slide.elements.filter(item => item.animation).sort((a, b) => a.animation.order - b.animation.order)
+        .map(item => `${item.animation.order}:${item.content}:${item.animation.effect}:${item.animation.start}`);
+      const wanted = ['1:first:fade:click', '2:second:fly:with', '3:third:zoom:after', '4:fourth:appear:click'];
+      check('project keeps valid animations in a clean order', look(project.slides[0]), wanted);
+      const timeline = buildAnimationTimeline(project.slides[0]);
+      check('timeline groups objects by click', [timeline.auto.length, timeline.clicks.map(step => step.map(item => `${item.id}@${item.delay}`))],
+        [0, [['first@0', 'second@0', 'third@500'], ['fourth@0']]]);
+      check('objects before the first click play by themselves', buildAnimationTimeline(project.slides[1]).auto.map(item => item.id), ['auto']);
+      const copy = structuredClone(project.slides[0]);
+      copy.elements.splice(2, 1);
+      normalizeSlideAnimations(copy);
+      check('deleting an object closes the gap in the order', look(copy)[0], '1:second:fly:with');
+
+      // Таблиця й діаграма мають у бібліотеці номери, що збігаються з іншими об'єктами слайда.
+      project.slides[0].elements.push(
+        ...parsePresentationText(JSON.stringify({ slides: [{ id: 'x', elements: [
+          { id: 'table', type: 'table', x: 10, y: 200, w: 300, h: 100, table: { rows: 2, cols: 2 }, animation: { effect: 'fade', start: 'click', order: 1 } },
+          { id: 'shape', type: 'shape', shape: 'rect', x: 400, y: 200, w: 100, h: 100, animation: { effect: 'zoom', start: 'click', order: 2 } }
+        ] }] })).slides[0].elements.map((item, index) => ({ ...item, animation: { ...item.animation, order: 50 + index } }))
+      );
+      normalizeSlideAnimations(project.slides[0]);
+      await loadPptxLibrary();
+      const built = buildPptxPresentation('Анімація', project.slides, window.PptxGenJS);
+      check('PPTX export does not warn about animations', built.report.warnings.filter(text => /німац/.test(text)), []);
+      const blob = await createPptxBlob(built.presentation, built.report.animations);
+      window.animatedPptx = blob;
+      const zip = await window.JSZip.loadAsync(blob);
+      const xml = new DOMParser().parseFromString(await zip.file('ppt/slides/slide1.xml').async('string'), 'application/xml');
+      const ids = [...xml.getElementsByTagName('p:cNvPr')].map(node => node.getAttribute('id'));
+      check('PPTX slide has unique shape numbers and a valid place for timing', [new Set(ids).size === ids.length, xml.documentElement.lastElementChild.nodeName, xml.getElementsByTagName('parsererror').length], [true, 'p:timing', 0]);
+      const names = [...xml.getElementsByTagName('p:cTn')].map(node => node.getAttribute('nodeType')).filter(type => /Effect$/.test(type || ''));
+      check('PPTX lists the effects in order', names, ['clickEffect', 'withEffect', 'afterEffect', 'clickEffect', 'clickEffect', 'clickEffect']);
+      const imported = await importPptxArrayBuffer(await blob.arrayBuffer(), { fileName: 'a.pptx' });
+      check('PPTX round trip keeps effects, starts and order', look(imported.presentation.slides[0]), [...wanted, '5::zoom:click']);
+      check('PPTX round trip keeps automatic start', look(imported.presentation.slides[1]), ['1:auto:fade:after']);
+
+      // PowerPoint: поява по абзацах, вихід, невідомий ефект і група.
+      const rewrite = await window.JSZip.loadAsync(blob);
+      const p = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+      const effect = (preset, cls, node, spid, inner = '') => `<p:par><p:cTn id="9" presetID="${preset}" presetClass="${cls}" nodeType="${node}"><p:childTnLst><p:set><p:cBhvr><p:cTn id="10" dur="1"/><p:tgtEl><p:spTgt spid="${spid}">${inner}</p:spTgt></p:tgtEl></p:cBhvr></p:set></p:childTnLst></p:cTn></p:par>`;
+      const par = `<p:txEl><p:pRg st="0" end="0"/></p:txEl>`;
+      const timing = `<p:timing ${p}><p:tnLst><p:par><p:cTn id="1" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2" nodeType="mainSeq"><p:childTnLst>${
+        effect(26, 'entr', 'clickEffect', ids[1])}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'exit', 'clickEffect', ids[4])
+      }</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
+      const slideXml = await rewrite.file('ppt/slides/slide1.xml').async('string');
+      rewrite.file('ppt/slides/slide1.xml', slideXml.replace(/<p:timing[\s\S]*<\/p:timing>/, timing));
+      const foreign = await importPptxArrayBuffer(await rewrite.generateAsync({ type: 'arraybuffer' }), { fileName: 'b.pptx' });
+      check('foreign effects become the nearest own ones', look(foreign.presentation.slides[0]).map(row => row.split(':').slice(2).join(':')), ['fade:click', 'fade:click']);
+      check('foreign losses are reported', foreign.report.warnings.filter(text => /німац|абзац/.test(text)).length, 3);
+    }
+
+    async function runEditor() {
+      await waitFor(() => frame.contentDocument.querySelector('#stage .stage-element'), 'Slides boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const $ = selector => doc.querySelector(selector);
+      const click = action => doc.querySelector(`[data-action="${action}"]`).click();
+      const key = (name, init = {}) => doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }));
+      const selected = () => $('#stage .stage-element.selected')?.dataset.id;
+      const badge = id => [...doc.querySelectorAll('#stage .stage-element')].find(node => node.dataset.id === id)?.querySelector('.animation-badge')?.textContent;
+      const insert = async () => {
+        const before = selected();
+        click('insert-rect');
+        await waitFor(() => selected() && selected() !== before, 'object inserted');
+        return selected();
+      };
+      const rows = () => [...doc.querySelectorAll('.animation-row')];
+      const confirm = () => $('#modalConfirm').click();
+      const shown = () => [...doc.querySelectorAll('#presentStageWrap [data-element-id]')].filter(node => node.style.visibility !== 'hidden').map(node => node.dataset.elementId);
+
+      click('new-slide');
+      await wait(80);
+      const back = await insert();
+      const a = await insert();
+      click('edit-animations');
+      await waitFor(() => rows().length === 1, 'dialog adds the selected object');
+      rows()[0].querySelector('[data-animation-effect]').value = 'fly';
+      confirm();
+      await waitFor(() => badge(a) === '1', 'first badge');
+      const b = await insert();
+      click('edit-animations');
+      await waitFor(() => rows().length === 2, 'dialog lists both objects');
+      check('a new object goes last and waits for a click', rows()[1].querySelector('[data-animation-start]').value, 'click');
+      rows()[1].querySelector('[data-animation-up]').click();
+      confirm();
+      await waitFor(() => badge(b) === '1', 'order changes');
+      check('the dialog changes the order', [badge(b), badge(a), badge(back)], ['1', '2', undefined]);
+      click('undo');
+      await waitFor(() => badge(b) === undefined, 'undo');
+      check('animation is one undo step', [badge(a), badge(b)], ['1', undefined]);
+      click('redo');
+      await waitFor(() => badge(b) === '1', 'redo');
+
+      const total = doc.querySelectorAll('#slideList .slide-card').length;
+      click('present');
+      await waitFor(() => !$('#presentOverlay').classList.contains('hidden'), 'show starts');
+      const base = shown();
+      check('animated objects start hidden, others are visible', [base.includes(back), base.includes(a), base.includes(b)], [true, false, false]);
+      const stage = $('#presentStageWrap .present-stage');
+      stage.click();
+      check('a click shows the first object with its effect', [shown().includes(b), shown().includes(a), !!$('#presentStageWrap .present-effect-fade')], [true, false, true]);
+      key('n');
+      check('redrawing keeps the shown object without replaying it', [shown().includes(b), !!$('#presentStageWrap [class*="present-effect"]')], [true, false]);
+      key('ArrowRight');
+      check('the arrow key shows the next object on the same slide', [shown().includes(a), !!$('#presentStageWrap .present-effect-fly'), $('#presentSlideCounter').textContent.startsWith(`Слайд ${total} `)], [true, true, true]);
+      key('ArrowLeft');
+      check('the left arrow takes the last object back', [shown().includes(b), shown().includes(a)], [true, false]);
+      key('ArrowLeft');
+      key('ArrowLeft');
+      check('one more step back opens the previous slide', $('#presentSlideCounter').textContent.startsWith(`Слайд ${total - 1} `));
+      key('ArrowRight');
+      check('entering the slide again starts from the beginning', [shown().includes(a), shown().includes(b)], [false, false]);
+      key('ArrowRight');
+      key('ArrowRight');
+      key('ArrowRight');
+      check('after the last object the show moves on', $('#presentOverlay').classList.contains('hidden'));
+
+      const ids = () => [...doc.querySelectorAll('#stage .animation-badge')].map(node => node.textContent).sort();
+      click('duplicate-slide');
+      await waitFor(() => doc.querySelectorAll('#slideList .slide-card').length === total + 1, 'duplicate');
+      check('a slide copy keeps its animations', ids(), ['1', '2']);
+      click('edit-animations');
+      await waitFor(() => rows().length >= 2, 'dialog on the copy');
+      rows().forEach(row => row.querySelector('[data-animation-remove]').click());
+      confirm();
+      await waitFor(() => !ids().length, 'animations removed');
+      check('animations can be removed', ids(), []);
+    }
+
+    (async () => { await runModel(); await runEditor(); })().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.slidesAnimation = 'passed';
+    }).catch(error => {
+      document.body.dataset.slidesAnimation = 'failed';
+      result.textContent += `\n${checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}`).join('\n')}\nERROR ${error.message}`;
+    });
+  </script>
+</body>
+</html>
