@@ -19,6 +19,7 @@
       undo,
       redo,
       downloadProjectJson,
+      saveProjectAs,
       openProjectFilePicker,
       cycleSelectedConnectionRouteMode,
       snapToggleButton,
@@ -55,11 +56,11 @@
         return;
       }
       // Ctrl/Cmd+S — стандартне збереження редагованого JSON-проєкту, як кнопка й меню.
-      // Ctrl+Shift+S лишається сумісним псевдонімом: раніше саме він зберігав JSON,
-      // тож стара звичка не підмінить проєкт картинкою. PNG — лише явний експорт у меню.
+      // Ctrl+Shift+S — «Зберегти як…». PNG — лише явний експорт у меню.
       if (mod && key === 's') {
         event.preventDefault();
-        runOfficeCommand?.('save') || downloadProjectJson?.();
+        if (event.shiftKey) saveProjectAs?.();
+        else runOfficeCommand?.('save') || downloadProjectJson?.();
         return;
       }
       if (mod && key === 'o') {

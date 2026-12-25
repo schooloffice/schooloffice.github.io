@@ -257,6 +257,9 @@
 
           api.exportWorkbook();
           doc.getElementById('xlsxLossSaveArttab')?.click();
+          // Збереження у файл асинхронне: спершу вибір місця, потім запис чи завантаження.
+          for (let step = 0; step < 100 && !downloads.length; step += 1) await new Promise(resolve => setTimeout(resolve, 20));
+          await new Promise(resolve => setTimeout(resolve, 50));
           const arttab = downloads.find(item => item.name.endsWith('.arttab'));
           const saved = arttab?.blob ? JSON.parse(await arttab.blob.text()) : null;
           check('dialog offers .arttab that keeps what XLSX loses', !dialogOpen() && downloads.length === 1

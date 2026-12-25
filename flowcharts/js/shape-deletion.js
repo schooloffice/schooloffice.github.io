@@ -101,6 +101,7 @@
 
     function clearCanvas() {
       saveSnapshot?.();
+      window.OfficeShell?.fileOpened?.();
       state.shapes.forEach((shape) => {
         document.getElementById(shape.id)?.remove();
         removeHandleGroup?.(shape.id);

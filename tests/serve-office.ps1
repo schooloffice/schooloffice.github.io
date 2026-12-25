@@ -12,6 +12,11 @@ param(
   # у sw.js. Так перевіряються часткова помилка кешу й неповне оновлення без копії репозиторію.
   [string]$FailPaths = '',
   [string]$CacheVersionOverride = '',
+  # Лише для офлайн-smoke: позначка наприкінці кожного HTML, JS і CSS. Вона показує, з якої версії сайту файл.
+  [ValidatePattern('^[a-z0-9-]*$')]
+  [string]$ContentMarker = '',
+  # Лише для офлайн-smoke: як Cloudflare Pages, переадресовує «…/index.html» на «…/».
+  [switch]$CleanUrls,
   # Лише для browser smoke: sw.js віддається як 404, тож сторінки працюють без service worker.
   # Інакше встановлення SW посеред завантаження редактора перебирає на себе запити скриптів
   # (skipWaiting + clients.claim), паралельно тягне весь прекеш через цей однопотоковий сервер,
@@ -59,10 +64,12 @@ function Send-Response {
     [int]$Status,
     [string]$StatusText,
     [byte[]]$Body,
-    [string]$ContentType = 'text/plain; charset=utf-8'
+    [string]$ContentType = 'text/plain; charset=utf-8',
+    [string]$Location = ''
   )
 
-  $headers = "HTTP/1.1 $Status $StatusText`r`nContent-Type: $ContentType`r`nContent-Length: $($Body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+  $locationHeader = if ($Location) { "Location: $Location`r`n" } else { '' }
+  $headers = "HTTP/1.1 $Status $StatusText`r`n${locationHeader}Content-Type: $ContentType`r`nContent-Length: $($Body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
   [void]$Socket.Send([Text.Encoding]::ASCII.GetBytes($headers))
   if ($Body.Length -gt 0) {
     [void]$Socket.Send($Body)
@@ -99,6 +106,10 @@ function Invoke-Request {
     Send-Text $Socket 404 'Not Found'
     return
   }
+  if ($CleanUrls -and $urlPath -match '^(.*/)index\.html$') {
+    Send-Response $Socket 308 'Permanent Redirect' ([byte[]]@()) 'text/plain; charset=utf-8' $matches[1]
+    return
+  }
   $fullPath = [IO.Path]::GetFullPath([IO.Path]::Combine($rootPath, ($requestPath -replace '/', [IO.Path]::DirectorySeparatorChar)))
 
   if (-not $fullPath.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
@@ -123,6 +134,11 @@ function Invoke-Request {
     $bytes = [Text.UTF8Encoding]::new($false).GetBytes($workerSource)
   }
   $ext = [IO.Path]::GetExtension($fullPath).ToLowerInvariant()
+  if ($ContentMarker -and $ext -in @('.html', '.js', '.css')) {
+    $marker = "office-content-$ContentMarker"
+    $comment = if ($ext -eq '.html') { "`n<!-- $marker -->" } else { "`n/* $marker */" }
+    $bytes = $bytes + [Text.Encoding]::UTF8.GetBytes($comment)
+  }
   $contentType = if ($mime.ContainsKey($ext)) { $mime[$ext] } else { 'application/octet-stream' }
   try {
     Send-Response $Socket 200 'OK' $bytes $contentType

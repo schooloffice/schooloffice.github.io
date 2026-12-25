@@ -8,7 +8,7 @@ function createShellCommands() {
   return {
     new: () => askConfirm('Створити нову таблицю? Поточні дані буде очищено.', clearAll, 'Створити'),
     open: triggerWorkbookImport,
-    save: exportWorkbook,
+    save: () => exportWorkbook(),
     undo: undo,
     redo: redo
   };
@@ -16,7 +16,7 @@ function createShellCommands() {
 
 // ---- Init ----
 async function initTablesEditor() {
-  await loadStateFromStorage();
+  const draftRestored = await loadStateFromStorage();
 
   // bigger default grid (але без втрати даних)
   if (ROWS < 60 || COL_COUNT < 30) {
@@ -175,7 +175,8 @@ async function initTablesEditor() {
       }
       if (key === 's') {
         e.preventDefault();
-        runOfficeCommand('save') || exportWorkbook();
+        if (e.shiftKey) exportWorkbook({ saveAs: true });
+        else runOfficeCommand('save') || exportWorkbook();
         return;
       }
       if (key === 'n') {
@@ -261,7 +262,7 @@ async function initTablesEditor() {
       }
 
       const reader = new FileReader();
-      reader.onload = () => importWorkbookText(String(reader.result || ''));
+      reader.onload = () => importWorkbookText(String(reader.result || ''), file);
       reader.readAsText(file);
     });
   }
@@ -290,7 +291,10 @@ async function initTablesEditor() {
 
   // Initial history
   saveToHistory();
-  setSaveBadge();
+  // Відновлена чернетка — ще не файл, тож лишається незбереженою.
+  if (draftRestored) setSaveBadge();
+  else markWorkbookSaved();
+  window.OfficeShell?.warnUnsaved?.(hasUnsavedWorkbook);
   updateSelectionStats();
 
   // ---- Storage overflow/warning events ----

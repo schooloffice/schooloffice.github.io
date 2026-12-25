@@ -60,23 +60,27 @@
       return frame;
     }
 
-    // Під --virtual-time-budget IndexedDB іде в реальному часі, а віртуальний годинник може «доскочити»
-    // до 1,2-секундного тайм-ауту office-storage.js: вікно переходить на резервний localStorage і бачить
-    // неповну картину. Таке читання (статус error) повторюємо зі свіжого вікна.
+    // Найновіша жива чернетка кожного редактора просто зі сховища: так видно й ту, яку саме тримає вкладка.
     async function readDrafts() {
-      for (let attempt = 1; ; attempt += 1) {
-        const frame = await storageWindow();
-        const storage = frame.contentWindow.OfficeStorage;
-        const values = {};
-        for (const app of APPS) {
-          values[app] = await storage.createDraftStore({ app, key: app }).load();
-        }
-        const degraded = APPS.some(app => storage.getDraftStatus(app)?.state === 'error');
-        frame.remove();
-        if (!degraded || attempt >= 4) return values;
-        await wait(200);
-      }
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('office_plus_drafts', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('drafts');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const store = db.transaction('drafts').objectStore('drafts');
+      const read = request => new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const [keys, records] = await Promise.all([read(store.getAllKeys()), read(store.getAll())]);
+      db.close();
+      return Object.fromEntries(APPS.map(app => [app, records
+        .filter((record, index) => record.payload && (keys[index] === app || keys[index].startsWith(`${app}:`)))
+        .sort((a, b) => b.revision - a.revision)[0]?.payload || null]));
     }
+
+    const newestDraft = drafts => drafts[0].id;
 
     // Той самий виклик, що й кнопка очищення на головній, але з окремої «вкладки».
     async function clearAllElsewhere() {
@@ -151,7 +155,7 @@
 
       // Вкладка, відкрита ДО очищення: її пізніше автозбереження не має повернути чернетки.
       const staleTab = await storageWindow();
-      const staleStores = APPS.map(app => staleTab.contentWindow.OfficeStorage.createDraftStore({ app, key: app }));
+      const staleStores = APPS.map(app => staleTab.contentWindow.OfficeStorage.createDraftStore({ app, key: app, choose: newestDraft }));
       await Promise.all(staleStores.map(store => store.load()));
 
       const landing = await loadFrame('../index.html');
@@ -206,7 +210,7 @@
       await reloaded;
       await waitFor(() => text.contentWindow.art?.storage, 'text editor did not boot after ending the session', 8000);
       await wait(800);
-      const restoreOffered = [...text.contentDocument.querySelectorAll('.office-storage-confirm h2')].some(node => node.textContent === 'Знайдено локальну чернетку');
+      const restoreOffered = !!text.contentDocument.querySelector('.office-draft-chooser');
       const afterEnd = (await readDrafts()).text;
       check('ending the session is not undone by the unload autosave of the reloading page',
         !restoreOffered && afterEnd === null, JSON.stringify({ restoreOffered, afterEnd: shortDraft(afterEnd) }));

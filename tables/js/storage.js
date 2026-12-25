@@ -38,6 +38,19 @@ function safeParseJSON(value, fallback) {
   }
 }
 
+// До чернеток по документах назва книги була одна на весь браузер.
+const legacyWorkbookName = () => safeGetItem(WORKBOOK_STORAGE_KEY);
+
+// Порожня книга, якою її створює редактор: зберігати нема чого.
+function isEmptyWorkbook(payload) {
+  if (!Array.isArray(payload?.sheets)) return false;
+  if (payload.sheets.length > 1 || payload.names?.length) return false;
+  return payload.sheets.every(sheet => !Object.values(sheet.cellData || {}).some(value => String(value ?? '') !== '')
+    && !Object.keys(sheet.cellStyles || {}).length
+    && !Object.values(sheet.colWidths || {}).some(width => Number(width) !== 80) // 80 — типова ширина, grid.js записує її сам
+    && !sheet.condRules?.length && !sheet.charts?.length && !sheet.merges?.length);
+}
+
 function readLegacyTablesDraft() {
   const storedSheets = safeParseJSON(safeGetItem(STORAGE_KEYS.sheets), null);
   if (storedSheets && Array.isArray(storedSheets.sheets) && storedSheets.sheets.length) {
@@ -74,9 +87,10 @@ function readLegacyTablesDraft() {
 const tablesDraftStore = window.OfficeStorage.createDraftStore({
   app: 'tables',
   key: 'tables',
-  fallbackKey: 'office_draft_tables_v1',
   legacyKeys: STORAGE_LEGACY_KEYS,
-  readLegacy: readLegacyTablesDraft
+  readLegacy: readLegacyTablesDraft,
+  describe: payload => payload?.name || legacyWorkbookName() || DEFAULT_WORKBOOK_NAME,
+  isEmpty: isEmptyWorkbook
 });
 
 function normalizeStoragePayload(payload) {
@@ -86,6 +100,7 @@ function normalizeStoragePayload(payload) {
   const requested = Number(payload.activeSheet) || 0;
   activeSheet = Math.max(0, Math.min(sheets.length - 1, requested));
   loadGlobalsFromSheet(activeSheet);
+  workbookName = normalizeFileName(payload.name || legacyWorkbookName());
   return true;
 }
 
@@ -104,7 +119,7 @@ async function loadStateFromStorage() {
 
 function createStorageSnapshot() {
   syncActiveSheetFromGlobals();
-  return JSON.parse(JSON.stringify({ sheets, activeSheet, names: workbookNames }));
+  return JSON.parse(JSON.stringify({ name: workbookName, sheets, activeSheet, names: workbookNames }));
 }
 
 function estimateStorageSize(obj) {

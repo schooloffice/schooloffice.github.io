@@ -212,6 +212,7 @@ function clearAll() {
   rebuildGrid();
   recalculateAll();
   renderSheetTabs();
-  setSaveBadge();
+  window.OfficeShell?.fileOpened?.();
   saveToHistory();
+  markWorkbookSaved();
 }

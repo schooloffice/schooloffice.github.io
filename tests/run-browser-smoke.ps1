@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$Port = 0,
   [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
   # Wall-clock ліміт одного запуску Chrome. `--virtual-time-budget` керує лише
@@ -476,48 +476,55 @@ try {
   Wait-ForServer -PortNumber $Port
   Assert-ServerKeepsPreconnectedSockets -PortNumber $Port
 
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/browser-smoke.html" 'data-smoke="passed"' 'Browser smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/browser-smoke.html" 'data-smoke="passed"' 'Browser smoke'
   # Сценарій спільного ПК спирається на IndexedDB у реальному часі, тож іде наживо, без віртуального часу.
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/storage-ui-behavior.html" 'data-storage-ui="passed"' 'Storage UI smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/drafts-behavior.html?part=text,tables" 'data-drafts="passed"' 'Drafts smoke A'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/drafts-behavior.html?part=slides,paint" 'data-drafts="passed"' 'Drafts smoke B'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/drafts-behavior.html?part=vector,flowcharts" 'data-drafts="passed"' 'Drafts smoke C'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/drafts-behavior.html?part=shared" 'data-drafts="passed"' 'Drafts smoke shared PC'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/save-file-behavior.html?part=text,tables" 'data-save-file="passed"' 'Save file smoke A'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/save-file-behavior.html?part=slides,paint" 'data-save-file="passed"' 'Save file smoke B'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/save-file-behavior.html?part=vector,flowcharts" 'data-save-file="passed"' 'Save file smoke C'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-behavior.html" 'data-text-behavior="passed"' 'Text behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-model-behavior.html" 'data-text-model="passed"' 'Text document model smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-header-footer-behavior.html" 'data-text-header-footer="passed"' 'Text header and footer smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-toc-behavior.html" 'data-text-toc="passed"' 'Text table of contents smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-toc-behavior.html" 'data-text-toc="passed"' 'Text table of contents smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-sections-behavior.html" 'data-text-sections="passed"' 'Text sections smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-columns-behavior.html" 'data-text-columns="passed"' 'Text columns smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/text-formats-behavior.html" 'data-text-formats="passed"' 'Text formats smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-formats-behavior.html" 'data-text-formats="passed"' 'Text formats smoke'
   # Розпакування DOCX (DecompressionStream) іде в реальному часі й вичерпує віртуальний бюджет: сторінки, що відкривають .docx, ідуть наживо.
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-docx-details-behavior.html" 'data-text-docx-details="passed"' 'Text DOCX details smoke'
   # Під віртуальним часом таймери сховища (1-1,5 с) «доскакують» раніше, ніж завершується запис IndexedDB:
   # виміряно 2026-09-16 — тайм-аут IndexedDB майже в кожному віртуальному прогоні, наживо жодного.
   # Сторінки, що перевіряють чернетки, тому йдуть наживо.
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-storage-behavior.html" 'data-text-storage="passed"' 'Text storage smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/flowcharts-behavior.html" 'data-flowcharts="passed"' 'Flowcharts behavior smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/flowcharts-svg-behavior.html" 'data-flowcharts-svg="passed"' 'Flowcharts SVG behavior smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/flowcharts-arrange-behavior.html" 'data-flowcharts-arrange="passed"' 'Flowcharts arrange behavior smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/flowcharts-behavior.html" 'data-flowcharts="passed"' 'Flowcharts behavior smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/flowcharts-svg-behavior.html" 'data-flowcharts-svg="passed"' 'Flowcharts SVG behavior smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/flowcharts-arrange-behavior.html" 'data-flowcharts-arrange="passed"' 'Flowcharts arrange behavior smoke'
   # Слайди теж перевіряють відновлення чернетки після перезавантаження — наживо.
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-behavior.html" 'data-slides-behavior="passed"' 'Slides behavior smoke'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/slides-domain-behavior.html" 'data-slides-domain="passed"' 'Slides domain smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/slides-pptx-import-behavior.html" 'data-slides-pptx-import="passed"' 'Slides PPTX import pilot smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/paint-behavior.html" 'data-paint-behavior="passed"' 'Paint behavior smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/paint-layers-behavior.html" 'data-paint-layers="passed"' 'Paint layers smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-pptx-import-behavior.html" 'data-slides-pptx-import="passed"' 'Slides PPTX import pilot smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/paint-behavior.html" 'data-paint-behavior="passed"' 'Paint behavior smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/paint-layers-behavior.html" 'data-paint-layers="passed"' 'Paint layers smoke'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/tables-render-behavior.html" 'data-tables-render="passed"' 'Tables render smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/tables-storage-viewport-behavior.html" 'data-tables-storage-viewport="passed"' 'Tables storage and viewport smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/tables-formula-behavior.html" 'data-tables-formula="passed"' 'Tables formula smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/xlsx-behavior.html" 'data-xlsx="passed"' 'Tables XLSX behavior smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-storage-viewport-behavior.html" 'data-tables-storage-viewport="passed"' 'Tables storage and viewport smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-formula-behavior.html" 'data-tables-formula="passed"' 'Tables formula smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/xlsx-behavior.html" 'data-xlsx="passed"' 'Tables XLSX behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-named-ranges-behavior.html" 'data-tables-named-ranges="passed"' 'Tables named ranges smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/tables-charts-behavior.html" 'data-tables-charts="passed"' 'Tables charts smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/tables-merge-behavior.html" 'data-tables-merge="passed"' 'Tables merged cells smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/vector-behavior.html" 'data-vector-behavior="passed"' 'Vector behavior smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/vector-svg-import-behavior.html" 'data-vector-svg-import="passed"' 'Vector SVG import smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/vector-grouping-behavior.html" 'data-vector-grouping="passed"' 'Vector grouping smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/responsive-smoke.html" 'data-responsive="passed"' 'Responsive layout smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/accessibility-smoke.html" 'data-accessibility="passed"' 'Contrast and zoom 200% smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/shortcuts-behavior.html" 'data-shortcuts="passed"' 'Keyboard layout smoke'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/large-tools-behavior.html" 'data-large-tools="passed"' 'Large labeled tools smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-charts-behavior.html" 'data-tables-charts="passed"' 'Tables charts smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-merge-behavior.html" 'data-tables-merge="passed"' 'Tables merged cells smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-behavior.html" 'data-vector-behavior="passed"' 'Vector behavior smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-svg-import-behavior.html" 'data-vector-svg-import="passed"' 'Vector SVG import smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-grouping-behavior.html" 'data-vector-grouping="passed"' 'Vector grouping smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/responsive-smoke.html" 'data-responsive="passed"' 'Responsive layout smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/accessibility-smoke.html" 'data-accessibility="passed"' 'Contrast and zoom 200% smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/shortcuts-behavior.html" 'data-shortcuts="passed"' 'Keyboard layout smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/large-tools-behavior.html" 'data-large-tools="passed"' 'Large labeled tools smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/starters-a-behavior.html" 'data-starters-a="passed"' 'Starter documents smoke A'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/starters-b-behavior.html" 'data-starters-b="passed"' 'Starter documents smoke B'
-  Invoke-SmokePage "http://127.0.0.1:$Port/tests/pilot-readiness-behavior.html" 'data-pilot-readiness="passed"' 'Low-end pilot readiness smoke' @('--enable-low-end-device-mode')
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/starters-b-behavior.html" 'data-starters-b="passed"' 'Starter documents smoke B'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/pilot-readiness-behavior.html" 'data-pilot-readiness="passed"' 'Low-end pilot readiness smoke' @('--enable-low-end-device-mode')
 } catch {
   $failure = $_
 } finally {

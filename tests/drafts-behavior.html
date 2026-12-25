@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Drafts Behavior</title>
+  <style>iframe { width: 1100px; height: 700px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <div id="frames"></div>
+  <script>
+    'use strict';
+    // Чернетка для кожного документа (1.3): дві вкладки зберігають дві роботи, чужу роботу показує лише згода.
+    const APPS = ['text', 'tables', 'slides', 'paint', 'vector', 'flowcharts'];
+    const result = document.getElementById('result');
+    const lines = [];
+    let failed = 0;
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const check = (name, ok, detail) => {
+      if (!ok) failed += 1;
+      lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ` | ${JSON.stringify(detail)}`}`);
+    };
+    async function waitFor(predicate, label, timeout = 8000) {
+      const started = performance.now();
+      for (;;) {
+        const value = await predicate();
+        if (value) return value;
+        if (performance.now() - started > timeout) throw new Error(`timeout: ${label}`);
+        await wait(40);
+      }
+    }
+
+    // --- Сховище напряму: так видно й чернетки, відкриті у вкладках ---
+    let dbPromise = null;
+    const database = () => (dbPromise = dbPromise || new Promise((resolve, reject) => {
+      const request = indexedDB.open('office_plus_drafts', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('drafts');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    }));
+    async function inStore(mode, run) {
+      const tx = (await database()).transaction('drafts', mode);
+      const read = run(tx.objectStore('drafts'));
+      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+      return read?.();
+    }
+    const records = app => inStore('readonly', store => {
+      const keys = store.getAllKeys();
+      const values = store.getAll();
+      return () => keys.result.map((key, index) => ({ key, ...values.result[index] }))
+        .filter(record => (record.key === app || record.key.startsWith(`${app}:`)) && record.payload);
+    });
+    const put = (key, record) => inStore('readwrite', store => { store.put(record, key); });
+    const seedRecord = (payload, savedAt = Date.now()) => ({ schemaVersion: 1, savedAt, revision: savedAt * 1000, payload });
+    async function reset() {
+      await inStore('readwrite', store => { store.clear(); });
+      localStorage.clear();
+      sessionStorage.clear();
+    }
+
+    // --- Редактори ---
+    async function open(app) {
+      const frame = document.createElement('iframe');
+      const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      frame.src = `../${app}/index.html`;
+      document.getElementById('frames').appendChild(frame);
+      await loaded;
+      return frame;
+    }
+    const chooser = frame => frame.contentDocument.querySelector('.office-draft-chooser.active');
+    const ready = {
+      text: win => win.art?.storage && win.TextApp?.ready,
+      tables: win => win.TablesApp?.ready,
+      slides: win => win.document.querySelector('#slideList')?.children.length,
+      paint: win => win.ArtMalyunky?.paintDocumentApi,
+      vector: win => win.ArtVector?.draftRestored,
+      flowcharts: win => win.document.querySelector('#clear-button')
+    };
+    // Чекає або вікна вибору, або повного запуску без нього.
+    async function settle(app, frame) {
+      const win = frame.contentWindow;
+      // Обіцянку готовності не чекаємо тут: поки вікно вибору відкрите, вона не виконається.
+      await waitFor(() => !!(chooser(frame) || ready[app](win)), `${app} boot`);
+      await waitFor(() => !!chooser(frame), `${app} chooser`, 1000).catch(() => {});
+      await wait(400);
+      return !!chooser(frame);
+    }
+    async function start(app) {
+      const frame = await open(app);
+      const asked = await settle(app, frame);
+      return { frame, asked };
+    }
+    const input = (element, value) => {
+      const win = element.ownerDocument.defaultView;
+      element.value = value;
+      element.dispatchEvent(new win.Event('input', { bubbles: true }));
+    };
+    const work = {
+      async text(win, name) {
+        win.art.state.set('fileName', name);
+        win.document.querySelector('#editor .page-content').innerHTML = `<p>${name}</p>`;
+        win.document.getElementById('editor').dispatchEvent(new win.Event('input', { bubbles: true }));
+      },
+      async tables(win, name) { input(win.document.getElementById('inp_A1'), name); },
+      async slides(win, name) { input(win.document.getElementById('notesField'), name); },
+      async paint(win, name) {
+        win.ArtMalyunky.state.fileName = name;
+        win.ArtMalyunky.state.unsavedChanges = true;
+        win.ArtMalyunky.paintDocumentApi.autosaveDraft();
+      },
+      async vector(win, name) {
+        const { state, editor } = win.ArtVector;
+        state.objects.push({ id: name, type: 'rect', name, x: 10, y: 10, w: 40, h: 30, stroke: '#000000', fill: 'none', strokeWidth: 2, opacity: 100, hidden: false, locked: false });
+        editor.renderAll();
+        win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true }));
+      },
+      async flowcharts(win, name) {
+        const title = win.document.querySelector('#diagram-title-input, #diagram-title, #title-input');
+        input(title, name);
+      }
+    };
+    const shown = {
+      text: win => win.document.getElementById('editor').textContent,
+      tables: win => win.document.getElementById('inp_A1')?.value || '',
+      slides: win => win.document.getElementById('notesField').value,
+      paint: win => win.ArtMalyunky.state.fileName,
+      vector: win => win.ArtVector.state.objects.map(item => item.name).join(),
+      flowcharts: win => win.document.querySelector('#diagram-title-input, #diagram-title, #title-input').value
+    };
+    const has = (list, name) => list.some(record => JSON.stringify(record.payload).includes(name));
+    const saved = (app, name) => waitFor(async () => has(await records(app), name), `${app}: ${name} saved`, 5000).then(() => true, () => false);
+
+    async function twoTabs(app) {
+      await reset();
+      const first = await start(app);
+      check(`${app}: an empty editor asks nothing and saves nothing`, !first.asked && !(await records(app)).length, (await records(app)).length);
+      await work[app](first.frame.contentWindow, 'Робота-А');
+      const savedFirst = await saved(app, 'Робота-А');
+      const second = await start(app);
+      const leaked = shown[app](second.frame.contentWindow).includes('Робота-А');
+      await work[app](second.frame.contentWindow, 'Робота-Б');
+      const savedSecond = await saved(app, 'Робота-Б');
+      const both = await records(app);
+      check(`${app}: two tabs keep two separate drafts`,
+        savedFirst && savedSecond && !second.asked && !leaked && both.length === 2 && has(both, 'Робота-А') && has(both, 'Робота-Б'),
+        { savedFirst, savedSecond, asked: second.asked, leaked, count: both.length });
+
+      // Оновлення сторінки повертає той самий документ без запитань.
+      const reloaded = new Promise(resolve => second.frame.addEventListener('load', resolve, { once: true }));
+      second.frame.contentWindow.onbeforeunload = null;
+      second.frame.contentWindow.location.reload();
+      await reloaded;
+      const askedAfterReload = await settle(app, second.frame);
+      await waitFor(() => shown[app](second.frame.contentWindow).includes('Робота-Б'), 'reloaded', 3000).catch(() => {});
+      check(`${app}: reload continues the same document`, !askedAfterReload && shown[app](second.frame.contentWindow).includes('Робота-Б'),
+        { askedAfterReload, shown: shown[app](second.frame.contentWindow) });
+      first.frame.remove();
+      second.frame.remove();
+      await wait(300);
+
+      // Наступне відкриття питає; до відповіді чужої роботи не видно.
+      const third = await start(app);
+      const items = chooser(third.frame) ? [...chooser(third.frame).querySelectorAll('[data-draft-id]')] : [];
+      const visible = chooser(third.frame) && app !== 'tables' ? shown[app](third.frame.contentWindow) : '';
+      check(`${app}: a new tab offers both drafts and shows neither`, items.length === 2 && !/Робота-/.test(visible), { items: items.map(item => item.textContent), visible });
+      const wanted = (await records(app)).find(record => JSON.stringify(record.payload).includes('Робота-А'))?.key.split(':')[1];
+      items.find(item => item.dataset.draftId === wanted)?.click();
+      await waitFor(() => !chooser(third.frame) && !!ready[app](third.frame.contentWindow) && shown[app](third.frame.contentWindow).includes('Робота-А'), 'continued', 3000).catch(() => {});
+      check(`${app}: the chosen draft opens`, shown[app](third.frame.contentWindow).includes('Робота-А'));
+      third.frame.remove();
+      await wait(200);
+
+      // Escape — новий документ; наявні чернетки лишаються.
+      const fourth = await start(app);
+      fourth.frame.contentWindow.dispatchEvent(new fourth.frame.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await wait(700);
+      await waitFor(() => !!ready[app](fourth.frame.contentWindow), 'new document', 3000).catch(() => {});
+      const blank = !/Робота-/.test(shown[app](fourth.frame.contentWindow));
+      await work[app](fourth.frame.contentWindow, 'Робота-В');
+      await saved(app, 'Робота-В');
+      const all = await records(app);
+      check(`${app}: a new document leaves the other drafts alone`, blank && all.length === 3 && ['А', 'Б', 'В'].every(letter => has(all, `Робота-${letter}`)), { blank, count: all.length });
+      fourth.frame.remove();
+    }
+
+    async function duplicatedTab() {
+      await reset();
+      const first = await start('text');
+      await work.text(first.frame.contentWindow, 'Оригінал');
+      await saved('text', 'Оригінал');
+      const id = sessionStorage.getItem('office_doc_v1:text');
+      const second = await start('text');
+      // Дубльована вкладка має копію sessionStorage, тож просить ту саму чернетку.
+      sessionStorage.setItem('office_doc_v1:text', id);
+      const reloaded = new Promise(resolve => second.frame.addEventListener('load', resolve, { once: true }));
+      second.frame.contentWindow.location.reload();
+      await reloaded;
+      await waitFor(() => shown.text(second.frame.contentWindow).includes('Оригінал'), 'copy opened', 6000).catch(() => {});
+      await work.text(second.frame.contentWindow, 'Копія');
+      await saved('text', 'Копія');
+      const all = await records('text');
+      check('a duplicated tab works on its own copy', all.length === 2 && has(all, 'Оригінал') && has(all, 'Копія'), all.map(record => record.payload.html));
+      first.frame.remove();
+      second.frame.remove();
+    }
+
+    async function oldDrafts() {
+      await reset();
+      const rect = { id: 'old', type: 'rect', name: 'Стара-фігура', x: 1, y: 1, w: 9, h: 9 };
+      await put('vector', seedRecord({ format: 'art-vector-project', version: 2, fileName: 'Стара робота', objects: [rect] }));
+      let tab = await start('vector');
+      const title = chooser(tab.frame)?.querySelector('[data-draft-id] strong').textContent;
+      chooser(tab.frame)?.querySelector('[data-draft-id]').click();
+      await waitFor(() => shown.vector(tab.frame.contentWindow).includes('Стара-фігура'), 'v86 draft', 3000).catch(() => {});
+      const after = await records('vector');
+      check('a draft saved by version 86 opens and moves to its own record',
+        title === 'Продовжити «Стара робота»' && shown.vector(tab.frame.contentWindow) === 'Стара-фігура' && after.length === 1 && after[0].key.startsWith('vector:'),
+        { title, keys: after.map(record => record.key) });
+      tab.frame.remove();
+
+      const old = { fileName: 'Дуже стара', slides: [] };
+      for (const [shape, value] of [['wrapped', { savedAt: 1000, payload: old }], ['bare', old]]) {
+        await reset();
+        localStorage.setItem('art_slides_v1', JSON.stringify(value));
+        tab = await open('slides');
+        await waitFor(() => !!chooser(tab), 'local draft chooser', 3000).catch(() => {});
+        check(`a ${shape} draft kept in localStorage is offered too`, chooser(tab)?.textContent.includes('Дуже стара'));
+        tab.remove();
+      }
+    }
+
+    async function limit() {
+      await reset();
+      for (let index = 0; index < 10; index += 1) {
+        await put(`vector:${index}`, seedRecord({ fileName: `Чернетка ${index}`, objects: [{ id: 'a', type: 'rect', name: 'a', x: 1, y: 1, w: 9, h: 9 }] }, Date.now() - (10 - index) * 60000));
+      }
+      const { frame } = await start('vector');
+      const doc = frame.contentDocument;
+      const dialog = () => [...doc.querySelectorAll('.office-storage-confirm.active')].find(node => !node.classList.contains('office-draft-chooser'));
+      chooser(frame)?.querySelector('[data-draft-new]').click();
+      await waitFor(dialog, 'limit warning', 3000).catch(() => {});
+      const names = dialog()?.textContent || '';
+      [...dialog()?.querySelectorAll('button') || []].find(button => button.textContent === 'Назад')?.click();
+      await waitFor(() => chooser(frame), 'back to chooser', 3000).catch(() => {});
+      const kept = (await records('vector')).length;
+      chooser(frame)?.querySelector('[data-draft-new]').click();
+      await waitFor(dialog, 'limit warning again', 3000).catch(() => {});
+      [...dialog()?.querySelectorAll('button') || []].find(button => button.textContent === 'Видалити й почати')?.click();
+      await wait(500);
+      const left = await records('vector');
+      check('the oldest draft goes only after a named warning', names.includes('Чернетка 0') && !names.includes('Чернетка 1') && kept === 10 && left.length === 9 && !left.some(record => record.key === 'vector:0'),
+        { names, kept, left: left.length });
+      frame.remove();
+    }
+
+    async function endSession() {
+      await reset();
+      for (const app of APPS) await put(`${app}:x`, seedRecord({ fileName: 'Чужа', name: 'Чужа', html: '<p>Чужа</p>', objects: [{}], slides: [{}], sheets: [{ cellData: { A1: 'Чужа' } }], project: { diagramTitle: 'Чужа' } }));
+      localStorage.setItem('art_tables_workbook_name', 'Чужа');
+      const { frame } = await start('vector');
+      const doc = frame.contentDocument;
+      chooser(frame).querySelector('[data-draft-new]').click();
+      await wait(300);
+      const reloaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      doc.querySelector('[data-office-end-session]').click();
+      const confirm = await waitFor(() => doc.querySelector('.office-storage-confirm.active .office-storage-danger'), 'end session dialog');
+      confirm.click();
+      await reloaded;
+      const left = [];
+      for (const app of APPS) left.push(...await records(app));
+      check('ending the session removes the drafts of every editor', !left.length && !JSON.stringify(localStorage).includes('Чужа'), left.map(record => record.key));
+      frame.remove();
+      const asked = [];
+      for (const app of APPS) {
+        const tab = await start(app);
+        if (tab.asked) asked.push(app);
+        tab.frame.remove();
+      }
+      check('the next pupil is offered nothing', !asked.length, asked);
+    }
+
+    (async () => {
+      const part = new URLSearchParams(location.search).get('part');
+      const steps = part === 'shared' ? [duplicatedTab, oldDrafts, limit, endSession]
+        : (part ? part.split(',') : APPS).map(app => () => twoTabs(app));
+      for (const step of steps) {
+        try {
+          await step();
+        } catch (error) {
+          failed += 1;
+          lines.push(`FAIL stopped: ${error?.stack || error}`);
+          document.getElementById('frames').textContent = '';
+        }
+      }
+      result.textContent = `${lines.join('\n')}\n${failed ? `FAILED: ${failed}` : 'PASSED'}`;
+      document.body.dataset.drafts = failed ? 'failed' : 'passed';
+    })();
+  </script>
+</body>
+</html>

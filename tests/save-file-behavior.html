@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Office PLUS Save In Place Smoke</title>
+  <style>
+    iframe { width: 1200px; height: 800px; border: 0; position: absolute; left: -9999px; }
+  </style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <script>
+    // Ctrl+S пише в той самий файл. Справжнє вікно вибору тесту недоступне, тож його замінюють
+    // підставні showSaveFilePicker/showOpenFilePicker з тим самим контрактом, що й у Chrome.
+    const result = document.getElementById('result');
+    const failures = [];
+    let passed = 0;
+    const check = (name, ok, detail = '') => { if (ok) passed += 1; else failures.push(`${name} ${detail}`.trim()); };
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    async function until(test, timeout = 5000) {
+      const end = Date.now() + timeout;
+      for (;;) {
+        const value = await test();
+        if (value || Date.now() > end) return value;
+        await wait(25);
+      }
+    }
+
+    const EDITORS = {
+      text: {
+        name: 'робота.docx',
+        edit(win, marker) {
+          win.document.querySelector('#editor .page-content p').textContent = marker;
+          win.art.history.pushNow();
+        },
+        holds: async (win, blob, marker) => (await win.art.formats.docx.importDocx(new win.File([blob], 'a.docx'))).html.includes(marker),
+        fresh: win => win.art.editor.newDoc()
+      },
+      tables: {
+        name: 'робота.arttab',
+        edit(win, marker) {
+          const bar = win.document.getElementById('formulaBar');
+          bar.value = marker;
+          bar.dispatchEvent(new win.Event('input', { bubbles: true }));
+          bar.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        },
+        fresh: win => win.clearAll()
+      },
+      slides: {
+        name: 'робота.artslides.json',
+        edit(win, marker) {
+          const notes = win.document.getElementById('notesField');
+          notes.value = marker;
+          notes.dispatchEvent(new win.Event('input', { bubbles: true }));
+        }
+      },
+      paint: {
+        name: 'робота.malyunok',
+        edit(win, marker) { win.ArtMalyunky.state.fileName = marker; win.ArtMalyunky.state.unsavedChanges = true; }
+      },
+      vector: {
+        name: 'робота.json',
+        edit(win, marker) { win.ArtVector.state.fileName = marker; win.ArtVector.state.unsavedChanges = true; },
+        exportImage: doc => doc.querySelector('[data-action="export-svg"]').click()
+      },
+      flowcharts: {
+        name: 'робота.artflow',
+        edit(win, marker) {
+          if (!win.document.querySelector('.shape')) win.document.querySelector('.shape-button[data-shape="process"]').click();
+          const title = win.document.getElementById('diagram-title-input');
+          title.value = marker;
+          title.dispatchEvent(new win.Event('input', { bubbles: true }));
+        },
+        exportImage(doc) {
+          doc.querySelector('[data-action="export-png"]').click();
+          doc.getElementById('save-without-title').click();
+        }
+      }
+    };
+
+    async function run(service) {
+      const editor = EDITORS[service];
+      const label = text => `${service}: ${text}`;
+      const holds = editor.holds || (async (win, blob, marker) => (await blob.text()).includes(marker));
+      const frame = document.createElement('iframe');
+      frame.src = `../${service}/index.html`;
+      const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      document.body.appendChild(frame);
+      await loaded;
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      await wait(500);
+      await win.TablesApp?.ready;
+
+      const pickers = [];
+      const downloads = [];
+      let nextSave = null;
+      const makeHandle = (name, blob = new Blob([])) => {
+        const handle = {
+          kind: 'file', name, blob, writes: 0, permission: 'granted', broken: false,
+          getFile: async () => new win.File([handle.blob], name, { lastModified: 1000 }),
+          queryPermission: async () => (handle.permission === 'granted' ? 'granted' : 'prompt'),
+          requestPermission: async () => handle.permission,
+          createWritable: async () => {
+            if (handle.broken) throw new win.DOMException('gone', 'NotFoundError');
+            let data = null;
+            return { write: async value => { data = value; }, close: async () => { handle.blob = data; handle.writes += 1; }, abort: async () => {} };
+          }
+        };
+        return handle;
+      };
+      win.showSaveFilePicker = async options => {
+        pickers.push(options);
+        if (nextSave === 'cancel') throw new win.DOMException('cancelled', 'AbortError');
+        return nextSave;
+      };
+      const urls = new Map();
+      const createUrl = win.URL.createObjectURL;
+      win.URL.createObjectURL = blob => { const url = createUrl.call(win.URL, blob); urls.set(url, blob); return url; };
+      win.HTMLAnchorElement.prototype.click = function () { if (this.download) downloads.push({ name: this.download, blob: urls.get(this.href) }); };
+
+      const press = (init = {}) => doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true, ...init }));
+      const warns = () => { const event = new win.Event('beforeunload', { cancelable: true }); win.dispatchEvent(event); return event.defaultPrevented; };
+      const closeNotice = () => doc.querySelector('.office-storage-confirm .office-storage-primary')?.click();
+
+      check(label('an untouched document closes silently'), !warns());
+
+      const first = makeHandle(editor.name);
+      nextSave = first;
+      for (let index = 1; index <= 5; index += 1) {
+        editor.edit(win, `версія-${index}`);
+        if (index === 1) check(label('unsaved changes warn before closing'), warns());
+        press();
+        await until(() => first.writes >= index, 3000);
+      }
+      check(label('five Ctrl+S ask for a place once'), pickers.length === 1, `pickers=${pickers.length}`);
+      check(label('five Ctrl+S write one file'), first.writes === 5 && downloads.length === 0, `writes=${first.writes} downloads=${downloads.length}`);
+      check(label('the file holds the last content'), await holds(win, first.blob, 'версія-5'));
+      await wait(50);
+      check(label('a saved document closes silently'), !warns());
+
+      editor.edit(win, 'скасовано');
+      nextSave = 'cancel';
+      press({ shiftKey: true });
+      await until(() => pickers.length === 2, 2000);
+      await wait(50);
+      check(label('Ctrl+Shift+S asks for a new place'), pickers.length === 2, `pickers=${pickers.length}`);
+      check(label('cancel saves nothing and keeps the warning'), warns() && downloads.length === 0 && first.writes === 5);
+
+      const second = makeHandle(editor.name.replace('робота', 'копія'));
+      nextSave = second;
+      press({ shiftKey: true });
+      await until(() => second.writes === 1, 3000);
+      editor.edit(win, 'у-копію');
+      press();
+      await until(() => second.writes === 2, 3000);
+      check(label('after Save As, Ctrl+S goes to the new file'), second.writes === 2 && first.writes === 5 && pickers.length === 3, `second=${second.writes} first=${first.writes} pickers=${pickers.length}`);
+
+      if (editor.exportImage) {
+        editor.edit(win, 'картинка');
+        editor.exportImage(doc);
+        await until(() => downloads.length === 1, 5000);
+        await wait(100);
+        check(label('exporting a picture does not count as saving'), downloads.length === 1 && warns(), `downloads=${downloads.length}`);
+        downloads.length = 0;
+      }
+
+      editor.edit(win, 'без-дозволу');
+      second.permission = 'denied';
+      press();
+      await until(() => downloads.length === 1, 3000);
+      check(label('refused access falls back to a download'), downloads.length === 1 && second.writes === 2 && await holds(win, downloads[0].blob, 'без-дозволу'), `downloads=${downloads.length}`);
+      check(label('the pupil is told about the copy'), !!doc.querySelector('.office-storage-confirm'));
+      closeNotice();
+      await wait(50);
+      check(label('a downloaded document closes silently'), !warns());
+
+      // Відкритий файл: Ctrl+S повертає зміни в нього ж.
+      const opened = makeHandle(editor.name, first.blob);
+      win.showOpenFilePicker = async () => [opened];
+      const adopted = win.OfficeShell.currentFile?.();
+      win.OfficeShell.openFile?.(doc.querySelector('#fileInput, #workbookFileInput, #projectFileInput, #project-file-input'));
+      await until(() => win.OfficeShell.currentFile?.() !== adopted, 4000);
+      await wait(100);
+      const asked = pickers.length;
+      const openedPlace = win.OfficeShell.currentFile();
+      editor.edit(win, 'у-відкритий');
+      press();
+      await until(() => opened.writes === 1, 3000);
+      check(label('Ctrl+S writes back into the opened file'), opened.writes === 1 && pickers.length === asked && await holds(win, opened.blob, 'у-відкритий'), `writes=${opened.writes} pickers=${pickers.length - asked}`);
+
+      if (service === 'tables') {
+        // Скасування відкриття повертає попередню книгу — вона не має затерти відкритий файл.
+        const steps = [];
+        for (let step = 0; step < 4; step += 1) {
+          win.undo();
+          steps.push(`${win.document.getElementById('formulaBar').value}/${win.OfficeShell.currentFile() === openedPlace}`);
+        }
+        nextSave = 'cancel';
+        press();
+        await wait(200);
+        check(label('undoing the opening leaves the opened file alone'), opened.writes === 1, `writes=${opened.writes} steps=${steps.join()}`);
+      }
+      if (editor.fresh) {
+        editor.fresh(win);
+        nextSave = 'cancel';
+        const before = pickers.length;
+        press();
+        await until(() => pickers.length === before + 1, 2000);
+        check(label('a new document does not overwrite the old file'), opened.writes === 1 && pickers.length === before + 1, `writes=${opened.writes}`);
+      }
+
+      // Файл зник (вийняли флешку).
+      const lost = makeHandle(editor.name);
+      nextSave = lost;
+      press({ shiftKey: true });
+      await until(() => lost.writes === 1, 3000);
+      lost.broken = true;
+      downloads.length = 0;
+      editor.edit(win, 'флешку-вийнято');
+      press();
+      await until(() => downloads.length === 1, 3000);
+      check(label('a lost file falls back to a download'), downloads.length === 1, `downloads=${downloads.length}`);
+      closeNotice();
+
+      // Firefox і Safari: API немає.
+      delete win.showSaveFilePicker;
+      win.showSaveFilePicker = undefined;
+      downloads.length = 0;
+      editor.edit(win, 'завантаження');
+      press();
+      await until(() => downloads.length === 1, 3000);
+      check(label('without the API the file is downloaded'), downloads.length === 1 && await holds(win, downloads[0].blob, 'завантаження'), `downloads=${downloads.length}`);
+      await wait(50);
+      check(label('and the document counts as saved'), !warns() && !doc.querySelector('.office-storage-confirm'));
+      frame.remove();
+    }
+
+    (async () => {
+      const parts = (new URLSearchParams(location.search).get('part') || Object.keys(EDITORS).join()).split(',');
+      for (const service of parts) await run(service);
+    })().catch(error => failures.push(String(error?.stack || error))).then(() => {
+      result.textContent = failures.length ? `FAILED (${passed} ok)\n${failures.join('\n')}` : `PASSED ${passed}`;
+      document.body.dataset.saveFile = failures.length ? 'failed' : 'passed';
+    });
+  </script>
+</body>
+</html>

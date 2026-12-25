@@ -66,37 +66,6 @@
       setTimeout(() => cancel.focus(), 30);
     }
 
-    function showRestoreDraftModal(text, onRestore, onDiscard) {
-      const parts = getMessageModalParts();
-      if (!parts) return;
-      const { modal, textEl, buttonsEl } = parts;
-
-      textEl.textContent = text;
-      buttonsEl.innerHTML = '';
-
-      const discard = createButton({
-        text: 'Нова схема',
-        className: 'modal-btn cancel-btn',
-        onClick: () => {
-          closeModal(modal);
-          onDiscard?.();
-        },
-      });
-      const restore = createButton({
-        text: 'Відкрити чернетку',
-        className: 'modal-btn ok-btn',
-        onClick: () => {
-          closeModal(modal);
-          onRestore?.();
-        },
-      });
-
-      buttonsEl.appendChild(discard);
-      buttonsEl.appendChild(restore);
-      openModal(modal);
-      setTimeout(() => restore.focus(), 30);
-    }
-
     function bindBackdropClose() {
       document.querySelectorAll('.modal').forEach(modal => {
         modal.addEventListener('pointerdown', (event) => {
@@ -109,7 +78,6 @@
       bindBackdropClose,
       showConfirmModal,
       showMessageModal,
-      showRestoreDraftModal,
     };
   }
 

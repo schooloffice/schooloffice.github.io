@@ -152,7 +152,7 @@
       await waitFor(() => doc.querySelector('.office-storage-confirm.active'), 'restore prompt');
       pageContent(doc).innerHTML = '<p id="opened-after-boot">Новий відкритий документ</p>';
       doc.getElementById('editor').dispatchEvent(new win.Event('input', { bubbles: true, inputType: 'insertFromDrop' }));
-      doc.querySelector('.office-storage-confirm .office-storage-actions button:last-child').click();
+      doc.querySelector('.office-draft-chooser [data-draft-id]').click();
       await waitFor(() => win.TextApp?.ready, 'Text ready after skipped restore');
       await win.TextApp.ready;
       checks.push(check('late draft restore cannot overwrite a document changed after boot',

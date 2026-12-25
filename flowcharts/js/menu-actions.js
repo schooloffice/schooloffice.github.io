@@ -38,6 +38,7 @@
       clearButton,
       openProjectButton,
       saveProjectButton,
+      saveProjectAs,
       saveButton,
       snapToggleButton,
       runOfficeCommand,
@@ -82,6 +83,9 @@
           break;
         case 'save-project':
           (runOfficeCommand && runOfficeCommand('save')) || saveProjectButton?.click();
+          break;
+        case 'save-project-as':
+          saveProjectAs?.();
           break;
         case 'export-png':
           saveButton?.click();

@@ -61,6 +61,8 @@
         shapeCounter: state.shapeCounter,
         lastShapeType: state.lastShapeType,
         snapEnabled: state.snapEnabled,
+        // Скасування відкриття повертає попередню схему разом із її файлом.
+        file: window.OfficeShell?.currentFile?.(),
       };
     }
 
@@ -151,14 +153,20 @@
       if (state.undoStack.length === 0) return;
       state.redoStack.push(captureSnapshot());
       if (state.redoStack.length > state.MAX_UNDO) state.redoStack.shift();
-      restoreSnapshot(state.undoStack.pop());
+      const snapshot = state.undoStack.pop();
+      window.OfficeShell?.useFile?.(snapshot.file);
+      restoreSnapshot(snapshot);
+      setDirty?.(true);
     }
 
     function redo() {
       if (state.redoStack.length === 0) return;
       state.undoStack.push(captureSnapshot());
       if (state.undoStack.length > state.MAX_UNDO) state.undoStack.shift();
-      restoreSnapshot(state.redoStack.pop());
+      const snapshot = state.redoStack.pop();
+      window.OfficeShell?.useFile?.(snapshot.file);
+      restoreSnapshot(snapshot);
+      setDirty?.(true);
     }
 
     function bind() {

@@ -280,18 +280,42 @@ window.VectorApp = window.VectorApp || {};
     editor.resizeArtboard(state.canvasWidth, state.canvasHeight);
     editor.renderAll();
     state.unsavedChanges = false;
+    window.OfficeShell?.fileOpened?.();
     ui.updateAll();
     autosaveDraft();
   }
 
-  function saveProject() {
-    const payload = JSON.stringify(editor.buildProjectPayload(), null, 2);
-    utils.downloadText(payload, `${state.fileName || constants.DEFAULT_FILE_NAME}.json`);
-    markSaved();
+  async function saveProject({ saveAs = false } = {}) {
+    const wasUnsaved = state.unsavedChanges;
+    let outcome = 'cancelled';
+    try {
+      outcome = await window.OfficeShell.saveFile({
+        name: state.fileName || constants.DEFAULT_FILE_NAME,
+        extension: 'json',
+        mime: 'application/json',
+        description: 'Проєкт ПЛЮС Вектор',
+        saveAs,
+        rename: (name) => {
+          state.fileName = name;
+          ui.updateAll();
+        },
+        create: () => {
+          const payload = JSON.stringify(editor.buildProjectPayload(), null, 2);
+          // Знімаємо позначку в мить знімка: правки під час запису поставлять її знову.
+          state.unsavedChanges = false;
+          return new Blob([payload], { type: 'application/json;charset=utf-8' });
+        }
+      });
+    } catch (error) {
+      console.error(error);
+      ui.showInfoModal('Файл не збережено', 'Не вдалося створити файл проєкту. Спробуйте ще раз.', '⚠️');
+    }
+    if (outcome === 'cancelled') state.unsavedChanges = state.unsavedChanges || wasUnsaved;
+    else if (!state.unsavedChanges) markSaved();
   }
 
   function openProject() {
-    window.OfficeShell?.openFilePicker?.(ui.elements.projectFileInput) || ui.elements.projectFileInput.click();
+    window.OfficeShell?.openFile?.(ui.elements.projectFileInput) || ui.elements.projectFileInput.click();
   }
 
   // Стартовий документ (E2): файл проєкту з прекешу проходить ту саму перевірку, що й файл користувача.
@@ -345,6 +369,7 @@ window.VectorApp = window.VectorApp || {};
     restorePayload(parsed.payload);
     state.undoStack.length = 0;
     state.redoStack.length = 0;
+    window.OfficeShell?.fileOpened?.(file);
     state.unsavedChanges = false;
     ui.updateAll();
     markSaved();
@@ -426,7 +451,6 @@ window.VectorApp = window.VectorApp || {};
   function exportSvg() {
     const markup = editor.exportSvgMarkup();
     utils.downloadText(markup, `${state.fileName || constants.DEFAULT_FILE_NAME}.svg`, 'image/svg+xml;charset=utf-8');
-    markSaved();
   }
 
   async function exportPng() {
@@ -434,7 +458,6 @@ window.VectorApp = window.VectorApp || {};
       const blob = await editor.exportPngBlob();
       if (!blob) throw new Error('PNG blob is empty');
       utils.downloadBlob(blob, `${state.fileName || constants.DEFAULT_FILE_NAME}.png`);
-      markSaved();
     } catch (error) {
       console.error(error);
       ui.showInfoModal('Помилка експорту', 'Не вдалося сформувати PNG. Спробуйте ще раз.', '⚠️');
@@ -1033,6 +1056,7 @@ window.VectorApp = window.VectorApp || {};
       case 'open-starter': openStarter(); break;
       case 'import-svg': importSvg(); break;
       case 'save-project': runOfficeCommand('save') || saveProject(); break;
+      case 'save-project-as': saveProject({ saveAs: true }); break;
       case 'export-svg': exportSvg(); break;
       case 'export-png': exportPng(); break;
       case 'print': printProject(); break;
@@ -1094,7 +1118,7 @@ window.VectorApp = window.VectorApp || {};
 • Експорт SVG підходить для подальшого редагування, PNG — для вставки в презентації та документи`, '💡');
         break;
       case 'show-shortcuts':
-        ui.showInfoModal('Клавіатурні скорочення', 'V — вибір\nP — олівець\nL — лінія\nA — стрілка\nR — прямокутник\nO — еліпс\nD — ромб\nS — зірка\nT — текст\nDelete / Backspace — видалити\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+A — вибрати все\nShift+клік — додати до вибраного\nCtrl+G / Ctrl+Shift+G — згрупувати / розгрупувати\nCtrl+D — дублювати\nCtrl+C / Ctrl+V — копіювати / вставити\nCtrl+S — зберегти проєкт\nCtrl+Shift+S — PNG\nCtrl+0 — масштаб 100%\nCtrl+\\ — згорнути панель параметрів\nEsc — зняти виділення', '⌨️');
+        ui.showInfoModal('Клавіатурні скорочення', 'V — вибір\nP — олівець\nL — лінія\nA — стрілка\nR — прямокутник\nO — еліпс\nD — ромб\nS — зірка\nT — текст\nDelete / Backspace — видалити\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+A — вибрати все\nShift+клік — додати до вибраного\nCtrl+G / Ctrl+Shift+G — згрупувати / розгрупувати\nCtrl+D — дублювати\nCtrl+C / Ctrl+V — копіювати / вставити\nCtrl+S — зберегти проєкт\nCtrl+Shift+S — зберегти як…\nCtrl+0 — масштаб 100%\nCtrl+\\ — згорнути панель параметрів\nEsc — зняти виділення', '⌨️');
         break;
       case 'show-about':
         ui.showInfoModal('Про ПЛЮС Вектор', 'ПЛЮС Вектор — браузерний векторний редактор для шкільного офісного набору. Інтерфейс узгоджений з іншими програмами Офіс ПЛЮС: кольоровий хедер, верхнє меню, компактна панель інструментів і чисте робоче поле без зайвих бокових підказок. Редактор працює без реєстрації, зберігає проєкти локально та дозволяє експортувати роботи у SVG і PNG.', '🧩');
@@ -1334,7 +1358,7 @@ window.VectorApp = window.VectorApp || {};
       }
       if (event.ctrlKey && event.shiftKey && key === 's') {
         event.preventDefault();
-        exportPng();
+        saveProject({ saveAs: true });
         return;
       }
       if (event.ctrlKey && key === 's') {
@@ -1408,14 +1432,19 @@ window.VectorApp = window.VectorApp || {};
     if (!raw) return;
     // Будь-яка дія користувача за час читання зі сховища скасовує відновлення:
     // його робота важливіша за чернетку.
-    if (userActionSeq !== seqAtStart) return;
+    if (userActionSeq !== seqAtStart) {
+      await vectorStorage.startNewDraft();
+      persistDraft();
+      return;
+    }
     const payload = projectIo.normalizeProject(raw);
     if (!payload) {
       console.warn('Чернетку відхилено: не відповідає формату проєкту.');
       return;
     }
     restorePayload(payload);
-    state.unsavedChanges = false;
+    // Чернетка — ще не файл: до збереження закриття вкладки попереджає.
+    state.unsavedChanges = true;
     ui.updateAll();
   }
 
@@ -1425,6 +1454,7 @@ window.VectorApp = window.VectorApp || {};
     editor.init(elements);
     editor.resizeArtboard(state.canvasWidth, state.canvasHeight);
     bindUi();
+    window.OfficeShell?.warnUnsaved?.(() => state.unsavedChanges);
     bindCanvas();
     bindCanvasContextMenu();
     bindKeyboard();

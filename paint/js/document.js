@@ -8,7 +8,10 @@ window.ArtMalyunky = window.ArtMalyunky || {};
   function createPaintDocument({ markDirty, markSaved, pushUndo, discardActiveText }) {
     const autosaveDraft = utils.debounce(() => {
       if (state.suppressAutosave) return;
+      // Вибір інструмента на чистому аркуші — ще не робота, яку варто пропонувати відновити.
+      if (state.unsavedChanges || state.undoStack.length) state.hasWork = true;
       const payload = {
+        blank: !state.hasWork,
         fileName: state.fileName,
         currentTool: state.currentTool,
         currentBrush: state.currentBrush,
@@ -108,6 +111,8 @@ window.ArtMalyunky = window.ArtMalyunky || {};
           if (!ok) return;
         }
         pushUndo();
+        // Зображення замінює малюнок, тож Ctrl+S не має затерти файл попереднього.
+        window.OfficeShell?.fileOpened?.();
         discardActiveText?.();
         canvasApi.placeImageAsDocument(image, plan.targetW, plan.targetH);
         ui.updateCanvasInfo(state.document.width, state.document.height);
@@ -121,6 +126,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       try {
         const draft = await window.ArtMalyunky.paintStorage.loadDraft();
         if (!draft) return;
+        state.hasWork = true;
         state.fileName = draft.fileName || constants.DEFAULT_FILE_NAME;
         state.currentTool = draft.currentTool || 'brush';
         state.currentBrush = draft.currentBrush || 'pencil';
@@ -160,7 +166,8 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         if (serial) {
           await canvasApi.restoreSerializable(serial);
         }
-        state.unsavedChanges = false;
+        // Чернетка — ще не файл: до збереження закриття вкладки попереджає.
+        state.unsavedChanges = true;
         ui.updateDirtyUI();
         ui.updateDetailStatus();
       } catch (error) {
@@ -169,21 +176,42 @@ window.ArtMalyunky = window.ArtMalyunky || {};
     }
 
     // === Project-файл (.malyunok): повний редагований стан, re-editable ===
-    function saveProject() {
-      const serial = canvasApi.toSerializable();
-      const project = {
-        format: constants.PROJECT_FORMAT,
-        version: constants.PROJECT_VERSION,
-        fileName: state.fileName || constants.DEFAULT_FILE_NAME,
-        ...serial
-      };
-      const blob = new Blob([JSON.stringify(project)], { type: 'application/json' });
-      utils.downloadBlob(blob, `${state.fileName || constants.DEFAULT_FILE_NAME}.${constants.PROJECT_EXT}`);
-      markSaved();
+    async function saveProject({ saveAs = false } = {}) {
+      const wasUnsaved = state.unsavedChanges;
+      let outcome = 'cancelled';
+      try {
+        outcome = await window.OfficeShell.saveFile({
+          name: state.fileName || constants.DEFAULT_FILE_NAME,
+          extension: constants.PROJECT_EXT,
+          mime: 'application/json',
+          description: 'Малюнок ПЛЮС',
+          saveAs,
+          rename: (name) => {
+            state.fileName = name.slice(0, 80);
+            ui.updateFileNameUI();
+          },
+          create: () => {
+            const project = {
+              format: constants.PROJECT_FORMAT,
+              version: constants.PROJECT_VERSION,
+              fileName: state.fileName || constants.DEFAULT_FILE_NAME,
+              ...canvasApi.toSerializable()
+            };
+            // Знімаємо позначку в мить знімка: правки під час запису поставлять її знову.
+            state.unsavedChanges = false;
+            return new Blob([JSON.stringify(project)], { type: 'application/json' });
+          }
+        });
+      } catch (error) {
+        console.error(error);
+        ui.showInfoModal('Файл не збережено', 'Не вдалося створити файл малюнка. Спробуйте ще раз.', '⚠️');
+      }
+      if (outcome === 'cancelled') state.unsavedChanges = state.unsavedChanges || wasUnsaved;
+      else if (!state.unsavedChanges) markSaved();
     }
 
     function openProject() {
-      window.OfficeShell?.openFilePicker?.(ui.elements.projectFileInput) || ui.elements.projectFileInput.click();
+      window.OfficeShell?.openFile?.(ui.elements.projectFileInput) || ui.elements.projectFileInput.click();
     }
 
     // P0-валідація недовіреного project-файлу: формат, межі розміру/пікселів,
@@ -377,6 +405,8 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         ui.updateZoomUI();
         ui.updateDetailStatus();
         state.unsavedChanges = false;
+        window.OfficeShell?.fileOpened?.(file);
+        state.hasWork = true;
         ui.updateDirtyUI();
         autosaveDraft();
       } catch (error) {

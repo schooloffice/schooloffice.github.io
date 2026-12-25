@@ -69,6 +69,10 @@
           <span><i class="fa-solid fa-lightbulb fa-fw"></i> Відкрити приклад</span>
         </button>
         <div class="menu-sep"></div>
+        <button class="menu-item" data-action="save" role="menuitem">
+          <span><i class="fa-solid fa-floppy-disk fa-fw"></i> Зберегти</span>
+          <span class="shortcut">Ctrl+S</span>
+        </button>
         <button class="menu-item" data-action="save-txt" role="menuitem">
           <span><i class="fa-solid fa-file-lines fa-fw"></i> Зберегти як .txt</span>
         </button>
@@ -77,7 +81,7 @@
         </button>
         <button class="menu-item" data-action="save-docx" role="menuitem">
           <span><i class="fa-solid fa-file-word fa-fw"></i> Зберегти як .docx</span>
-          <span class="shortcut">Ctrl+S</span>
+          <span class="shortcut">Ctrl+Shift+S</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="page-setup" role="menuitem">
@@ -234,7 +238,7 @@
         title="Відкрити (Ctrl+O)" aria-label="Відкрити">
         <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
       </button>
-      <button class="tb-btn" type="button" data-office-command="save" data-menu-action="save-docx"
+      <button class="tb-btn" type="button" data-office-command="save" data-menu-action="save"
         title="Зберегти (Ctrl+S)" aria-label="Зберегти">
         <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
       </button>
@@ -757,7 +761,8 @@
         <kbd>Ctrl+U</kbd><span>Підкреслення</span>
         <kbd>Ctrl+Z</kbd><span>Скасувати</span>
         <kbd>Ctrl+Y</kbd><span>Повернути</span>
-        <kbd>Ctrl+S</kbd><span>Зберегти як .docx</span>
+        <kbd>Ctrl+S</kbd><span>Зберегти в той самий файл</span>
+        <kbd>Ctrl+Shift+S</kbd><span>Зберегти як новий .docx</span>
         <kbd>Ctrl+O</kbd><span>Відкрити файл</span>
         <kbd>Ctrl+P</kbd><span>Друк</span>
         <kbd>Ctrl+F</kbd><span>Пошук</span>

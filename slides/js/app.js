@@ -26,7 +26,7 @@ import {
   onStagePointerUp as handleStagePointerUp
 } from './stage-interactions.js';
 import { state, applyPresentationData, getCurrentSlide, getCurrentSlideIndex, getSelectedElement, getSelectedElements, isSelected, serializePresentation } from './state.js';
-import { clearDraft, loadDraft, saveDraft } from './storage.js';
+import { clearDraft, loadDraft, saveDraft, startNewDraft } from './storage.js';
 import { createChartController } from './chart-controller.js';
 import { createTableController } from './table-controller.js';
 import { createBasicSlideElements, createDefaultPresentation, createImageElement, createShapeElement, createSlide, createTemplateDefinition, createTextElement } from './templates.js';
@@ -240,6 +240,7 @@ function registerOfficeCommands() {
     undo: () => handleUndo(),
     redo: () => handleRedo()
   };
+  window.OfficeShell?.warnUnsaved?.(() => state.unsavedChanges);
   window.OfficeShell?.registerCommands?.('slides', commandMap) ||
     window.OfficeUI?.registerCommands?.(commandMap, { source: 'slides' });
 }
@@ -249,7 +250,7 @@ function runOfficeCommand(command) {
 }
 
 function openProjectPicker() {
-  window.OfficeShell?.openFilePicker?.(dom.projectFileInput) || dom.projectFileInput.click();
+  window.OfficeShell?.openFile?.(dom.projectFileInput) || dom.projectFileInput.click();
 }
 
 function openPptxPicker() {
@@ -284,6 +285,10 @@ async function hydrateFromDraft() {
   // редагувати — інакше чернетка перезаписала б нову/відкриту презентацію.
   if (!draftHydrationActive || !raw || state.unsavedChanges) {
     draftHydrationActive = false;
+    if (raw) {
+      await startNewDraft();
+      autosave(autosaveGeneration);
+    }
     return;
   }
   // Старі чернетки проходять ту саму allowlist-нормалізацію зображень, що й файли.
@@ -292,7 +297,8 @@ async function hydrateFromDraft() {
   if (!saved) return;
   applyPresentationData(saved);
   resetHistory();
-  state.unsavedChanges = false;
+  // Чернетка — ще не файл: до збереження закриття вкладки попереджає.
+  state.unsavedChanges = true;
   updateDirtyUi();
   renderAll();
   setStatusRight('Відновлено чернетку');
@@ -1418,7 +1424,8 @@ function handleKeyboardShortcuts(event) {
     }
     if (key === 's') {
       event.preventDefault();
-      runOfficeCommand('save') || saveProjectFile();
+      if (event.shiftKey) saveProjectFile({ saveAs: true });
+      else runOfficeCommand('save') || saveProjectFile();
       return;
     }
     if (key === 'o') {
@@ -1537,6 +1544,7 @@ function dispatchAction(action, trigger = null) {
     case 'open-starter': openStarterPresentation(); break;
     case 'import-pptx': openPptxPicker(); break;
     case 'save-project': runOfficeCommand('save') || saveProjectFile(); break;
+    case 'save-project-as': saveProjectFile({ saveAs: true }); break;
     case 'export-pdf': handleExportPdf(); break;
     case 'export-pptx': handleExportPptx(); break;
     case 'print': handlePrint(); break;
@@ -1651,6 +1659,7 @@ function confirmNewProject() {
       applyPresentationData(createDefaultPresentation());
       resetHistory();
       state.unsavedChanges = false;
+      window.OfficeShell?.fileOpened?.();
       updateDirtyUi();
       renderAll();
       setStatusRight('Створено нову презентацію');
@@ -1658,10 +1667,30 @@ function confirmNewProject() {
   });
 }
 
-function saveProjectFile() {
-  savePresentationFile(serializePresentation());
-  invalidateAutosave();
-  state.unsavedChanges = false;
+async function saveProjectFile({ saveAs = false } = {}) {
+  const wasUnsaved = state.unsavedChanges;
+  let outcome = 'cancelled';
+  try {
+    outcome = await savePresentationFile(() => {
+      // Знімаємо позначку в мить знімка: правки під час запису поставлять її знову.
+      state.unsavedChanges = false;
+      return serializePresentation();
+    }, {
+      fileName: state.fileName,
+      saveAs,
+      rename: name => {
+        state.fileName = name;
+        renderFileName();
+      }
+    });
+  } catch {
+    showInfoModal('Файл не збережено', 'Не вдалося створити файл презентації. Спробуйте ще раз.');
+  }
+  if (outcome === 'cancelled') {
+    state.unsavedChanges = state.unsavedChanges || wasUnsaved;
+    return;
+  }
+  if (!state.unsavedChanges) invalidateAutosave();
   updateDirtyUi();
   setStatusRight('Файл збережено');
 }
@@ -1725,14 +1754,14 @@ async function onProjectFileSelected() {
   } catch {
     parsed = null;
   }
-  if (!parsed || !replacePresentation(parsed, { statusText: 'Файл відкрито' })) {
+  if (!parsed || !replacePresentation(parsed, { statusText: 'Файл відкрито', file })) {
     showInfoModal('Не вдалося відкрити файл', 'Перевірте, чи це файл презентації ПЛЮС Слайди у форматі JSON.');
   }
 }
 
 // Повна заміна відкритого документа. Якщо застосування чи рендер зірветься (попри
 // валідацію), повертаємо попередній проєкт РАЗОМ з історією та статусом збереження.
-function replacePresentation(presentation, { statusText, unsaved = false }) {
+function replacePresentation(presentation, { statusText, unsaved = false, file = null }) {
   cancelDraftHydration();
   // Знімки історії незмінні, а resetHistory ставить нові масиви, тож для відкату досить посилань.
   // JSON-копія стеків на презентації з фото перевищувала максимальну довжину рядка V8 (RangeError).
@@ -1749,6 +1778,7 @@ function replacePresentation(presentation, { statusText, unsaved = false }) {
     state.unsavedChanges = false;
     updateDirtyUi();
     renderAll();
+    window.OfficeShell?.fileOpened?.(file);
     if (unsaved) markDirty(statusText);
     else setStatusRight(statusText);
     return true;
@@ -2611,7 +2641,7 @@ function showAbout() {
 }
 
 function showShortcuts() {
-  showInfoModal('Клавіатурні скорочення', 'Ctrl+N — нова презентація\nCtrl+O — відкрити\nCtrl+S — зберегти файл\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+C / Ctrl+V — копіювати / вставити об’єкт\nCtrl+D — дублювати\nDelete — видалити\nСтрілки — рух об’єкта\nF5 — показ');
+  showInfoModal('Клавіатурні скорочення', 'Ctrl+N — нова презентація\nCtrl+O — відкрити\nCtrl+S — зберегти файл\nCtrl+Shift+S — зберегти як…\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+C / Ctrl+V — копіювати / вставити об’єкт\nCtrl+D — дублювати\nDelete — видалити\nСтрілки — рух об’єкта\nF5 — показ');
 }
 
 function showModal({ title, text = '', bodyNode = null, confirmText = 'Гаразд', cancelText = 'Скасувати', icon = 'fa-solid fa-circle-info', onConfirm = null, onMount = null, onClose = null, showCancel = true }) {

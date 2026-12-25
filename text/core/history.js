@@ -120,9 +120,13 @@ const ArtHistory = (() => {
   function canUndo() { return _index > 0; }
   function canRedo() { return _index < _stack.length - 1; }
 
-  function markSaved() {
-    _lastSaved = _editor ? _snapshotKey(snapshot()) : '';
-    ArtState.setDirty(false);
+  // Ключ поточного вмісту. Запис у файл триває, а учень може друкувати далі: збереженим вважається
+  // вміст, із якого створено файл, а не той, що на екрані після запису.
+  function currentKey() { return _editor ? _snapshotKey(snapshot()) : ''; }
+
+  function markSaved(key = currentKey()) {
+    _lastSaved = key;
+    ArtState.setDirty(currentKey() !== key);
     _notify();
   }
 
@@ -155,5 +159,5 @@ const ArtHistory = (() => {
     };
   }
 
-  return { init, pushNow, undo, redo, canUndo, canRedo, markSaved, suspend, onButtonsUpdate, getStats, setRestorer, current };
+  return { init, pushNow, undo, redo, canUndo, canRedo, currentKey, markSaved, suspend, onButtonsUpdate, getStats, setRestorer, current };
 })();

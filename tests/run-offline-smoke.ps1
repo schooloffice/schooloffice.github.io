@@ -216,6 +216,11 @@ try {
   Invoke-LiveOfflinePage -Url "http://127.0.0.1:$Port/tests/offline-smoke.html?phase=update" -DatasetName 'offlineUpdate' -Name 'Offline incomplete update keeps prepared editors'
   Stop-OfficeServer
 
+  # Повне оновлення: до згоди користувача всі файли старої версії, після неї — лише нової.
+  Start-OfficeServer @('-ContentMarker', 'v2', '-CleanUrls', '-CacheVersionOverride', 'office-plus-offline-swap-test')
+  Invoke-LiveOfflinePage -Url "http://127.0.0.1:$Port/tests/offline-smoke.html?phase=swap" -DatasetName 'offlineSwap' -Name 'Offline update never mixes versions'
+  Stop-OfficeServer
+
   Invoke-LiveOfflinePage -Url "http://127.0.0.1:$Port/tests/offline-smoke.html?phase=offline" -DatasetName 'offlineSmoke' -Name 'Network-loss offline smoke'
 } catch {
   if ($server -and -not $server.HasExited) {

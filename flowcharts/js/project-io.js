@@ -32,6 +32,7 @@
       saveSnapshot,
       restoreSnapshot,
       setDirty,
+      isDirty = () => false,
       flashSavedBadge,
       showMessageModal,
       sanitizeFilename,
@@ -51,14 +52,38 @@
       setTimeout(() => URL.revokeObjectURL(url), 0);
     }
 
-    function downloadProjectJson() {
-      const project = collectProjectData();
-      const filename = sanitizeFilename(state.diagramTitle || 'блок-схема');
-      const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json;charset=utf-8' });
-      downloadBlob(blob, `${filename}.${PROJECT_EXT}`);
-      setDirty(false);
-      flashSavedBadge();
+    async function saveProject({ saveAs = false } = {}) {
+      const wasDirty = isDirty();
+      let outcome = 'cancelled';
+      try {
+        outcome = await window.OfficeShell.saveFile({
+          name: sanitizeFilename(state.diagramTitle || 'блок-схема'),
+          extension: PROJECT_EXT,
+          mime: 'application/json',
+          description: 'Схема ПЛЮС',
+          saveAs,
+          rename: (name) => {
+            state.diagramTitle = name.slice(0, 60);
+            if (titleInput) titleInput.value = state.diagramTitle;
+            renderTitle();
+          },
+          create: () => {
+            const project = collectProjectData();
+            // Знімаємо позначку в мить знімка: правки під час запису поставлять її знову.
+            setDirty(false);
+            return new Blob([JSON.stringify(project, null, 2)], { type: 'application/json;charset=utf-8' });
+          }
+        });
+      } catch (error) {
+        console.error(error);
+        showMessageModal('Не вдалося створити файл схеми. Спробуй ще раз.');
+      }
+      if (outcome !== 'cancelled') flashSavedBadge();
+      else if (wasDirty) setDirty(true);
     }
+
+    const downloadProjectJson = () => saveProject();
+    const saveProjectAs = () => saveProject({ saveAs: true });
 
     function getImportErrorMessage(error) {
       if (error instanceof SyntaxError) {
@@ -79,17 +104,19 @@
       return 'Не вдалося відкрити проєкт. Перевір файл .artflow.';
     }
 
-    function importProjectData(rawProject) {
+    // file — відкритий .artflow: Ctrl+S писатиме в нього. Без нього (приклад) місце вибирається заново.
+    function importProjectData(rawProject, file = null) {
       const parsed = core?.parseProject ? core.parseProject(rawProject) : (typeof rawProject === 'string' ? JSON.parse(rawProject) : rawProject);
       saveSnapshot();
       restoreSnapshot(parsed);
+      window.OfficeShell?.fileOpened?.(file);
       setDirty(false);
       flashSavedBadge();
       showMessageModal('Проєкт завантажено.');
     }
 
     function openProjectFilePicker() {
-      if (window.OfficeShell?.openFilePicker?.(projectFileInput)) return;
+      if (window.OfficeShell?.openFile?.(projectFileInput)) return;
       projectFileInput.value = '';
       projectFileInput.click();
     }
@@ -117,8 +144,6 @@
         const data = collectExportData();
         const { blob } = await svgExporter.toPng(options.suppressTitle ? { ...data, diagramTitle: '' } : data);
         downloadBlob(blob, `${sanitizeFilename(state.diagramTitle || 'блок-схема')}.png`);
-        setDirty(false);
-        flashSavedBadge();
       } catch (error) {
         console.error(error);
         showMessageModal('Не вдалося зберегти картинку. Спробуй ще раз або експортуй схему у SVG.');
@@ -174,7 +199,7 @@
         const reader = new FileReader();
         reader.onload = () => {
           try {
-            importProjectData(String(reader.result || ''));
+            importProjectData(String(reader.result || ''), file);
           } catch (error) {
             console.error(error);
             showMessageModal(getImportErrorMessage(error));
@@ -189,6 +214,7 @@
 
     return {
       downloadProjectJson,
+      saveProjectAs,
       getImportErrorMessage,
       importProjectData,
       openProjectFilePicker,

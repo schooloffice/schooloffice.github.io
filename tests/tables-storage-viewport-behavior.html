@@ -47,6 +47,8 @@
       const win = frame.contentWindow;
       const doc = frame.contentDocument;
       await waitFor(() => win.TablesApp?.ready, 'Tables ready promise');
+      await waitFor(() => doc.querySelector('.office-draft-chooser.active'), 'legacy draft offered');
+      doc.querySelector('.office-draft-chooser [data-draft-id]').click();
       await win.TablesApp.ready;
 
       const checks = [];

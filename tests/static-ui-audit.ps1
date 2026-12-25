@@ -378,6 +378,8 @@ function Assert-StaticIdReferencesExist {
   }
 }
 
+. (Join-Path $PSScriptRoot 'precache-digest.ps1')
+
 function Assert-ServiceWorkerPrecache {
   param([string]$ServiceWorkerContent)
 
@@ -1545,6 +1547,17 @@ if (Test-Path $officeShellPath) {
   Assert-True ($officeShell -match 'function openFilePicker\(') "office-shell.js: expected shared openFilePicker helper for editor shell adapters"
   Assert-True ($officeShell -match 'function registerCommands\(') "office-shell.js: expected shared registerCommands helper for editor shell adapters"
   Assert-True ($officeShell -match 'function bootEditor\(') "office-shell.js: expected shared bootEditor helper for standard editor boot flow"
+  foreach ($fileMethod in @('openFile', 'fileOpened', 'saveFile', 'warnUnsaved')) {
+    Assert-True ($officeShell -match "function $fileMethod\(") "office-shell.js: expected shared $fileMethod helper"
+  }
+  # Кожен редактор зберігає в той самий файл, забуває його після заміни документа й попереджає про незбережене.
+  foreach ($editorName in @('text', 'tables', 'slides', 'paint', 'vector', 'flowcharts')) {
+    $editorSource = (Get-ChildItem -Path (Join-Path $Root $editorName) -Recurse -Filter '*.js' | ForEach-Object { Get-Content -Raw -Encoding UTF8 $_.FullName }) -join "`n"
+    foreach ($fileMethod in @('openFile', 'fileOpened', 'saveFile', 'warnUnsaved')) {
+      Assert-True ($editorSource -match "OfficeShell\??\.$fileMethod\b") "${editorName}: must use OfficeShell.$fileMethod"
+    }
+  }
+  Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'save-file-behavior\.html') 'tests/run-browser-smoke.ps1: Save file smoke page must run'
   Assert-True ($officeShell -match 'window\.OfficeShell\s*=') "office-shell.js: helper API must be exported on window.OfficeShell"
 }
 
@@ -1562,9 +1575,11 @@ if (Test-Path $officeStoragePath) {
   Assert-True ($officeStorage -match 'schemaVersion:\s*SCHEMA_VERSION[\s\S]*savedAt:\s*Date\.now\(\)[\s\S]*revision[\s\S]*payload') "office-storage.js: records must contain schemaVersion, savedAt, revision, and payload"
   Assert-True ($officeStorage -match 'makeRecord\(nextRevision\(\),\s*null\)') "office-storage.js: clear must persist a tombstone"
   # E2, спільний ПК: очищення не скасовується застарілим автозбереженням.
-  Assert-True ($officeStorage -match 'writeClearMark\(key, knownClearMark\)' -and $officeStorage -match 'readClearMark\(key\) !== knownClearMark') "office-storage.js: a page opened before another tab cleared the draft must not save it back"
-  Assert-True ($officeStorage -match 'sessionEnding = true;\s*const cleared = await createDraftStore') "office-storage.js: end session must stop all saves before clearing"
+  Assert-True ($officeStorage -match 'writeClearMark\(key, mark\)' -and $officeStorage -match 'readClearMark\(key\) !== knownClearMark') "office-storage.js: a page opened before another tab cleared the draft must not save it back"
+  Assert-True ($officeStorage -match 'sessionEnding = true;\s*const cleared = await clearAllKnownDrafts\(\)') "office-storage.js: end session must stop all saves before clearing"
   Assert-True ($officeStorage -match "addEventListener\('pagehide', stopWhenSessionEnds, \{ capture: true \}\)" -and $officeStorage -match "addEventListener\('beforeunload', stopWhenSessionEnds" -and $officeStorage -match "addEventListener\('visibilitychange', stopWhenSessionEnds") "office-storage.js: unload autosaves and leave prompts of editors must not run after ending the session"
+  # 1.3: кожен документ має власну чернетку, яку пише лише одна вкладка; чужу показує тільки вибір користувача.
+  Assert-True ($officeStorage -match 'sessionStorage\.setItem' -and $officeStorage -match 'navigator\.locks\.request' -and $officeStorage -match 'function showDraftChooser\(') "office-storage.js: drafts must be kept per document, guarded by a tab lock, and opened only by choice"
   Assert-True ($officeStorage -match 'function bindIdleHint\(' -and $officeStorage -match "setAttribute\('role', 'status'\)" -and $officeStorage -notmatch 'bindIdleHint[\s\S]*?showConfirmation[\s\S]*?function bindStorageUi') "office-storage.js: the shared-PC idle hint must be a non-modal status without deletion"
 }
 
@@ -1615,8 +1630,11 @@ if (Test-Path $swPath) {
   Assert-True ($sw -match 'async function previousGroupReady\(' -and $sw -match 'CACHE_GROUPS\[group\]\.every\(asset => cachedUrls\.has\(assetUrl\(asset\)\)\)') "sw.js: previous readiness must also be derived from the previous version's group caches"
   Assert-True ($sw -notmatch 'if \(!failures\) continue;') "sw.js: a missing previous status record must not skip the previous version"
   Assert-True ($sw -match 'const MAX_RUNTIME_ENTRIES =') "sw.js: runtime cache should declare an explicit size cap"
-  Assert-True ($sw -match "request\.mode === 'navigate' \|\| acceptsHtml\(request\)") "sw.js: HTML requests should use a dedicated navigation strategy"
-  Assert-True ($sw -match 'event\.waitUntil\(refresh\)') "sw.js: asset refresh should continue in the background"
+  # 1.4: сторінка й усі її файли — однієї версії; нова версія чекає на закриття редакторів або згоду.
+  Assert-True ($sw -match 'if \(group\) event\.respondWith\(versionedAsset\(' -and $sw -match 'groupsReady\(\[''core''') "sw.js: precached pages and assets must be served from the cache of one version"
+  Assert-True ($sw -notmatch 'installCurrentVersion\(\)\.then\(\(\) => self\.skipWaiting\(\)\)' -and $sw -match "type === 'ACTIVATE_UPDATE'") "sw.js: a new version must wait for editors to close or for the user"
+  $declaredVersion = [regex]::Match($sw, "const CACHE_VERSION = '([^']+)';").Groups[1].Value
+  Assert-True ($declaredVersion.EndsWith('-' + (Get-PrecacheDigest -Root $Root))) "sw.js: precached files changed but CACHE_VERSION did not; run tests/update-cache-version.ps1"
   Assert-True ($sw -match 'trimRuntimeCache') "sw.js: runtime cache should be pruned after writes"
   Assert-True ($sw -notmatch 'caches\.match\(request\)\.then\(cached => \{\s*if \(cached\) return cached;\s*return fetch\(request\)') "sw.js: legacy blanket cache-first handler should be removed"
   Assert-ServiceWorkerPrecache $sw

@@ -7,8 +7,9 @@ window.ArtVector = window.ArtVector || {};
   const draftStore = window.OfficeStorage.createDraftStore({
     app: 'vector',
     key: 'vector',
-    fallbackKey: storageKey,
-    legacyKeys: [storageKey]
+    legacyKeys: [storageKey],
+    describe: payload => payload?.fileName,
+    isEmpty: payload => Array.isArray(payload?.objects) && !payload.objects.length
   });
 
   function chooseNewerDraftRecord(idbRecord, localRecord) {
@@ -26,6 +27,7 @@ window.ArtVector = window.ArtVector || {};
     saveDraft: payload => draftStore.save(payload),
     loadDraft: () => draftStore.load(),
     clearDraft: () => draftStore.clear(),
+    startNewDraft: () => draftStore.startNew(),
     flushDraft: () => draftStore.flush(),
     chooseNewerDraftRecord
   };

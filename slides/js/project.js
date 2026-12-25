@@ -1,5 +1,5 @@
 import { DEFAULT_IMAGE_STYLE, DEFAULT_LAYOUT, DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, DEFAULT_THEME, DEFAULT_TRANSITION, ELEMENT_ACTION_KINDS, FONT_FAMILY_KEYS, IMAGE_FIT_MODES, LAYOUT_KEYS, LIMITS, LIST_TYPES, SCHEMA_VERSION, SHAPE_TYPES, TEXT_MODEL_VERSION, TEXT_SHAPE_TYPES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_TYPES } from './constants.js';
-import { clamp, downloadTextFile } from './utils.js';
+import { clamp } from './utils.js';
 import { normalizeChart } from './chart-element.js';
 import { normalizeTable, TABLE_LIMITS } from './table-element.js';
 
@@ -291,10 +291,20 @@ export function slugify(value) {
     .replace(/^-+|-+$/g, '') || 'presentation';
 }
 
-export function savePresentationFile(presentation) {
-  const payload = { ...presentation, schemaVersion: SCHEMA_VERSION, textModelVersion: TEXT_MODEL_VERSION };
-  const fileName = `${slugify(presentation.fileName)}.artslides.json`;
-  downloadTextFile(fileName, JSON.stringify(payload, null, 2));
+// getPresentation викликається після вибору місця: у файл потрапляє останній вміст і назва.
+export function savePresentationFile(getPresentation, { fileName, saveAs = false, rename } = {}) {
+  return window.OfficeShell.saveFile({
+    name: slugify(fileName),
+    extension: 'artslides.json',
+    mime: 'application/json',
+    description: 'Презентація ПЛЮС',
+    saveAs,
+    rename,
+    create: () => new Blob(
+      [JSON.stringify({ ...getPresentation(), schemaVersion: SCHEMA_VERSION, textModelVersion: TEXT_MODEL_VERSION }, null, 2)],
+      { type: 'application/json' }
+    )
+  });
 }
 
 // Імпорт з файла — НЕдовірений: зовнішні URL та надмірні значення нейтралізуються.

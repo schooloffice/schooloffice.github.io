@@ -197,6 +197,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
 
   const statusController = statusApi.createStatusController?.({ dirtyDotEl, savedBadgeEl }) || {};
   const setDirty = statusController.setDirty || (() => {});
+  const isDirty = statusController.isDirty || (() => false);
   const flashSavedBadge = statusController.flashSavedBadge || (() => {});
   let saveSnapshot = () => {};
   let restoreSnapshot = () => {};
@@ -216,7 +217,6 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const modalHelpers = modalsApi.createModalHelpers?.({ openModal, closeModal }) || {};
   const showMessageModal = modalHelpers.showMessageModal || (() => {});
   const showConfirmModal = modalHelpers.showConfirmModal || (() => {});
-  const showRestoreDraftModal = modalHelpers.showRestoreDraftModal || (() => {});
   modalHelpers.bindBackdropClose?.();
 
   const rgbToHex = editorUtils.rgbToHex || (() => '#ffffff');
@@ -234,7 +234,10 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     fileNameEl,
     getTitle: () => state.diagramTitle,
     setTitle: (value) => { state.diagramTitle = value; },
-    onChange: () => scheduleAutosave(),
+    onChange: () => {
+      setDirty(true);
+      scheduleAutosave();
+    },
   }) || {};
   const renderTitle = titleController.render || (() => {});
   const scheduleTitleUpdate = titleController.schedule || (() => {});
@@ -244,17 +247,15 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     storageKey: AUTOSAVE_STORAGE_KEY,
     collectProjectData,
     parseProject: core?.parseProject,
-    showRestoreDraftModal,
     onRestoreDraft: (project) => {
       restoreSnapshot(project);
-      setDirty(false);
-      showMessageModal('Чернетку відкрито.');
+      // Чернетка — ще не файл: до збереження закриття вкладки попереджає.
+      setDirty(true);
     },
-    onDiscardDraft: () => setDirty(false),
   }) || {};
   const persistAutosave = autosave.persist || (() => {});
   const scheduleAutosave = autosave.schedule || (() => {});
-  const promptRestoreAutosave = autosave.promptRestore || (() => {});
+  const restoreAutosave = autosave.restore || (() => {});
 
   // ================= TEXT WRAP =================
   const smartWrapText = (raw, type) => editorUtils.smartWrapText?.(raw, type, core) || '';
@@ -896,6 +897,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     saveSnapshot,
     restoreSnapshot,
     setDirty,
+    isDirty,
     flashSavedBadge,
     showMessageModal,
     sanitizeFilename,
@@ -905,6 +907,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   });
 
   const downloadProjectJson = projectBridge?.downloadProjectJson || function noopDownloadProjectJson() {};
+  const saveProjectAs = projectBridge?.saveProjectAs || (() => {});
   const getImportErrorMessage = projectBridge?.getImportErrorMessage || function defaultGetImportErrorMessage() {
     return 'Не вдалося відкрити проєкт. Перевір файл .artflow.';
   };
@@ -981,6 +984,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
           const parsed = core?.parseProject ? core.parseProject(data) : data;
           saveSnapshot();
           restoreSnapshot(parsed);
+          window.OfficeShell?.fileOpened?.();
           setDirty(true);
           fitDiagram();
         } catch (error) {
@@ -1007,6 +1011,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     clearButton,
     openProjectButton,
     saveProjectButton,
+    saveProjectAs,
     saveButton,
     snapToggleButton,
     runOfficeCommand,
@@ -1040,6 +1045,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     undo,
     redo,
     downloadProjectJson,
+    saveProjectAs,
     openProjectFilePicker,
     cycleSelectedConnectionRouteMode,
     snapToggleButton,
@@ -1336,6 +1342,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   renderTitle();
   setDirty(false);
   window.addEventListener('beforeunload', persistAutosave);
+  window.OfficeShell?.warnUnsaved?.(isDirty);
   registerShellCommands({
     new: () => clearButton?.click(),
     open: openProjectFilePicker,
@@ -1343,6 +1350,6 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     undo: undo,
     redo: redo
   });
-  promptRestoreAutosave();
+  restoreAutosave();
 
 };

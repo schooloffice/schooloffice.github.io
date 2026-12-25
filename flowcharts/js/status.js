@@ -4,8 +4,10 @@
   function createStatusController({ dirtyDotEl, savedBadgeEl } = {}) {
     let dirtyBadgeTimer = 0;
     let savedBadgeTimer = 0;
+    let dirty = false;
 
     function setDirty(flag) {
+      dirty = !!flag;
       if (dirtyBadgeTimer) clearTimeout(dirtyBadgeTimer);
       if (dirtyDotEl) dirtyDotEl.style.opacity = flag ? '1' : '0';
     }
@@ -30,6 +32,7 @@
       dispose,
       flashSavedBadge,
       setDirty,
+      isDirty: () => dirty,
     };
   }
 

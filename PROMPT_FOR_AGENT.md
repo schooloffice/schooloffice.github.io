@@ -19,11 +19,11 @@
 ## Технічні правила
 
 - Стандартні команди проводити через `OfficeShell.registerCommands` / `OfficeShell.runCommand`.
-- File picker проводити через `OfficeShell.openFilePicker`.
+- File picker проводити через `OfficeShell.openFilePicker`; відкриття й збереження проєкту — через `OfficeShell.openFile` і `OfficeShell.saveFile`. Після кожної заміни документа викликати `OfficeShell.fileOpened`, інакше Ctrl+S затре попередній файл.
 - Не вставляти недовірені project/file дані через `innerHTML` без валідації та escaping.
 - Для імпорту додавати schema validation, ліміти й негативні тести.
 - Нову залежність додавати лише після перевірки ліцензії, офлайн-роботи, bundle size і плану підтримки.
-- Новий runtime-файл додавати до `sw.js` і тестового контракту.
+- Новий runtime-файл додавати до `sw.js` і тестового контракту. Після зміни файлів прекешу запускати `tests/update-cache-version.ps1`.
 - Не робити механічне дроблення модулів без чіткої доменної межі.
 
 ## Обов'язкова перевірка
