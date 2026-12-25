@@ -141,6 +141,8 @@
         const box = node.getBoundingClientRect();
         if (style.overflowX !== 'visible') { left = Math.max(left, box.left); right = Math.min(right, box.right); }
         if (style.overflowY !== 'visible') { top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); }
+        // Предки не обрізають вміст, що стоїть поверх сторінки.
+        if (style.position === 'fixed') break;
       }
       const area = rect.width * rect.height;
       return area > 0 ? Math.max(0, right - left) * Math.max(0, bottom - top) / area : 0;
@@ -212,7 +214,7 @@
     }
 
     const menuTitles = doc => [...(doc.querySelector('.office-menubar')?.querySelectorAll('button, [role=menuitem]') || [])]
-      .filter(node => !node.closest('[role=menu], .menu-dropdown, .office-dropdown'));
+      .filter(node => !node.closest('[role=menu], .menu-dropdown, .office-dropdown, .office-scroll-arrow'));
     const openMenuItems = doc => [...doc.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem], .menu-dropdown button, .office-dropdown button')]
       .filter(node => node.getClientRects().length);
 
@@ -258,12 +260,9 @@
       let doc = frame.contentDocument;
       expectContrast(`${service} 1366x768`, frame);
 
-      const badge = doc.getElementById('saveBadge');
-      if (badge) {
-        badge.style.opacity = '1';
-        badge.style.display = '';
-        expectContrast(`${service}: save badge shown`, frame);
-      }
+      frame.contentWindow.OfficeUI.setSaveState(true);
+      expect(`${service}: save state shown`, doc.querySelector('[data-office-save-state]')?.textContent === 'Не збережено');
+      expectContrast(`${service}: save state shown`, frame);
       const storageStatus = doc.querySelector('[data-office-storage-status]');
       // Кожен редактор показує статус сховища; без нього перевірки контрасту станів мовчки пропускалися б.
       expect(`${service}: storage status rendered`, !!storageStatus);

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:;">
   <title>ПЛЮС Текст — Текстовий редактор</title>
-<link rel="stylesheet" href="../vendor/fontawesome/css/all.min.css">
+<link rel="stylesheet" href="../vendor/lucide/icons.css">
 
   <!-- Формати -->
   <script src="../vendor/docx/index.umd.js"></script>
@@ -27,22 +27,20 @@
   <header class="app-header office-header" role="banner">
     <div class="header-left">
       <a href="../" class="back-link" aria-label="Повернутися до Офіс ПЛЮС" title="Офіс ПЛЮС">
-        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        <i class="oi oi-arrow-left" aria-hidden="true"></i>
       </a>
       <div class="app-logo">
-        <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
+        <i class="oi oi-file-text" aria-hidden="true"></i>
         ПЛЮС Текст
       </div>
       <div class="file-name-wrap">
         <span id="dirtyDot" aria-hidden="true" title="Незбережені зміни"></span>
-        <span id="fileName" role="button" tabindex="0" title="Клікни для перейменування" aria-label="Назва файлу"
+        <span id="fileName" role="button" tabindex="0" title="Клацніть для перейменування" aria-label="Назва файлу"
           data-edit-file-name>
           документ
         </span>
+        <span class="office-save-state" data-office-save-state aria-live="polite"></span>
       </div>
-    </div>
-    <div class="header-right">
-      <span id="savedBadge" aria-live="polite" aria-atomic="true">Збережено ✓</span>
     </div>
   </header>
 
@@ -58,43 +56,43 @@
       </button>
       <div class="menu-dropdown" data-menu="file" role="menu">
         <button class="menu-item" data-action="new" role="menuitem">
-          <span><i class="fa-solid fa-file-circle-plus fa-fw"></i> Новий</span>
+          <span><i class="oi oi-file-plus"></i> Новий</span>
           <span class="shortcut">Ctrl+N</span>
         </button>
         <button class="menu-item" data-action="open" role="menuitem">
-          <span><i class="fa-solid fa-folder-open fa-fw"></i> Відкрити…</span>
+          <span><i class="oi oi-folder-open"></i> Відкрити…</span>
           <span class="shortcut">Ctrl+O</span>
         </button>
         <button class="menu-item" data-action="open-starter" role="menuitem">
-          <span><i class="fa-solid fa-lightbulb fa-fw"></i> Відкрити приклад</span>
+          <span><i class="oi oi-lightbulb"></i> Відкрити приклад</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="save" role="menuitem">
-          <span><i class="fa-solid fa-floppy-disk fa-fw"></i> Зберегти</span>
+          <span><i class="oi oi-save"></i> Зберегти</span>
           <span class="shortcut">Ctrl+S</span>
         </button>
         <button class="menu-item" data-action="save-txt" role="menuitem">
-          <span><i class="fa-solid fa-file-lines fa-fw"></i> Зберегти як .txt</span>
+          <span><i class="oi oi-file-text"></i> Зберегти як .txt</span>
         </button>
         <button class="menu-item" data-action="save-rtf" role="menuitem">
-          <span><i class="fa-solid fa-file-code fa-fw"></i> Зберегти як .rtf</span>
+          <span><i class="oi oi-file-code"></i> Зберегти як .rtf</span>
         </button>
         <button class="menu-item" data-action="save-docx" role="menuitem">
-          <span><i class="fa-solid fa-file-word fa-fw"></i> Зберегти як .docx</span>
+          <span><i class="oi oi-file-text"></i> Зберегти як .docx</span>
           <span class="shortcut">Ctrl+Shift+S</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="page-setup" role="menuitem">
-          <span><i class="fa-solid fa-file-lines fa-fw"></i> Налаштування сторінки…</span>
+          <span><i class="oi oi-file-text"></i> Налаштування сторінки…</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="print" role="menuitem">
-          <span><i class="fa-solid fa-print fa-fw"></i> Друк…</span>
+          <span><i class="oi oi-printer"></i> Друк…</span>
           <span class="shortcut">Ctrl+P</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-office-end-session role="menuitem">
-          <span><i class="fa-solid fa-person-walking-arrow-right fa-fw"></i> Завершити роботу на цьому ПК</span>
+          <span><i class="oi oi-log-out"></i> Завершити роботу на цьому ПК</span>
         </button>
       </div>
     </div>
@@ -106,38 +104,38 @@
       </button>
       <div class="menu-dropdown" data-menu="edit" role="menu">
         <button class="menu-item" data-action="undo" role="menuitem" id="menuUndo">
-          <span><i class="fa-solid fa-rotate-left fa-fw"></i> Скасувати</span>
+          <span><i class="oi oi-undo-2"></i> Скасувати</span>
           <span class="shortcut">Ctrl+Z</span>
         </button>
         <button class="menu-item" data-action="redo" role="menuitem" id="menuRedo">
-          <span><i class="fa-solid fa-rotate-right fa-fw"></i> Повернути</span>
+          <span><i class="oi oi-redo-2"></i> Повернути</span>
           <span class="shortcut">Ctrl+Y</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="cut" role="menuitem">
-          <span><i class="fa-solid fa-scissors fa-fw"></i> Вирізати</span>
+          <span><i class="oi oi-scissors"></i> Вирізати</span>
           <span class="shortcut">Ctrl+X</span>
         </button>
         <button class="menu-item" data-action="copy" role="menuitem">
-          <span><i class="fa-regular fa-copy fa-fw"></i> Копіювати</span>
+          <span><i class="oi oi-copy"></i> Копіювати</span>
           <span class="shortcut">Ctrl+C</span>
         </button>
         <button class="menu-item" data-action="paste" role="menuitem">
-          <span><i class="fa-solid fa-paste fa-fw"></i> Вставити</span>
+          <span><i class="oi oi-clipboard-paste"></i> Вставити</span>
           <span class="shortcut">Ctrl+V</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="select-all" role="menuitem">
-          <span><i class="fa-solid fa-object-group fa-fw"></i> Виділити все</span>
+          <span><i class="oi oi-square-dashed-mouse-pointer"></i> Виділити все</span>
           <span class="shortcut">Ctrl+A</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="find" role="menuitem">
-          <span><i class="fa-solid fa-magnifying-glass fa-fw"></i> Знайти…</span>
+          <span><i class="oi oi-search"></i> Знайти…</span>
           <span class="shortcut">Ctrl+F</span>
         </button>
         <button class="menu-item" data-action="replace" role="menuitem">
-          <span><i class="fa-solid fa-right-left fa-fw"></i> Замінити…</span>
+          <span><i class="oi oi-arrow-right-left"></i> Замінити…</span>
           <span class="shortcut">Ctrl+H</span>
         </button>
       </div>
@@ -150,33 +148,33 @@
       </button>
       <div class="menu-dropdown" data-menu="insert" role="menu">
         <button class="menu-item" data-action="insert-table" role="menuitem">
-          <span><i class="fa-solid fa-table fa-fw"></i> Таблиця…</span>
+          <span><i class="oi oi-table"></i> Таблиця…</span>
         </button>
         <button class="menu-item" data-action="insert-image" role="menuitem">
-          <span><i class="fa-solid fa-image fa-fw"></i> Зображення…</span>
+          <span><i class="oi oi-image"></i> Зображення…</span>
         </button>
         <button class="menu-item" data-action="insert-hr" role="menuitem">
-          <span><i class="fa-solid fa-minus fa-fw"></i> Горизонтальна лінія</span>
+          <span><i class="oi oi-minus"></i> Горизонтальна лінія</span>
         </button>
         <button class="menu-item" data-action="insert-page-break" role="menuitem">
-          <span><i class="fa-solid fa-file-circle-plus fa-fw"></i> Розрив сторінки</span>
+          <span><i class="oi oi-file-plus"></i> Розрив сторінки</span>
           <span class="shortcut">Ctrl+Enter</span>
         </button>
         <button class="menu-item" data-action="insert-section-break" role="menuitem">
-          <span><i class="fa-solid fa-layer-group fa-fw"></i> Розрив розділу (з нової сторінки)</span>
+          <span><i class="oi oi-layers"></i> Розрив розділу (з нової сторінки)</span>
         </button>
         <button class="menu-item" data-action="header-footer" role="menuitem">
-          <span><i class="fa-solid fa-heading fa-fw"></i> Колонтитули й номери сторінок…</span>
+          <span><i class="oi oi-heading"></i> Колонтитули й номери сторінок…</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="insert-toc" role="menuitem">
-          <span><i class="fa-solid fa-list-ol fa-fw"></i> Зміст</span>
+          <span><i class="oi oi-list-ordered"></i> Зміст</span>
         </button>
         <button class="menu-item" data-action="update-toc" role="menuitem">
-          <span><i class="fa-solid fa-arrows-rotate fa-fw"></i> Оновити зміст</span>
+          <span><i class="oi oi-refresh-cw"></i> Оновити зміст</span>
         </button>
         <button class="menu-item" data-action="remove-toc" role="menuitem">
-          <span><i class="fa-solid fa-trash-can fa-fw"></i> Видалити зміст</span>
+          <span><i class="oi oi-trash-2"></i> Видалити зміст</span>
         </button>
       </div>
     </div>
@@ -188,10 +186,10 @@
       </button>
       <div class="menu-dropdown" data-menu="view" role="menu">
         <button class="menu-item checked" data-action="orient-portrait" role="menuitem">
-          <span><i class="fa-solid fa-file fa-fw"></i> Портретна</span>
+          <span><i class="oi oi-file"></i> Портретна</span>
         </button>
         <button class="menu-item" data-action="orient-landscape" role="menuitem">
-          <span><i class="fa-solid fa-file fa-fw icon-rotated"></i> Альбомна</span>
+          <span><i class="oi oi-file icon-rotated"></i> Альбомна</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="zoom-75" role="menuitem">75%</button>
@@ -201,7 +199,7 @@
         <div class="menu-sep"></div>
         <button class="menu-item checked" data-action="toggle-spellcheck" role="menuitemcheckbox" aria-checked="true"
           title="Словник надає браузер або система; докладніше — «Про ПЛЮС Текст»">
-          <span><i class="fa-solid fa-spell-check fa-fw"></i> Перевірка правопису браузером</span>
+          <span><i class="oi oi-spell-check"></i> Перевірка правопису браузером</span>
         </button>
       </div>
     </div>
@@ -213,10 +211,10 @@
       </button>
       <div class="menu-dropdown" data-menu="help" role="menu">
         <button class="menu-item" data-action="shortcuts" role="menuitem">
-          <span><i class="fa-solid fa-keyboard fa-fw"></i> Клавіатурні скорочення</span>
+          <span><i class="oi oi-keyboard"></i> Клавіатурні скорочення</span>
         </button>
         <button class="menu-item" data-action="about" role="menuitem">
-          <span><i class="fa-solid fa-circle-info fa-fw"></i> Про ПЛЮС Текст</span>
+          <span><i class="oi oi-info"></i> Про ПЛЮС Текст</span>
         </button>
       </div>
     </div>
@@ -229,39 +227,39 @@
   <div class="toolbar office-toolbar" role="toolbar" aria-label="Форматування">
 
     <!-- Файл -->
-    <div class="tb-group office-toolbar-group">
+    <div class="tb-group office-toolbar-group" role="group" aria-label="Файл">
       <button class="tb-btn" type="button" data-office-command="new" data-menu-action="new"
         title="Новий (Ctrl+N)" aria-label="Новий">
-        <i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i>
+        <i class="oi oi-file-plus" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" type="button" data-office-command="open" data-menu-action="open"
         title="Відкрити (Ctrl+O)" aria-label="Відкрити">
-        <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+        <i class="oi oi-folder-open" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" type="button" data-office-command="save" data-menu-action="save"
         title="Зберегти (Ctrl+S)" aria-label="Зберегти">
-        <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+        <i class="oi oi-save" aria-hidden="true"></i>
       </button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
     <!-- Історія -->
-    <div class="tb-group office-toolbar-group">
+    <div class="tb-group office-toolbar-group" role="group" aria-label="Історія">
       <button class="tb-btn" id="tbUndo" data-office-command="undo" data-history-action="undo" disabled
         title="Скасувати (Ctrl+Z)" aria-label="Скасувати">
-        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+        <i class="oi oi-undo-2" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" id="tbRedo" data-office-command="redo" data-history-action="redo" disabled
         title="Повернути (Ctrl+Y)" aria-label="Повернути">
-        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+        <i class="oi oi-redo-2" aria-hidden="true"></i>
       </button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
     <!-- Стиль -->
-    <div class="tb-group">
+    <div class="tb-group" role="group" aria-label="Стиль">
       <select class="tb-select" id="tbHeading" aria-label="Стиль абзацу" data-heading-select>
         <option value="p">Звичайний</option>
         <option value="h1">Заголовок 1</option>
@@ -275,7 +273,7 @@
     <div class="tb-sep" aria-hidden="true"></div>
 
     <!-- Шрифт + Розмір -->
-    <div class="tb-group">
+    <div class="tb-group" role="group" aria-label="Шрифт">
       <select class="tb-select" id="tbFontFamily" aria-label="Шрифт"></select>
       <select class="tb-select" id="tbFontSize" aria-label="Розмір шрифту (пт)"></select>
     </div>
@@ -283,7 +281,7 @@
     <div class="tb-sep" aria-hidden="true"></div>
 
     <!-- Форматування тексту -->
-    <div class="tb-group">
+    <div class="tb-group" role="group" aria-label="Накреслення">
       <button class="tb-btn" data-cmd="bold" title="Жирний (Ctrl+B)" aria-label="Жирний" aria-pressed="false">
         <b>Ж</b>
       </button>
@@ -302,64 +300,76 @@
     <div class="tb-sep" aria-hidden="true"></div>
 
     <!-- Вирівнювання -->
-    <div class="tb-group">
+    <div class="tb-group" role="group" aria-label="Абзац">
       <button class="tb-btn" data-align="left"
         title="По лівому краю" aria-label="По лівому краю">
-        <i class="fa-solid fa-align-left" aria-hidden="true"></i>
+        <i class="oi oi-text-align-start" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" data-align="center"
         title="По центру" aria-label="По центру">
-        <i class="fa-solid fa-align-center" aria-hidden="true"></i>
+        <i class="oi oi-text-align-center" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" data-align="right"
         title="По правому краю" aria-label="По правому краю">
-        <i class="fa-solid fa-align-right" aria-hidden="true"></i>
+        <i class="oi oi-text-align-end" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" data-align="justify"
         title="По ширині" aria-label="По ширині">
-        <i class="fa-solid fa-align-justify" aria-hidden="true"></i>
+        <i class="oi oi-text-align-justify" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" data-image-layout="wrap-left"
         title="Обтікання: ліворуч" aria-label="Обтікання: ліворуч">
-        <i class="fa-solid fa-image" aria-hidden="true"></i>
-        <i class="fa-solid fa-arrow-left image-layout-arrow" aria-hidden="true"></i>
+        <i class="oi oi-image" aria-hidden="true"></i>
+        <i class="oi oi-arrow-left image-layout-arrow" aria-hidden="true"></i>
       </button>
 
       <button class="tb-btn" data-image-layout="wrap-right"
         title="Обтікання: праворуч" aria-label="Обтікання: праворуч">
-        <i class="fa-solid fa-image" aria-hidden="true"></i>
-        <i class="fa-solid fa-arrow-right image-layout-arrow" aria-hidden="true"></i>
+        <i class="oi oi-image" aria-hidden="true"></i>
+        <i class="oi oi-arrow-right image-layout-arrow" aria-hidden="true"></i>
       </button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
     <!-- Списки + відступи -->
-    <div class="tb-group">
+    <div class="tb-group" role="group" aria-label="Списки">
       <button class="tb-btn" data-cmd="insertUnorderedList" title="Маркований список" aria-label="Маркований список"
         aria-pressed="false">
-        <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
+        <i class="oi oi-list" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" data-cmd="insertOrderedList" title="Нумерований список" aria-label="Нумерований список"
         aria-pressed="false">
-        <i class="fa-solid fa-list-ol" aria-hidden="true"></i>
+        <i class="oi oi-list-ordered" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" data-cmd="outdent" title="Зменшити відступ" aria-label="Зменшити відступ">
-        <i class="fa-solid fa-outdent" aria-hidden="true"></i>
+        <i class="oi oi-list-indent-decrease" aria-hidden="true"></i>
       </button>
       <button class="tb-btn" data-cmd="indent" title="Збільшити відступ" aria-label="Збільшити відступ">
-        <i class="fa-solid fa-indent" aria-hidden="true"></i>
+        <i class="oi oi-list-indent-increase" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="tb-sep" aria-hidden="true"></div>
+
+    <!-- Вставка -->
+    <div class="tb-group" role="group" aria-label="Вставка">
+      <button class="tb-btn tb-btn-wide" type="button" data-menu-action="insert-image" title="Вставити зображення">
+        <i class="oi oi-image" aria-hidden="true"></i><span class="tb-label">Зображення</span>
+      </button>
+      <button class="tb-btn tb-btn-wide" type="button" data-menu-action="insert-table" title="Вставити таблицю">
+        <i class="oi oi-table" aria-hidden="true"></i><span class="tb-label">Таблиця</span>
       </button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
 
     <!-- Кольори -->
-    <div class="tb-group palette-group">
+    <div class="tb-group palette-group" role="group" aria-label="Колір">
       <div class="palette-wrap">
         <button class="tb-btn palette-toggle" type="button" data-palette="text" title="Колір тексту"
           aria-label="Колір тексту" aria-expanded="false">
-          <i class="fa-solid fa-font" aria-hidden="true"></i>
+          <i class="oi oi-type" aria-hidden="true"></i>
         </button>
         <div class="palette-popover" id="textPalette" hidden>
           <div class="palette-title">Колір тексту</div>
@@ -373,7 +383,7 @@
       <div class="palette-wrap">
         <button class="tb-btn palette-toggle" type="button" data-palette="highlight" title="Колір виділення"
           aria-label="Колір виділення" aria-expanded="false">
-          <i class="fa-solid fa-highlighter highlight-icon" aria-hidden="true"></i>
+          <i class="oi oi-highlighter highlight-icon" aria-hidden="true"></i>
         </button>
         <div class="palette-popover" id="highlightPalette" hidden>
           <div class="palette-title">Колір виділення</div>
@@ -391,9 +401,9 @@
       <button class="tb-btn table-menu-toggle" id="tableMenuButton" type="button" data-office-context-trigger
         title="Дії з таблицею" aria-label="Дії з таблицею" aria-haspopup="menu"
         aria-controls="tableContextMenu" aria-expanded="false">
-        <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
-        <span>Таблиця</span>
-        <i class="fa-solid fa-chevron-down table-menu-chevron" aria-hidden="true"></i>
+        <i class="oi oi-table" aria-hidden="true"></i>
+        <span>Дії з таблицею</span>
+        <i class="oi oi-chevron-down table-menu-chevron" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -404,30 +414,30 @@
 ════════════════════════════════════════ -->
   <div class="office-context-menu" id="textContextMenu" aria-label="Дії з текстом" hidden>
     <button class="menu-item" type="button" data-context-action="cut">
-      <span><i class="fa-solid fa-scissors fa-fw" aria-hidden="true"></i> Вирізати</span><span class="shortcut">Ctrl+X</span>
+      <span><i class="oi oi-scissors" aria-hidden="true"></i> Вирізати</span><span class="shortcut">Ctrl+X</span>
     </button>
     <button class="menu-item" type="button" data-context-action="copy">
-      <span><i class="fa-regular fa-copy fa-fw" aria-hidden="true"></i> Копіювати</span><span class="shortcut">Ctrl+C</span>
+      <span><i class="oi oi-copy" aria-hidden="true"></i> Копіювати</span><span class="shortcut">Ctrl+C</span>
     </button>
     <button class="menu-item" type="button" data-context-action="paste">
-      <span><i class="fa-solid fa-paste fa-fw" aria-hidden="true"></i> Вставити</span><span class="shortcut">Ctrl+V</span>
+      <span><i class="oi oi-clipboard-paste" aria-hidden="true"></i> Вставити</span><span class="shortcut">Ctrl+V</span>
     </button>
     <button class="menu-item" type="button" data-context-action="select-all">
-      <span><i class="fa-solid fa-i-cursor fa-fw" aria-hidden="true"></i> Виділити все</span><span class="shortcut">Ctrl+A</span>
+      <span><i class="oi oi-square-dashed-mouse-pointer" aria-hidden="true"></i> Виділити все</span><span class="shortcut">Ctrl+A</span>
     </button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" type="button" data-context-action="insert-table">
-      <span><i class="fa-solid fa-table fa-fw" aria-hidden="true"></i> Вставити таблицю…</span>
+      <span><i class="oi oi-table" aria-hidden="true"></i> Вставити таблицю…</span>
     </button>
     <button class="menu-item" type="button" data-context-action="insert-image">
-      <span><i class="fa-regular fa-image fa-fw" aria-hidden="true"></i> Вставити зображення…</span>
+      <span><i class="oi oi-image" aria-hidden="true"></i> Вставити зображення…</span>
     </button>
     <button class="menu-item" type="button" data-context-action="insert-page-break">
-      <span><i class="fa-solid fa-file-circle-plus fa-fw" aria-hidden="true"></i> Розрив сторінки</span><span class="shortcut">Ctrl+Enter</span>
+      <span><i class="oi oi-file-plus" aria-hidden="true"></i> Розрив сторінки</span><span class="shortcut">Ctrl+Enter</span>
     </button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" type="button" data-context-action="find">
-      <span><i class="fa-solid fa-magnifying-glass fa-fw" aria-hidden="true"></i> Знайти…</span><span class="shortcut">Ctrl+F</span>
+      <span><i class="oi oi-search" aria-hidden="true"></i> Знайти…</span><span class="shortcut">Ctrl+F</span>
     </button>
     <div class="context-hint" role="note">Shift + правий клік — меню браузера з виправленнями правопису</div>
   </div>
@@ -435,42 +445,42 @@
   <div class="table-context-menu" id="tableContextMenu" role="menu" aria-label="Дії з таблицею" hidden>
     <div class="table-context-title" role="presentation">Рядок</div>
     <button class="menu-item" type="button" data-context-action="row-above" role="menuitem">
-      <span><i class="fa-solid fa-arrow-up fa-fw" aria-hidden="true"></i> Додати вище</span>
+      <span><i class="oi oi-between-horizontal-start" aria-hidden="true"></i> Додати вище</span>
     </button>
     <button class="menu-item" type="button" data-context-action="row-below" role="menuitem">
-      <span><i class="fa-solid fa-arrow-down fa-fw" aria-hidden="true"></i> Додати нижче</span>
+      <span><i class="oi oi-between-horizontal-end" aria-hidden="true"></i> Додати нижче</span>
     </button>
     <button class="menu-item" type="button" data-context-action="row-delete" role="menuitem">
-      <span><i class="fa-solid fa-trash fa-fw" aria-hidden="true"></i> Видалити рядок</span>
+      <span><i class="oi oi-trash-2" aria-hidden="true"></i> Видалити рядок</span>
     </button>
 
     <div class="menu-sep" role="separator"></div>
     <div class="table-context-title" role="presentation">Колонка</div>
     <button class="menu-item" type="button" data-context-action="column-left" role="menuitem">
-      <span><i class="fa-solid fa-arrow-left fa-fw" aria-hidden="true"></i> Додати ліворуч</span>
+      <span><i class="oi oi-arrow-left" aria-hidden="true"></i> Додати ліворуч</span>
     </button>
     <button class="menu-item" type="button" data-context-action="column-right" role="menuitem">
-      <span><i class="fa-solid fa-arrow-right fa-fw" aria-hidden="true"></i> Додати праворуч</span>
+      <span><i class="oi oi-arrow-right" aria-hidden="true"></i> Додати праворуч</span>
     </button>
     <button class="menu-item" type="button" data-context-action="column-delete" role="menuitem">
-      <span><i class="fa-solid fa-trash fa-fw" aria-hidden="true"></i> Видалити колонку</span>
+      <span><i class="oi oi-trash-2" aria-hidden="true"></i> Видалити колонку</span>
     </button>
 
     <div class="menu-sep" role="separator"></div>
     <div class="table-context-title" role="presentation">Ширина колонки</div>
     <button class="menu-item" type="button" data-context-action="column-narrower" role="menuitem">
-      <span><i class="fa-solid fa-left-right fa-fw icon-flip" aria-hidden="true"></i> Зробити вужчою</span>
+      <span><i class="oi oi-fold-horizontal" aria-hidden="true"></i> Зробити вужчою</span>
     </button>
     <button class="menu-item" type="button" data-context-action="column-wider" role="menuitem">
-      <span><i class="fa-solid fa-left-right fa-fw" aria-hidden="true"></i> Зробити ширшою</span>
+      <span><i class="oi oi-unfold-horizontal" aria-hidden="true"></i> Зробити ширшою</span>
     </button>
     <button class="menu-item" type="button" data-context-action="column-auto" role="menuitem">
-      <span><i class="fa-solid fa-arrows-to-circle fa-fw" aria-hidden="true"></i> Автоматична ширина</span>
+      <span><i class="oi oi-move-horizontal" aria-hidden="true"></i> Автоматична ширина</span>
     </button>
 
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item danger" type="button" data-context-action="table-delete" role="menuitem">
-      <span><i class="fa-solid fa-table-cells-large fa-fw" aria-hidden="true"></i> Видалити таблицю…</span>
+      <span><i class="oi oi-table-cells-merge" aria-hidden="true"></i> Видалити таблицю…</span>
     </button>
   </div>
 
@@ -513,9 +523,14 @@
     <span class="status-item" data-office-status-slot="secondary">
       Символів:&nbsp;<strong id="statusChars">0</strong>
     </span>
-    <span id="zoomBadge" data-open-modal="modalZoom" title="Змінити масштаб" role="button" tabindex="0"
+    <span class="office-zoom" role="group" aria-label="Масштаб">
+      <button type="button" data-office-zoom-step="-10" aria-label="Зменшити масштаб" title="Зменшити масштаб">−</button>
+      <input type="range" data-office-zoom min="25" max="200" step="5" value="100" aria-label="Масштаб" title="Масштаб">
+      <button type="button" data-office-zoom-step="10" aria-label="Збільшити масштаб" title="Збільшити масштаб">+</button>
+      <span id="zoomBadge" class="office-zoom-value" data-open-modal="modalZoom" title="Змінити масштаб" role="button" tabindex="0"
       aria-label="Масштаб" data-office-status-slot="meta">
       100%
+    </span>
     </span>
   </footer>
 
@@ -527,26 +542,26 @@
   <div id="modalSave" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalSaveTitle">
     <div class="modal-box">
       <div class="modal-title" id="modalSaveTitle">
-        <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+        <i class="oi oi-save" aria-hidden="true"></i>
         Зберегти як…
       </div>
       <div class="save-format-list">
         <button class="save-format-btn fmt-txt" data-save-as="txt" aria-label="Зберегти як .txt">
-          <div class="fmt-icon"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></div>
+          <div class="fmt-icon"><i class="oi oi-file-text" aria-hidden="true"></i></div>
           <div>
             <div>Простий текст (.txt)</div>
             <div class="fmt-desc">Тільки текст, без форматування</div>
           </div>
         </button>
         <button class="save-format-btn fmt-rtf" data-save-as="rtf" aria-label="Зберегти як .rtf">
-          <div class="fmt-icon"><i class="fa-solid fa-file-code" aria-hidden="true"></i></div>
+          <div class="fmt-icon"><i class="oi oi-file-code" aria-hidden="true"></i></div>
           <div>
             <div>Форматований текст (.rtf)</div>
             <div class="fmt-desc">Жирний, курсив, заголовки. Відкриється у Word і LibreOffice</div>
           </div>
         </button>
         <button class="save-format-btn fmt-docx" data-save-as="docx" aria-label="Зберегти як .docx">
-          <div class="fmt-icon"><i class="fa-solid fa-file-word" aria-hidden="true"></i></div>
+          <div class="fmt-icon"><i class="oi oi-file-text" aria-hidden="true"></i></div>
           <div>
             <div>Документ Word (.docx)</div>
             <div class="fmt-desc">Сумісний з Microsoft Word і Google Docs</div>
@@ -561,7 +576,7 @@
   <div id="modalTable" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTableTitle">
     <div class="modal-box">
       <div class="modal-title" id="modalTableTitle">
-        <i class="fa-solid fa-table" aria-hidden="true"></i>
+        <i class="oi oi-table" aria-hidden="true"></i>
         Вставити таблицю
       </div>
       <div class="table-inputs">
@@ -587,7 +602,7 @@
   <div id="modalFind" class="modal-overlay find-overlay" role="dialog" aria-modal="true" aria-labelledby="modalFindTitle">
     <div class="modal-box find-box">
       <div class="modal-title" id="modalFindTitle">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <i class="oi oi-search" aria-hidden="true"></i>
         Знайти й замінити
       </div>
       <div class="find-fields">
@@ -614,7 +629,7 @@
   <div id="modalPageSetup" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalPageSetupTitle">
     <div class="modal-box">
       <div class="modal-title" id="modalPageSetupTitle">
-        <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
+        <i class="oi oi-file-text" aria-hidden="true"></i>
         Налаштування сторінки
       </div>
 
@@ -690,7 +705,7 @@
   <div id="modalHeaderFooter" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalHeaderFooterTitle">
     <div class="modal-box">
       <div class="modal-title" id="modalHeaderFooterTitle">
-        <i class="fa-solid fa-heading" aria-hidden="true"></i>
+        <i class="oi oi-heading" aria-hidden="true"></i>
         Колонтитули й номери сторінок
       </div>
 
@@ -735,7 +750,7 @@
   <div id="modalZoom" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalZoomTitle">
     <div class="modal-box">
       <div class="modal-title" id="modalZoomTitle">
-        <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>
+        <i class="oi oi-zoom-in" aria-hidden="true"></i>
         Масштаб
       </div>
       <div class="zoom-options">
@@ -752,7 +767,7 @@
   <div id="modalShortcuts" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalShortcutsTitle">
     <div class="modal-box modal-wide">
       <div class="modal-title" id="modalShortcutsTitle">
-        <i class="fa-solid fa-keyboard" aria-hidden="true"></i>
+        <i class="oi oi-keyboard" aria-hidden="true"></i>
         Клавіатурні скорочення
       </div>
       <div class="shortcuts-grid">
@@ -787,7 +802,7 @@
   <div id="modalAbout" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalAboutTitle">
     <div class="modal-box modal-centered">
       <div class="modal-hero-icon modal-hero-icon-large">
-        <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
+        <i class="oi oi-file-text" aria-hidden="true"></i>
       </div>
       <div class="modal-title modal-title-centered" id="modalAboutTitle">
         ПЛЮС Текст
@@ -818,7 +833,7 @@
   <div id="modalConfirm" class="modal-overlay" role="alertdialog" aria-modal="true" aria-labelledby="modalConfirmTitle">
     <div class="modal-box">
       <div class="modal-title" id="modalConfirmTitle">
-        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <i class="oi oi-triangle-alert" aria-hidden="true"></i>
         Підтвердження
       </div>
       <p class="modal-text" id="modalConfirmText"></p>
@@ -833,7 +848,7 @@
   <div id="modalInfo" class="modal-overlay" role="alertdialog" aria-modal="true" aria-labelledby="modalInfoTitle">
     <div class="modal-box modal-centered">
       <div class="modal-hero-icon">
-        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <i class="oi oi-info" aria-hidden="true"></i>
       </div>
       <div class="modal-title modal-title-centered" id="modalInfoTitle">Інфо</div>
       <p class="modal-text" id="modalInfoText"></p>

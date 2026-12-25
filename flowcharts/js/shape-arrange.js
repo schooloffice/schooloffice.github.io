@@ -116,8 +116,8 @@
       const needed = minimumCount(mode);
       if (selected.length < needed) {
         announce?.(needed === 3
-          ? 'Для розподілу вибери щонайменше 3 блоки (Shift+клік або Ctrl+A).'
-          : 'Для вирівнювання вибери щонайменше 2 блоки (Shift+клік або Ctrl+A).', 'selection');
+          ? 'Для розподілу виберіть щонайменше 3 блоки (Shift+клік або Ctrl+A).'
+          : 'Для вирівнювання виберіть щонайменше 2 блоки (Shift+клік або Ctrl+A).', 'selection');
         return { moved: 0, reason: 'selection' };
       }
       const moves = computeArrangement(selected.map(toBox), mode, decisionVertexDistance);

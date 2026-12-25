@@ -331,6 +331,21 @@
       selectCell('P2'); CFU.applyNumberFormatToken('');
       checks.push(['General format shows the stored value', shown('P2') === '0.256' && !(model().cellStyles.P2 || '').includes('style-nf-')]);
 
+      // Кнопка функції має ту саму назву, що й у формулі, яку вона вставляє.
+      const functionLabels = [];
+      for (const key of ['sum', 'avg', 'max', 'min', 'count']) {
+        selectRange('E1', 'E2');
+        const button = doc.querySelector(`.tb-chip[data-action="func-${key}"]`);
+        const before = model().cellData.E3;
+        button.click();
+        const formula = model().cellData.E3;
+        functionLabels.push(formula !== before && formula === `=${button.textContent}(E1:E2)` && /[а-яі]/.test(button.title));
+        win.undo(); await wait(50);
+      }
+      // Штучні події миші не переносять фокус, а діалог повертає його туди, де він був.
+      doc.activeElement?.blur();
+      checks.push([`function buttons are named like the formula they insert (${functionLabels})`, functionLabels.every(Boolean)]);
+
       // Діалог «Формат клітинок…»: Формат-меню, контекстне меню, Ctrl+1, зразок і застосування.
       checks.push(['Format menu and context menu offer the dialog', !!doc.querySelector('.menu-dropdown[data-menu="format"] [data-action="cell-format"]')
         && !!doc.querySelector('#cellContextMenu [data-context-action="cell-format"]')]);

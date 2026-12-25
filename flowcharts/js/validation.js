@@ -2,9 +2,9 @@
   'use strict';
 
   const LEVEL_META = {
-    error: { icon: 'fa-circle-xmark', label: 'Помилка', cls: 'validation-issue-error' },
-    warning: { icon: 'fa-triangle-exclamation', label: 'Попередження', cls: 'validation-issue-warning' },
-    info: { icon: 'fa-circle-info', label: 'Підказка', cls: 'validation-issue-info' },
+    error: { icon: 'oi-circle-x', label: 'Помилка', cls: 'validation-issue-error' },
+    warning: { icon: 'oi-triangle-alert', label: 'Попередження', cls: 'validation-issue-warning' },
+    info: { icon: 'oi-info', label: 'Підказка', cls: 'validation-issue-info' },
   };
 
   function createValidationController(options) {
@@ -66,7 +66,7 @@
           row.addEventListener('click', () => focusShape?.(issue.shapeId));
         }
         const icon = document.createElement('i');
-        icon.className = `fa-solid ${meta.icon} validation-issue-icon`;
+        icon.className = `oi ${meta.icon} validation-issue-icon`;
         icon.setAttribute('aria-hidden', 'true');
         const text = document.createElement('span');
         text.className = 'validation-issue-text';

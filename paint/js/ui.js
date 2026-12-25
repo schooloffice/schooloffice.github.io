@@ -59,8 +59,8 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       }
       if (this.elements.panelToggleIcon) {
         this.elements.panelToggleIcon.className = collapsed
-          ? 'fa-solid fa-chevron-right'
-          : 'fa-solid fa-chevron-left';
+          ? 'oi oi-chevron-right'
+          : 'oi oi-chevron-left';
       }
       if (!persist) return;
       try {
@@ -87,7 +87,6 @@ window.ArtMalyunky = window.ArtMalyunky || {};
 
         fileName: utils.$('fileName'),
         dirtyDot: utils.$('dirtyDot'),
-        saveBadge: utils.$('saveBadge'),
         importFileInput: utils.$('importFileInput'),
         projectFileInput: utils.$('projectFileInput'),
 
@@ -272,7 +271,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
     renderBrushes() {
       this.elements.brushGrid.innerHTML = Object.entries(constants.BRUSHES).map(([key, brush]) => `
         <button type="button" class="brush-option ${state.currentBrush === key ? 'active' : ''}" data-brush="${key}">
-          <i class="fa-solid ${brush.icon}"></i>
+          <i class="oi ${brush.icon}"></i>
           <span>${brush.label}</span>
         </button>`).join('');
     },
@@ -406,6 +405,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       const percent = `${Math.round(state.viewport.zoom * 100)}%`;
       if (this.elements.zoomLevelLabel) this.elements.zoomLevelLabel.textContent = percent;
       if (this.elements.statusZoom) this.elements.statusZoom.textContent = percent;
+      window.OfficeUI?.syncZoom();
     },
 
     renderDocPresets(onPick) {
@@ -590,7 +590,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       visibility.title = layer.visible ? `Сховати «${layer.name}»` : `Показати «${layer.name}»`;
       visibility.setAttribute('aria-label', visibility.title);
       const icon = document.createElement('i');
-      icon.className = layer.visible ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+      icon.className = layer.visible ? 'oi oi-eye' : 'oi oi-eye-off';
       visibility.appendChild(icon);
 
       row.append(visibility, select);
@@ -603,11 +603,11 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       }
       if (selectedObject) {
         if (selectedObject.kind === 'stamp') {
-          this.elements.statusDetail.textContent = `Штамп ${selectedObject.stamp} — рухай/змінюй розмір, Enter застосує`;
+          this.elements.statusDetail.textContent = `Штамп ${selectedObject.stamp} — рухайте/змінюйте розмір, Enter застосує`;
           return;
         }
         const shapeName = constants.SHAPES[selectedObject.shape]?.label || 'Фігура';
-        this.elements.statusDetail.textContent = `${shapeName} — рухай/змінюй розмір, Enter застосує`;
+        this.elements.statusDetail.textContent = `${shapeName} — рухайте/змінюйте розмір, Enter застосує`;
         return;
       }
 
@@ -624,9 +624,9 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       } else if (state.currentTool === 'eyedropper') {
         this.elements.statusDetail.textContent = 'Режим: піпетка (клік бере колір)';
       } else if (state.currentTool === 'select') {
-        this.elements.statusDetail.textContent = 'Режим: виділення (перетягни рамку; Del — видалити, Ctrl+C/V — копіювати/вставити)';
+        this.elements.statusDetail.textContent = 'Режим: виділення (перетягніть рамку; Del — видалити, Ctrl+C/V — копіювати/вставити)';
       } else if (state.currentTool === 'text') {
-        this.elements.statusDetail.textContent = 'Режим: текст (клікни на полотні й введи текст)';
+        this.elements.statusDetail.textContent = 'Режим: текст (клацніть на полотні й введіть текст)';
       }
     },
 
@@ -636,14 +636,11 @@ window.ArtMalyunky = window.ArtMalyunky || {};
 
     updateDirtyUI() {
       this.elements.dirtyDot.style.opacity = state.unsavedChanges ? '1' : '0';
+      window.OfficeUI?.setSaveState(state.unsavedChanges);
     },
 
     flashSavedBadge() {
-      this.elements.saveBadge.style.opacity = '1';
-      window.clearTimeout(this._saveTimeout);
-      this._saveTimeout = window.setTimeout(() => {
-        this.elements.saveBadge.style.opacity = '0';
-      }, 1400);
+      window.OfficeUI?.setSaveState(false, { saved: true });
     },
 
     previewMixerColor() {

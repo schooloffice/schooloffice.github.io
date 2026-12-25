@@ -11,7 +11,7 @@ function compareSortValues(a, b, desc = false) {
 function sortSelection(desc = false) {
   const b = getBounds();
   if (b.rMin === b.rMax) {
-    showInfoModal('Для сортування виділи кілька рядків.');
+    showInfoModal('Для сортування виділіть кілька рядків.');
     return;
   }
   // Переставлені рядки розірвали б об'єднання, тож такий діапазон не сортуємо.

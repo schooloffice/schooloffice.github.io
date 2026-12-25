@@ -213,7 +213,7 @@
   }
 
   function createSvg(data, options = {}) {
-    if (!data?.shapes?.length) throw new Error('Спочатку додай хоча б один блок.');
+    if (!data?.shapes?.length) throw new Error('Спочатку додайте хоча б один блок.');
     const pad = Number(options.padding) || 48;
     const title = cleanText(data.diagramTitle).trim();
     const box = boundsOf(data);

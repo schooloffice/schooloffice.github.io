@@ -24,7 +24,7 @@ function applyFunc(name) {
 
   const b = getBounds();
   if (b.cMin === b.cMax && b.rMin === b.rMax) {
-    showInfoModal('Виділіть більше однієї клітинки!');
+    showInfoModal('Виділіть більше однієї клітинки.');
     return;
   }
 

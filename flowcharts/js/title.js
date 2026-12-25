@@ -15,7 +15,7 @@
       if (!fileNameEl) return;
       const value = String(getTitle?.() || '').trim();
       fileNameEl.textContent = value || 'схема';
-      fileNameEl.title = value ? 'Клікни, щоб змінити назву' : 'Додай назву схемі';
+      fileNameEl.title = value ? 'Клацніть, щоб змінити назву' : 'Додайте назву схемі';
     }
 
     function render() {

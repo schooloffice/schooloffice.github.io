@@ -258,7 +258,7 @@ function namedRangeButton(action, index, label, className, icon) {
   button.setAttribute('aria-label', label);
   if (icon) {
     const glyph = document.createElement('i');
-    glyph.className = `fa-solid ${icon}`;
+    glyph.className = `oi ${icon}`;
     button.appendChild(glyph);
   } else {
     button.textContent = label;
@@ -309,8 +309,8 @@ function renderNamedRangeList() {
       address.textContent = ` — ${namedRangeAddress(entry)}`;
       text.append(title, address);
       item.append(text,
-        namedRangeButton('rename', index, `Перейменувати ${entry.name}`, 'cond-del named-range-edit', 'fa-pen'),
-        namedRangeButton('delete', index, `Видалити ${entry.name}`, 'cond-del', 'fa-trash-can'));
+        namedRangeButton('rename', index, `Перейменувати ${entry.name}`, 'cond-del named-range-edit', 'oi-pen'),
+        namedRangeButton('delete', index, `Видалити ${entry.name}`, 'cond-del', 'oi-trash-2'));
     }
     list.appendChild(item);
   });

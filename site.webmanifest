@@ -1,4 +1,8 @@
 {
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "lang": "uk",
   "name": "Офіс ПЛЮС",
   "short_name": "Офіс ПЛЮС",
   "icons": [

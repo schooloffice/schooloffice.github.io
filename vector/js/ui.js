@@ -37,7 +37,6 @@ window.ArtVector = window.ArtVector || {};
 
         fileName: utils.$('fileName'),
         dirtyDot: utils.$('dirtyDot'),
-        saveBadge: utils.$('saveBadge'),
         projectFileInput: utils.$('projectFileInput'),
         svgFileInput: utils.$('svgFileInput'),
 
@@ -166,8 +165,8 @@ window.ArtVector = window.ArtVector || {};
       }
       if (this.elements.panelToggleIcon) {
         this.elements.panelToggleIcon.className = collapsed
-          ? 'fa-solid fa-chevron-right'
-          : 'fa-solid fa-chevron-left';
+          ? 'oi oi-chevron-right'
+          : 'oi oi-chevron-left';
       }
       if (!persist) return;
       try {
@@ -270,7 +269,7 @@ window.ArtVector = window.ArtVector || {};
       name.title = label;
       if (selected) name.setAttribute('aria-current', 'true');
       const icon = document.createElement('i');
-      icon.className = constants.TOOLS[obj.type]?.icon || constants.OBJECT_ICONS[obj.type] || 'fa-solid fa-shapes';
+      icon.className = constants.TOOLS[obj.type]?.icon || constants.OBJECT_ICONS[obj.type] || 'oi oi-shapes';
       icon.setAttribute('aria-hidden', 'true');
       const text = document.createElement('span');
       text.textContent = label;
@@ -278,10 +277,10 @@ window.ArtVector = window.ArtVector || {};
 
       row.append(
         this.objectToggle('toggle-hidden', !obj.hidden, `Показувати «${label}»`,
-          obj.hidden ? 'Показати' : 'Сховати', obj.hidden ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'),
+          obj.hidden ? 'Показати' : 'Сховати', obj.hidden ? 'oi oi-eye-off' : 'oi oi-eye'),
         name,
         this.objectToggle('toggle-lock', !!obj.locked, `Заблокувати «${label}»`,
-          obj.locked ? 'Розблокувати' : 'Заблокувати', obj.locked ? 'fa-solid fa-lock' : 'fa-solid fa-lock-open')
+          obj.locked ? 'Розблокувати' : 'Заблокувати', obj.locked ? 'oi oi-lock' : 'oi oi-lock-open')
       );
       return row;
     },
@@ -366,7 +365,7 @@ window.ArtVector = window.ArtVector || {};
       const members = constants.TOOL_GROUPS[groupName] || [];
       const toolName = members.includes(state.currentTool) ? state.currentTool : members[0];
       const tool = constants.TOOLS[toolName];
-      if (iconNode) iconNode.className = tool?.icon || 'fa-solid fa-shapes';
+      if (iconNode) iconNode.className = tool?.icon || 'oi oi-shapes';
       if (nameNode) nameNode.textContent = tool?.label || '';
     },
 
@@ -433,6 +432,7 @@ window.ArtVector = window.ArtVector || {};
         button.title = value;
       });
       this.elements.statusZoom.textContent = `Масштаб: ${value}`;
+      window.OfficeUI?.syncZoom();
     },
 
     updateCanvasInfo() {
@@ -468,14 +468,11 @@ window.ArtVector = window.ArtVector || {};
 
     updateDirtyUI() {
       this.elements.dirtyDot.style.opacity = state.unsavedChanges ? '1' : '0';
+      window.OfficeUI?.setSaveState(state.unsavedChanges);
     },
 
     flashSavedBadge() {
-      this.elements.saveBadge.style.opacity = '1';
-      clearTimeout(this.saveBadgeTimeout);
-      this.saveBadgeTimeout = setTimeout(() => {
-        this.elements.saveBadge.style.opacity = '0';
-      }, 1600);
+      window.OfficeUI?.setSaveState(false, { saved: true });
     },
 
     showDialog({ title, text, icon = '✏️', withCancel = true, confirmText = 'Гаразд', inputValue = null, multiline = true }) {

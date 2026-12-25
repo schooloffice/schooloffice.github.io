@@ -71,6 +71,7 @@ window.TextApp.boot = async () => {
   ArtPage.init();
   ArtHistory.init(editor);
   ArtHistory.markSaved();
+  window.OfficeUI?.setSaveState?.(null);
   ArtHistory.onButtonsUpdate(() => ArtToolbar.updateState());
   ArtToolbar.updateState();
   window.OfficeShell?.warnUnsaved?.(() => ArtState.isDirty());

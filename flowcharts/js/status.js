@@ -1,35 +1,20 @@
 (function () {
   'use strict';
 
-  function createStatusController({ dirtyDotEl, savedBadgeEl } = {}) {
-    let dirtyBadgeTimer = 0;
-    let savedBadgeTimer = 0;
+  function createStatusController({ dirtyDotEl } = {}) {
     let dirty = false;
 
     function setDirty(flag) {
       dirty = !!flag;
-      if (dirtyBadgeTimer) clearTimeout(dirtyBadgeTimer);
       if (dirtyDotEl) dirtyDotEl.style.opacity = flag ? '1' : '0';
+      window.OfficeUI?.setSaveState(dirty);
     }
 
     function flashSavedBadge() {
-      if (!savedBadgeEl) return;
-      if (savedBadgeTimer) clearTimeout(savedBadgeTimer);
-      savedBadgeEl.style.opacity = '1';
-      savedBadgeTimer = setTimeout(() => {
-        savedBadgeEl.style.opacity = '0';
-      }, 1800);
-    }
-
-    function dispose() {
-      if (dirtyBadgeTimer) clearTimeout(dirtyBadgeTimer);
-      if (savedBadgeTimer) clearTimeout(savedBadgeTimer);
-      dirtyBadgeTimer = 0;
-      savedBadgeTimer = 0;
+      window.OfficeUI?.setSaveState(dirty, { saved: true });
     }
 
     return {
-      dispose,
       flashSavedBadge,
       setDirty,
       isDirty: () => dirty,

@@ -76,7 +76,7 @@
         });
       } catch (error) {
         console.error(error);
-        showMessageModal('Не вдалося створити файл схеми. Спробуй ще раз.');
+        showMessageModal('Не вдалося створити файл схеми. Спробуйте ще раз.');
       }
       if (outcome !== 'cancelled') flashSavedBadge();
       else if (wasDirty) setDirty(true);
@@ -101,7 +101,7 @@
         return 'Це не схоже на проєкт Схем (.artflow).';
       }
 
-      return 'Не вдалося відкрити проєкт. Перевір файл .artflow.';
+      return 'Не вдалося відкрити проєкт. Перевірте файл .artflow.';
     }
 
     // file — відкритий .artflow: Ctrl+S писатиме в нього. Без нього (приклад) місце вибирається заново.
@@ -132,11 +132,11 @@
 
     async function exportPng(options = {}) {
       if (!svgExporter?.toPng) {
-        showMessageModal('Експорт картинки не завантажився. Онови сторінку й спробуй ще раз.');
+        showMessageModal('Експорт картинки не завантажився. Оновіть сторінку й спробуйте ще раз.');
         return;
       }
       if (state.shapes.length === 0) {
-        showMessageModal('Спочатку додай хоча б один блок.');
+        showMessageModal('Спочатку додайте хоча б один блок.');
         return;
       }
 
@@ -146,7 +146,7 @@
         downloadBlob(blob, `${sanitizeFilename(state.diagramTitle || 'блок-схема')}.png`);
       } catch (error) {
         console.error(error);
-        showMessageModal('Не вдалося зберегти картинку. Спробуй ще раз або експортуй схему у SVG.');
+        showMessageModal('Не вдалося зберегти картинку. Спробуйте ще раз або експортуйте схему у SVG.');
       }
     }
 
@@ -167,7 +167,7 @@
       saveWithTitleBtn?.addEventListener('click', () => {
         const title = (saveTitleInput?.value || '').trim();
         if (!title) {
-          showMessageModal('Введи назву або натисни "Експортувати без назви".');
+          showMessageModal('Введіть назву або натисніть "Експортувати без назви".');
           return;
         }
         state.diagramTitle = title;

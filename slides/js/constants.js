@@ -118,7 +118,7 @@ export const PLACEHOLDER_TYPES = ['title', 'subtitle', 'body', 'image'];
 export const PLACEHOLDER_PROMPTS = {
   title: 'Заголовок слайда',
   subtitle: 'Підзаголовок',
-  body: 'Додай основний текст або короткі пункти',
+  body: 'Основний текст',
   image: 'Додати зображення'
 };
 

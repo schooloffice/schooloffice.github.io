@@ -13,7 +13,7 @@
   --muted: #64748b;
   --shadow: 0 2px 16px rgba(30, 41, 59, .10), 0 0 0 1px rgba(30, 41, 59, .05);
 
-  --header-h: 42px;
+  --header-h: 40px;
   --menubar-h: 34px;
   --toolbar-h: 42px;
   --statusbar-h: 26px;
@@ -29,7 +29,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  font-family: 'Nunito Sans', 'Nunito', sans-serif;
+  font-family: var(--office-font-family-base);
   color: var(--text);
   background: var(--bg);
 }
@@ -50,50 +50,6 @@ body {
   border: 0;
 }
 
-.app-header {
-  height: var(--header-h);
-  background: var(--accent);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 .65rem;
-  gap: .5rem;
-  flex-shrink: 0;
-  position: relative;
-  z-index: var(--office-z-header);
-}
-
-.header-left,
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  min-width: 0;
-}
-
-.back-link {
-  width: 30px;
-  height: 30px;
-  border-radius: .45rem;
-  background: rgba(255, 255, 255, .18);
-  border: none;
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  font-size: .85rem;
-  cursor: pointer;
-  transition: background .15s;
-  flex-shrink: 0;
-}
-
-.back-link:hover {
-  /* Іконка на світлішому hover-тлі має лишатися >= 3:1. */
-  background: rgba(255, 255, 255, .24);
-}
-
 .back-link:focus-visible,
 #fileName:focus-visible,
 .menu-title:focus-visible,
@@ -109,73 +65,6 @@ body {
 #formulaBar:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-.app-logo {
-  font-family: 'Nunito', sans-serif;
-  font-weight: 900;
-  font-size: 1rem;
-  letter-spacing: -.01em;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-}
-
-.file-name-wrap {
-  display: flex;
-  align-items: center;
-  gap: .3rem;
-  min-width: 0;
-}
-
-#dirtyDot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #fbbf24;
-  flex-shrink: 0;
-  opacity: 0;
-  transition: opacity .2s ease;
-}
-
-#fileName {
-  font-size: .82rem;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 220px;
-  cursor: pointer;
-  border-bottom: 1px dashed rgba(255, 255, 255, .45);
-  padding-bottom: 1px;
-}
-
-#fileName:hover {
-  opacity: 1;
-  border-color: #fff;
-}
-
-.filename-input {
-  font-size: .82rem;
-  font-weight: 700;
-  background: rgba(255,255,255,.18);
-  border: 1px solid rgba(255,255,255,.65);
-  border-radius: .35rem;
-  color: #fff;
-  padding: .12rem .4rem;
-  outline: none;
-  max-width: 220px;
-}
-
-#saveBadge {
-  font-size: .72rem;
-  font-weight: 800;
-  color: #dcfce7;
-  opacity: 0;
-  transition: opacity .35s;
-  white-space: nowrap;
 }
 
 .menubar {
@@ -201,14 +90,14 @@ body {
   padding: 0 .75rem;
   border: none;
   background: transparent;
-  font-family: 'Nunito Sans', sans-serif;
+  font-family: var(--office-font-family-base);
   font-size: .82rem;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--text);
   cursor: pointer;
   display: flex;
   align-items: center;
-  border-radius: .3rem;
+  border-radius: var(--office-radius-sm);
   transition: background .12s, color .12s;
   white-space: nowrap;
 }
@@ -230,7 +119,7 @@ body {
   overflow-y: auto;
   background: var(--panel);
   border: 1.5px solid var(--line);
-  border-radius: .55rem;
+  border-radius: var(--office-radius-md);
   box-shadow: 0 8px 32px rgba(30, 41, 59, .14);
   padding: .3rem;
   z-index: var(--office-z-popover);
@@ -252,7 +141,7 @@ body {
   justify-content: space-between;
   gap: .5rem;
   padding: .45rem .7rem;
-  border-radius: .38rem;
+  border-radius: var(--office-radius-sm);
   font-size: .82rem;
   font-weight: 600;
   color: var(--text);
@@ -345,11 +234,11 @@ body {
   height: 32px;
   padding: 0 .45rem;
   border: 1.5px solid transparent;
-  border-radius: .38rem;
+  border-radius: var(--office-radius-sm);
   background: transparent;
   color: var(--text);
-  font-family: 'Nunito Sans', sans-serif;
-  font-weight: 700;
+  font-family: var(--office-font-family-base);
+  font-weight: 600;
   font-size: .8rem;
   cursor: pointer;
   display: inline-flex;
@@ -392,10 +281,10 @@ body {
   height: 32px;
   padding: 0 .72rem;
   border: 1.5px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--office-radius-sm);
   background: transparent;
   color: var(--text);
-  font: 800 .8rem/1 'Nunito Sans', sans-serif;
+  font: 400 .8rem/1 var(--office-font-family-base);
   cursor: pointer;
 }
 
@@ -409,9 +298,9 @@ body {
   min-width: 168px;
   padding: 0 .35rem;
   border: 1.5px solid var(--line);
-  border-radius: .38rem;
+  border-radius: var(--office-radius-sm);
   background: var(--panel);
-  font-family: 'Nunito Sans', sans-serif;
+  font-family: var(--office-font-family-base);
   font-weight: 600;
   font-size: .8rem;
   color: var(--text);
@@ -431,7 +320,7 @@ body {
   z-index: var(--office-z-popover);
   width: 224px;
   padding: 10px;
-  border-radius: .55rem;
+  border-radius: var(--office-radius-md);
   background: var(--panel);
   border: 1.5px solid var(--line);
   box-shadow: 0 8px 32px rgba(30, 41, 59, .14);
@@ -473,7 +362,7 @@ body {
 .fx-label {
   height: 32px;
   border: 1.5px solid var(--line);
-  border-radius: .38rem;
+  border-radius: var(--office-radius-sm);
   background: var(--panel-muted);
   display: flex;
   align-items: center;
@@ -481,7 +370,7 @@ body {
 }
 
 .name-box {
-  font-weight: 800;
+  font-weight: 600;
   text-align: center;
   min-width: 0;
 }
@@ -509,10 +398,10 @@ body {
   height: 32px;
   padding: 0 .75rem;
   border: 1.5px solid var(--line);
-  border-radius: .38rem;
+  border-radius: var(--office-radius-sm);
   background: var(--panel);
   color: var(--text);
-  font: 700 .92rem/1 'Nunito Sans', sans-serif;
+  font: 400 .92rem/1 var(--office-font-family-base);
   outline: none;
 }
 
@@ -571,7 +460,7 @@ body {
 #grid th {
   background: #f8fafc;
   color: #475569;
-  font: 800 13px/1.2 'Nunito Sans', sans-serif;
+  font: 400 13px/1.2 var(--office-font-family-base);
   border: 1px solid var(--line);
   padding: 0 5px;
   text-align: center;
@@ -583,7 +472,7 @@ body {
   width: 50px;
   min-width: 50px;
   max-width: 50px;
-  font-weight: 700;
+  font-weight: 400;
   position: sticky;
   left: 0;
   top: 0;
@@ -690,19 +579,19 @@ th.col-header {
 .cell-format-options { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .cell-format-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cell-format-row[hidden] { display: none; }
-.cell-format-preview-box { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid #d6dce5; border-radius: 8px; background: #f8fafc; }
-.cell-format-preview { font-size: 1.15rem; font-weight: 700; min-height: 1.5em; overflow-wrap: anywhere; }
+.cell-format-preview-box { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid #d6dce5; border-radius: var(--office-radius-sm); background: #f8fafc; }
+.cell-format-preview { font-size: 1.15rem; font-weight: 400; min-height: 1.5em; overflow-wrap: anywhere; }
 .cell-format-hint { margin: 0; font-size: .85rem; color: #64748b; }
 @media (max-width: 560px) { .cell-format-layout { grid-template-columns: 1fr; } }
 
 /* Conditional formatting modal */
 .cond-modal { text-align: left; max-width: 460px; }
 .cond-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
-.cond-label { font-weight: 700; }
+.cond-label { font-weight: 400; }
 .cond-select, .cond-num {
   padding: 6px 8px;
   border: 1px solid #d6dce5;
-  border-radius: 8px;
+  border-radius: var(--office-radius-sm);
   font: inherit;
 }
 .cond-num { width: 90px; }
@@ -721,7 +610,7 @@ th.col-header {
 .cond-rule-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #eef2f7; }
 .cond-swatch { width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.1); flex: none; }
 .cond-rule-text { flex: 1; }
-.cond-del { border: none; background: none; color: #dc2626; cursor: pointer; padding: 4px; border-radius: 6px; }
+.cond-del { border: none; background: none; color: #dc2626; cursor: pointer; padding: 4px; border-radius: var(--office-radius-sm); }
 .cond-del:hover { background: #fee2e2; }
 
 /* Named ranges modal */
@@ -744,7 +633,7 @@ th.col-header {
   flex-direction: column;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: .5rem;
+  border-radius: var(--office-radius-sm);
   box-shadow: 0 6px 18px rgba(15, 23, 42, .14);
   overflow: hidden;
 }
@@ -760,9 +649,9 @@ th.col-header {
   user-select: none;
 }
 .sheet-chart-title { flex: 1; min-width: 0; font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sheet-chart-title-input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.sheet-chart-title-input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--office-radius-sm); }
 .sheet-chart-tools { display: flex; gap: 2px; }
-.sheet-chart-tool { width: 28px; height: 28px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+.sheet-chart-tool { width: 28px; height: 28px; border: 1px solid transparent; border-radius: var(--office-radius-sm); background: none; color: var(--text); cursor: pointer; }
 .sheet-chart-tool:hover, .sheet-chart-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-dark); }
 .sheet-chart-tool:focus-visible { outline: 2px solid var(--accent); }
 .sheet-chart-body { position: relative; flex: 1; min-height: 0; padding: 6px; }
@@ -784,9 +673,9 @@ th.col-header {
 .sheet-tab {
   border: 1px solid #d6dce5;
   background: #fff;
-  border-radius: 8px 8px 0 0;
+  border-radius: 4px 4px 0 0;
   padding: 5px 14px;
-  font: 700 13px/1 'Nunito Sans', sans-serif;
+  font: 400 13px/1 var(--office-font-family-base);
   color: #475569;
   cursor: pointer;
   white-space: nowrap;
@@ -800,19 +689,19 @@ th.col-header {
 .sheet-tab-add {
   border: 1px dashed #cbd5e1;
   background: #fff;
-  border-radius: 8px;
+  border-radius: var(--office-radius-sm);
   width: 30px;
   color: var(--accent-dark);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 400;
   cursor: pointer;
 }
 .sheet-tab-add:hover { background: var(--accent-soft); }
 .sheet-tab-input {
   border: 1px solid var(--accent);
-  border-radius: 8px 8px 0 0;
+  border-radius: 4px 4px 0 0;
   padding: 5px 10px;
-  font: 700 13px/1 'Nunito Sans', sans-serif;
+  font: 400 13px/1 var(--office-font-family-base);
   width: 110px;
 }
 
@@ -847,7 +736,7 @@ th.col-header {
   padding: 0 .75rem;
   color: var(--muted);
   font-size: .78rem;
-  font-weight: 700;
+  font-weight: 400;
   flex-shrink: 0;
 }
 
@@ -861,7 +750,7 @@ th.col-header {
 #zoomLabel {
   min-width: 42px;
   text-align: center;
-  font-weight: 800;
+  font-weight: 400;
   color: var(--text);
 }
 
@@ -889,7 +778,7 @@ th.col-header {
 .modal-content {
   width: min(92vw, 460px);
   background: var(--panel);
-  border-radius: .7rem;
+  border-radius: var(--office-radius-lg);
   border: 1px solid var(--line);
   box-shadow: 0 10px 30px rgba(15, 23, 42, .16);
   padding: 1.25rem;
@@ -904,7 +793,7 @@ th.col-header {
 
 .modal-title {
   margin: 0 0 .65rem;
-  font: 900 1.35rem/1.1 'Nunito', sans-serif;
+  font: 600 1.35rem/1.1 var(--office-font-family-base);
   text-align: center;
   color: var(--text);
 }
@@ -973,16 +862,6 @@ th.col-header {
 .style-bg-gray { background-color: #f1f5f9 !important; }
 .style-bg-teal { background-color: #ccfbf1 !important; }
 
-
-
-.header-left {
-  flex-wrap: nowrap;
-}
-
-.header-right {
-  justify-content: flex-end;
-}
-
 .toolbar .push-right {
   margin-left: auto;
 }
@@ -998,16 +877,6 @@ th.col-header {
 @media (max-width: 1180px) {
   .toolbar .push-right {
     margin-left: 0;
-  }
-}
-
-@media (max-width: 900px) {
-  .formula-group {
-    flex-wrap: wrap;
-  }
-
-  .statusbar {
-    flex-wrap: wrap;
   }
 }
 
@@ -1047,37 +916,6 @@ th.col-header {
   }
 }
 
-@media (max-width: 720px) {
-  .app-header {
-    height: auto;
-    padding: .45rem .55rem;
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .header-left,
-  .header-right {
-    justify-content: space-between;
-    flex-wrap: wrap;
-  }
-
-  #fileName {
-    max-width: 160px;
-  }
-
-  /* Не overflow-x: прокручуваний menubar обрізає випадні меню (вузьке вікно, zoom 200%). */
-  .menubar {
-    flex-wrap: wrap;
-  }
-
-  .statusbar {
-    height: auto;
-    padding: .35rem .55rem;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: .25rem;
-  }
-}
 
 
 .col-header.header-selected,

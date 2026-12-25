@@ -110,7 +110,7 @@ function setStatusRight(text) {
 
 function updateDirtyUi() {
   dom.dirtyDot.style.display = state.unsavedChanges ? 'inline-block' : 'none';
-  dom.saveBadge.textContent = state.unsavedChanges ? 'Є зміни' : 'Збережено ✓';
+  window.OfficeUI?.setSaveState(state.unsavedChanges);
 }
 
 function markDirty(statusText = 'Є незбережені зміни') {
@@ -126,6 +126,7 @@ function applyZoom() {
   // Змінна успадковується від sizer до .stage (transform) — встановлюємо один раз.
   dom.stageSizer?.style.setProperty('--stage-zoom', String(stageZoom));
   if (dom.zoomLevel) dom.zoomLevel.textContent = `${Math.round(stageZoom * 100)}%`;
+  window.OfficeUI?.syncZoom();
 }
 
 function setZoom(value, { auto = false } = {}) {
@@ -161,7 +162,6 @@ function fitStageToWorkspace() {
 function initDom() {
   dom.fileName = $('#fileName');
   dom.dirtyDot = $('#dirtyDot');
-  dom.saveBadge = $('#saveBadge');
   dom.projectFileInput = $('#projectFileInput');
   dom.pptxFileInput = $('#pptxFileInput');
   dom.imageFileInput = $('#imageFileInput');
@@ -1011,6 +1011,7 @@ function bindMenus() {
 }
 
 function bindToolbar() {
+  window.OfficeUI?.bindZoom({ get: () => stageZoom * 100, set: percent => setZoom(percent / 100) });
   $$('[data-action]').forEach(button => {
     if (button.closest('.menu-dropdown')) return;
     button.addEventListener('click', event => dispatchAction(button.dataset.action, event.currentTarget));
@@ -1459,6 +1460,13 @@ function handleKeyboardShortcuts(event) {
       return;
     }
 
+    const textStyle = { b: 'bold', i: 'italic', u: 'underline' }[key];
+    if (textStyle && !event.shiftKey && !event.altKey && !isTypingInInput) {
+      event.preventDefault();
+      toggleTextStyle(textStyle);
+      return;
+    }
+
     if (!isTypingInText && !isTypingInInput) {
       if (key === 'a') {
         event.preventDefault();
@@ -1819,14 +1827,14 @@ async function onPptxFileSelected() {
   const summary = `«${file.name}»: слайдів — ${report.slideCount}, об’єктів — ${report.importedElements}. Поточну презентацію буде замінено, її незбережені зміни втратяться.`;
   setStatusRight('PPTX чекає підтвердження');
   showModal({
-    title: 'Імпорт PPTX (пілот)',
+    title: 'Імпорт PPTX',
     text: report.warnings.length ? `${summary} Не перенесено або спрощено:` : summary,
     bodyNode: report.warnings.length
       ? createNode('ul', { className: 'import-loss-list' }, ...report.warnings.map(text => createNode('li', { text })))
       : createNode('p', { className: 'import-loss-none', text: 'Для підтримуваної підмножини втрат не виявлено.' }),
     confirmText: 'Замінити презентацію',
     cancelText: 'Скасувати',
-    icon: 'fa-solid fa-file-import',
+    icon: 'oi oi-file-input',
     onConfirm: () => {
       if (replacePresentation(presentation, { statusText: 'PPTX імпортовано', unsaved: true })) return true;
       showInfoModal('PPTX не імпортовано', 'Не вдалося застосувати імпортовану презентацію. Поточну презентацію не змінено.');
@@ -1957,7 +1965,7 @@ function showImageSourceModal({ title, text, confirmText, alt = '' }) {
     id: 'pickImageFile',
     className: 'link-button',
     attributes: { type: 'button' }
-  }, createNode('i', { className: 'fa-solid fa-image' }), ' Обрати файл');
+  }, createNode('i', { className: 'oi oi-image' }), ' Обрати файл');
   const altField = createNode('input', {
     id: 'imageAltField',
     className: 'input-like',
@@ -2423,7 +2431,7 @@ function handleExportPdf() {
   showModal({
     title: 'Зберегти презентацію як PDF',
     text: 'Зараз відкриється вікно друку браузера.\n1. У полі «Принтер» виберіть «Зберегти як PDF».\n2. Натисніть «Зберегти» й оберіть папку.\n\nКожен слайд буде окремою сторінкою, а текст можна буде виділяти й шукати.',
-    icon: 'fa-solid fa-file-pdf',
+    icon: 'oi oi-file-text',
     confirmText: 'Відкрити вікно друку',
     onConfirm: () => { handlePrint(); }
   });
@@ -2644,7 +2652,7 @@ function showShortcuts() {
   showInfoModal('Клавіатурні скорочення', 'Ctrl+N — нова презентація\nCtrl+O — відкрити\nCtrl+S — зберегти файл\nCtrl+Shift+S — зберегти як…\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+C / Ctrl+V — копіювати / вставити об’єкт\nCtrl+D — дублювати\nDelete — видалити\nСтрілки — рух об’єкта\nF5 — показ');
 }
 
-function showModal({ title, text = '', bodyNode = null, confirmText = 'Гаразд', cancelText = 'Скасувати', icon = 'fa-solid fa-circle-info', onConfirm = null, onMount = null, onClose = null, showCancel = true }) {
+function showModal({ title, text = '', bodyNode = null, confirmText = 'Гаразд', cancelText = 'Скасувати', icon = 'oi oi-info', onConfirm = null, onMount = null, onClose = null, showCancel = true }) {
   showModalUi(dom, { title, text, bodyNode, confirmText, cancelText, icon, onConfirm, onMount, onClose, showCancel });
 }
 

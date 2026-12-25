@@ -58,7 +58,7 @@ window.ArtMalyunky.constants = {
   BRUSHES: {
     pencil: {
       label: 'Олівець',
-      icon: 'fa-pencil',
+      icon: 'oi-pencil',
       cursor: 'crosshair',
       lineCap: 'round',
       sizeMultiplier: 0.75,
@@ -67,7 +67,7 @@ window.ArtMalyunky.constants = {
     },
     pen: {
       label: 'Перо',
-      icon: 'fa-pen',
+      icon: 'oi-feather',
       cursor: 'crosshair',
       lineCap: 'round',
       sizeMultiplier: 1,
@@ -76,7 +76,7 @@ window.ArtMalyunky.constants = {
     },
     marker: {
       label: 'Маркер',
-      icon: 'fa-highlighter',
+      icon: 'oi-highlighter',
       cursor: 'crosshair',
       lineCap: 'round',
       sizeMultiplier: 1.8,
@@ -85,7 +85,7 @@ window.ArtMalyunky.constants = {
     },
     spray: {
       label: 'Аерозоль',
-      icon: 'fa-spray-can-sparkles',
+      icon: 'oi-spray-can',
       cursor: 'crosshair',
       lineCap: 'round',
       sizeMultiplier: 1,
@@ -94,25 +94,25 @@ window.ArtMalyunky.constants = {
     }
   },
   TOOLS: {
-    select: { label: 'Виділення', icon: 'fa-object-group', cursor: 'crosshair' },
-    brush: { label: 'Пензлик', icon: 'fa-paintbrush', cursor: 'crosshair' },
-    eraser: { label: 'Гумка', icon: 'fa-eraser', cursor: 'cell' },
-    fill: { label: 'Заливка', icon: 'fa-fill-drip', cursor: 'cell' },
-    eyedropper: { label: 'Піпетка', icon: 'fa-eye-dropper', cursor: 'crosshair' },
-    text: { label: 'Текст', icon: 'fa-font', cursor: 'text' },
-    shapes: { label: 'Фігури', icon: 'fa-shapes', cursor: 'crosshair' },
-    stamps: { label: 'Штампи', icon: 'fa-stamp', cursor: 'copy' }
+    select: { label: 'Виділення', icon: 'oi-square-dashed-mouse-pointer', cursor: 'crosshair' },
+    brush: { label: 'Пензлик', icon: 'oi-paintbrush', cursor: 'crosshair' },
+    eraser: { label: 'Гумка', icon: 'oi-eraser', cursor: 'cell' },
+    fill: { label: 'Заливка', icon: 'oi-paint-bucket', cursor: 'cell' },
+    eyedropper: { label: 'Піпетка', icon: 'oi-pipette', cursor: 'crosshair' },
+    text: { label: 'Текст', icon: 'oi-type', cursor: 'text' },
+    shapes: { label: 'Фігури', icon: 'oi-shapes', cursor: 'crosshair' },
+    stamps: { label: 'Штампи', icon: 'oi-stamp', cursor: 'copy' }
   },
   SHAPES: {
-    line: { label: 'Лінія', icon: 'fa-minus' },
-    rect: { label: 'Прямокутник', icon: 'fa-regular fa-square' },
-    'rect-filled': { label: 'Прямокутник із заливкою', icon: 'fa-solid fa-square' },
-    circle: { label: 'Коло', icon: 'fa-regular fa-circle' },
-    'circle-filled': { label: 'Коло із заливкою', icon: 'fa-solid fa-circle' },
-    triangle: { label: 'Трикутник', icon: 'fa-solid fa-play fa-rotate-270' },
-    star: { label: 'Зірка', icon: 'fa-solid fa-star' },
-    heart: { label: 'Серце', icon: 'fa-solid fa-heart' },
-    arrow: { label: 'Стрілка', icon: 'fa-solid fa-arrow-up' }
+    line: { label: 'Лінія', icon: 'oi-minus' },
+    rect: { label: 'Прямокутник', icon: 'oi oi-square' },
+    'rect-filled': { label: 'Прямокутник із заливкою', icon: 'oi oi-square-filled' },
+    circle: { label: 'Коло', icon: 'oi oi-circle' },
+    'circle-filled': { label: 'Коло із заливкою', icon: 'oi oi-circle-filled' },
+    triangle: { label: 'Трикутник', icon: 'oi oi-triangle' },
+    star: { label: 'Зірка', icon: 'oi oi-star' },
+    heart: { label: 'Серце', icon: 'oi oi-heart-filled' },
+    arrow: { label: 'Стрілка', icon: 'oi oi-arrow-up' }
   },
   GUIDE_LABELS: {
     none: 'Немає',

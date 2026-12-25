@@ -104,15 +104,10 @@ function extractStyleStringFromTd(td) {
   return styles.join(' ');
 }
 
-function setDirty(flag = true, label = 'Є зміни…') {
-  const badge = document.getElementById('saveBadge');
+function setDirty(flag = true) {
   const dot = document.getElementById('dirtyDot');
   if (dot) dot.style.opacity = flag ? '1' : '0';
-  if (!badge) return;
-  badge.textContent = flag ? label : 'Збережено ✓';
-  badge.style.background = flag ? '#fff7ed' : '#ecfdf5';
-  badge.style.borderColor = flag ? '#fed7aa' : '#bbf7d0';
-  badge.style.color = flag ? '#c2410c' : '#0f766e';
+  window.OfficeUI?.setSaveState(!!flag);
 }
 
 // Останній стан, який є у файлі (збережений або щойно відкритий). Чернетка в браузері — не файл,

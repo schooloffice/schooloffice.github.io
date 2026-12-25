@@ -144,7 +144,7 @@ export function createDefaultPresentation() {
         w: 660,
         h: 160,
         z: 1,
-        content: 'Привіт!\nСтвори свою презентацію',
+        content: 'Заголовок презентації',
         placeholder: 'Заголовок',
         isPlaceholder: false,
         style: { fontSize: 56, align: 'center', bold: true, color: '#111827' }
@@ -155,7 +155,7 @@ export function createDefaultPresentation() {
         w: 480,
         h: 80,
         z: 2,
-        content: 'Додай текст, фото та фігури',
+        content: 'Підзаголовок',
         placeholder: 'Короткий опис',
         isPlaceholder: false,
         style: { fontSize: 28, align: 'center', color: '#475569' }
@@ -246,7 +246,7 @@ export function createTemplateDefinition(type) {
           w: 280,
           h: 80,
           z: 4,
-          content: 'Додай фото сюди',
+          content: 'Місце для зображення',
           isPlaceholder: false,
           style: { fontSize: 28, align: 'center', bold: true, color: '#1d4ed8' }
         })
@@ -294,9 +294,9 @@ export function createTemplateDefinition(type) {
       createTextElement({ x: 80, y: 175, w: 200, h: 70, z: 10, content: 'Ідея 1', isPlaceholder: false, style: { fontSize: 32, bold: true, align: 'center' } }),
       createTextElement({ x: 380, y: 175, w: 200, h: 70, z: 11, content: 'Ідея 2', isPlaceholder: false, style: { fontSize: 32, bold: true, align: 'center' } }),
       createTextElement({ x: 680, y: 175, w: 200, h: 70, z: 12, content: 'Ідея 3', isPlaceholder: false, style: { fontSize: 32, bold: true, align: 'center' } }),
-      createTextElement({ x: 80, y: 250, w: 200, h: 170, z: 13, content: 'Напиши тут...', isPlaceholder: false, style: { fontSize: 24 } }),
-      createTextElement({ x: 380, y: 250, w: 200, h: 170, z: 14, content: 'Напиши тут...', isPlaceholder: false, style: { fontSize: 24 } }),
-      createTextElement({ x: 680, y: 250, w: 200, h: 170, z: 15, content: 'Напиши тут...', isPlaceholder: false, style: { fontSize: 24 } })
+      createTextElement({ x: 80, y: 250, w: 200, h: 170, z: 13, content: 'Текст', isPlaceholder: false, style: { fontSize: 24 } }),
+      createTextElement({ x: 380, y: 250, w: 200, h: 170, z: 14, content: 'Текст', isPlaceholder: false, style: { fontSize: 24 } }),
+      createTextElement({ x: 680, y: 250, w: 200, h: 170, z: 15, content: 'Текст', isPlaceholder: false, style: { fontSize: 24 } })
     ]
   };
 }

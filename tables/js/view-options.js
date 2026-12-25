@@ -1,6 +1,6 @@
 // ---- View options ----
 function setZoom(zoom) {
-  currentZoom = [90, 100, 115, 130].includes(Number(zoom)) ? Number(zoom) : 100;
+  currentZoom = Math.max(50, Math.min(200, Math.round(Number(zoom)) || 100));
   const factor = currentZoom / 100;
   const cellFont = Math.round(15 * factor);
   const cellHeight = Math.round(30 * factor);
@@ -16,6 +16,7 @@ function setZoom(zoom) {
   layoutSheetCharts();
   const label = document.getElementById('zoomLabel');
   if (label) label.textContent = `${currentZoom}%`;
+  window.OfficeUI?.syncZoom();
   document.querySelectorAll('.menu-item[data-action^="zoom-"]').forEach(btn => btn.classList.remove('checked'));
   document.querySelector(`.menu-item[data-action="zoom-${currentZoom}"]`)?.classList.add('checked');
   persistUiState();

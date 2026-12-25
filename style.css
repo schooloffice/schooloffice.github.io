@@ -146,7 +146,7 @@ button {
     -webkit-text-fill-color: transparent;
 }
 
-.brand-text h1 {
+.brand-text .brand-name {
     font-size: 1.6rem;
     font-weight: 900;
     line-height: 1.1;
@@ -867,7 +867,7 @@ body.dark-mode .social-link.tiktok {
         padding: 0 15px;
     }
 
-    .brand-text h1 {
+    .brand-text .brand-name {
         font-size: 1.1rem;
     }
 

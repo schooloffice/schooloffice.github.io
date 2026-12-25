@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Office PLUS Touch Layout</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; color: #162033; }
+    pre { white-space: pre-wrap; padding: 16px; border: 1px solid #d6dce5; border-radius: 8px; background: #f8fafc; }
+    .pass { color: #15803d; }
+    .fail { color: #dc2626; }
+    iframe { position: fixed; left: 0; top: 0; border: 0; opacity: .01; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <h1>Office PLUS Touch Layout</h1>
+  <pre id="result">Running...</pre>
+  <script>
+    // Телефон і планшет: усе вміщується на екрані, а кнопки оболонки не менші за 40×40 px для пальця.
+    const result = document.getElementById('result');
+    const services = ['text', 'tables', 'slides', 'paint', 'vector', 'flowcharts'];
+    const viewports = [[360, 640], [390, 844], [414, 896], [768, 1024]].map(([width, height]) => ({ width, height }));
+    const MIN = 39.5;
+    const lines = [];
+    const failures = [];
+
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const check = (name, ok, details = []) => {
+      const text = details.length ? `${name} (${details.slice(0, 5).join('; ')})` : name;
+      if (ok) lines.push(`PASS ${text}`);
+      else failures.push(`FAIL ${text}`);
+    };
+
+    async function waitUntil(predicate, timeout = 8000) {
+      const start = performance.now();
+      while (performance.now() - start < timeout) {
+        if (predicate()) return true;
+        await wait(30);
+      }
+      return !!predicate();
+    }
+
+    async function waitForQuietDom(doc, quietMs = 250, timeout = 5000) {
+      let lastChange = performance.now();
+      const observer = new MutationObserver(() => { lastChange = performance.now(); });
+      observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+      await waitUntil(() => performance.now() - lastChange >= quietMs, timeout);
+      observer.disconnect();
+    }
+
+    async function loadEditor(service) {
+      const frame = document.createElement('iframe');
+      resize(frame, viewports[0]);
+      const loaded = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`${service}: load timeout`)), 15000);
+        frame.addEventListener('load', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      frame.src = `../${service}/index.html?touch=1`;
+      document.body.appendChild(frame);
+      await loaded;
+      if (!await waitUntil(() => frame.contentDocument?.body?.classList.contains('office-app'))) throw new Error(`${service}: app shell unavailable`);
+      await waitForQuietDom(frame.contentDocument);
+      return frame;
+    }
+
+    function resize(frame, { width, height }) {
+      frame.style.width = `${width}px`;
+      frame.style.height = `${height}px`;
+    }
+
+    const workspaceSelectors = { text: '.editor-scroll', slides: '#workspace' };
+
+    async function checkTouchLayout(frame, service, viewport) {
+      const doc = frame.contentDocument;
+      const win = frame.contentWindow;
+      const label = `${service} ${viewport.width}`;
+      const root = doc.documentElement;
+      const box = node => node.getBoundingClientRect();
+      const shown = node => node.getClientRects().length > 0 && win.getComputedStyle(node).visibility !== 'hidden';
+      const onScreen = area => area.width > 100 && area.left >= 0 && area.right <= viewport.width && area.top >= 0 && area.bottom <= viewport.height;
+
+      check(`${label}: page fits the screen`, root.scrollWidth <= viewport.width && root.scrollHeight <= viewport.height + 1,
+        [`${root.scrollWidth}×${root.scrollHeight}`]);
+
+      const controls = ['.office-header', '.office-menubar', '.office-toolbar', '.office-statusbar', '.formula-bar-wrap', '.sheet-tabs', '.slides-sidebar']
+        .map(selector => `${selector} :is(button, select, a, input:not([type=range]))`).join(', ');
+      const small = [...doc.querySelectorAll(controls)]
+        .filter(node => shown(node) && !node.closest('.visually-hidden, .menu-dropdown, .palette-popover, .properties-panel') && !node.classList.contains('office-scroll-arrow'))
+        .filter(node => box(node).width > 2 && (box(node).width < MIN || box(node).height < MIN))
+        .map(node => `${node.id || node.title || node.textContent.trim()} ${Math.round(box(node).width)}×${Math.round(box(node).height)}`);
+      check(`${label}: controls are at least 40×40`, small.length === 0, small);
+
+      const statusbar = box(doc.querySelector('.office-statusbar'));
+      check(`${label}: status bar is one row at the bottom`, statusbar.height <= 44 && Math.abs(statusbar.bottom - viewport.height) <= 1, [`${statusbar.height}`]);
+      const work = box(doc.querySelector(workspaceSelectors[service] || '.workspace'));
+      check(`${label}: canvas stays the main area`, work.height >= viewport.height * .45 && work.bottom <= statusbar.top + 1, [`${Math.round(work.height)}px`]);
+
+      const badMenus = [];
+      for (const title of doc.querySelectorAll('.menu-title')) {
+        title.click();
+        const dropdown = title.closest('.menu-item-wrap').querySelector('.menu-dropdown');
+        const ok = await waitUntil(() => onScreen(box(dropdown))
+          && [...dropdown.querySelectorAll('.menu-item')].filter(shown).every(item => box(item).height >= MIN), 250);
+        if (!ok) badMenus.push(`${title.textContent.trim()} ${Math.round(box(dropdown).bottom)}`);
+        doc.body.click();
+      }
+      check(`${label}: menus fit and items suit a finger`, badMenus.length === 0, badMenus);
+
+      const badContext = [...doc.querySelectorAll('.office-context-menu')].filter(menu => {
+        const { left, top } = menu.style;
+        menu.hidden = false;
+        menu.style.left = '8px';
+        menu.style.top = '8px';
+        const fits = onScreen(box(menu)) && [...menu.querySelectorAll('.menu-item')].filter(shown).every(item => box(item).height >= MIN);
+        menu.hidden = true;
+        Object.assign(menu.style, { left, top });
+        return !fits;
+      }).map(menu => menu.id);
+      check(`${label}: context menus fit`, badContext.length === 0, badContext);
+
+      // Вікна показуємо лише для вимірювання, тому класи потім повертаємо.
+      const badDialogs = [];
+      for (const dialog of doc.querySelectorAll(':is(.modal-overlay, .modal) > :is(.modal-box, .modal-content)')) {
+        const overlay = dialog.parentElement;
+        const classes = overlay.className;
+        overlay.classList.remove('hidden');
+        overlay.classList.add('active');
+        dialog.style.animation = 'none';
+        const area = box(dialog);
+        const tight = [...dialog.querySelectorAll('button')].filter(node => shown(node) && box(node).height < MIN && !/swatch/.test(node.className));
+        const problems = [];
+        if (!onScreen(area)) problems.push('off screen');
+        if (viewport.width < 480 && area.width < viewport.width - 24) problems.push('narrow');
+        if (dialog.scrollWidth > dialog.clientWidth + 1) problems.push('overflow');
+        if (tight.length) problems.push(`small ${tight[0].id || tight[0].textContent.trim() || tight[0].title}`);
+        if (problems.length) badDialogs.push(`${overlay.id}: ${problems.join(', ')} ${Math.round(area.width)}×${Math.round(area.height)}`);
+        dialog.style.animation = '';
+        overlay.className = classes;
+      }
+      check(`${label}: dialogs fit the screen`, badDialogs.length === 0, badDialogs);
+
+      await checkPalettes(frame, service, viewport);
+    }
+
+    // Панель прокручується, тож список кольорів не має обрізатися нею — також і на комп'ютері.
+    async function checkPalettes(frame, service, viewport) {
+      const doc = frame.contentDocument;
+      const label = `${service} ${viewport.width}`;
+      const box = node => node.getBoundingClientRect();
+      const onScreen = area => area.width > 100 && area.left >= 0 && area.right <= viewport.width && area.top >= 0 && area.bottom <= viewport.height;
+      for (const toggle of doc.querySelectorAll('.palette-toggle')) {
+        toggle.scrollIntoView({ inline: 'center', block: 'nearest' });
+        toggle.click();
+        const palette = doc.getElementById(`${toggle.dataset.palette}Palette`);
+        const ok = await waitUntil(() => onScreen(box(palette))
+          && palette.contains(doc.elementFromPoint(box(palette).left + box(palette).width / 2, box(palette).bottom - 6)), 500);
+        check(`${label}: ${toggle.dataset.palette} palette opens on screen`, ok);
+        toggle.click();
+      }
+    }
+
+    async function run() {
+      await Promise.all([services.slice(0, 3), services.slice(3)].map(async group => {
+        for (const service of group) {
+          const frame = await loadEditor(service);
+          for (const viewport of viewports) {
+            resize(frame, viewport);
+            await waitForQuietDom(frame.contentDocument, 200, 3000);
+            await checkTouchLayout(frame, service, viewport);
+          }
+          if (service === 'slides') {
+            const doc = frame.contentDocument;
+            doc.querySelector('[data-action="show-templates"]').click();
+            check('slides: dialog shows its icon', /\boi-/.test(doc.querySelector('#modalIcon .oi')?.className || ''));
+            doc.getElementById('modalConfirm').click();
+          }
+          if (service === 'text') {
+            resize(frame, viewports[0]);
+            const page = frame.contentDocument.querySelector('.page').getBoundingClientRect();
+            check('text 360: a whole line of the page is visible', page.left >= 0 && page.left + page.width * .88 <= 360, [`${Math.round(page.left)}..${Math.round(page.right)}`]);
+          }
+          const desktop = { width: 1366, height: 768 };
+          resize(frame, desktop);
+          await waitForQuietDom(frame.contentDocument, 200, 3000);
+          await checkPalettes(frame, service, desktop);
+          frame.remove();
+        }
+      }));
+      if (failures.length) throw new Error(failures.join('\n'));
+      result.className = 'pass';
+      result.textContent = `${lines.join('\n')}\n\nPASSED`;
+      document.body.dataset.touchLayout = 'passed';
+    }
+
+    run().catch(error => {
+      result.className = 'fail';
+      result.textContent = `${String(error?.message || error)}`;
+      document.body.dataset.touchLayout = 'failed';
+    });
+  </script>
+</body>
+</html>

@@ -2,8 +2,7 @@
   'use strict';
 
   const STATUS_READY = 'Працює офлайн';
-  const STATUS_NOT_READY = 'Офлайн-режим ще не готовий';
-  const STATUS_CHECKING = 'Перевіряємо офлайн-режим…';
+  const STATUS_NOT_READY = 'Офлайн недоступний';
   const SAVE_SETTLE_MS = 700;
   const UPDATE_TIMEOUT_MS = 15000;
   const isEditor = () => !!document.body?.dataset.officeService;
@@ -44,9 +43,9 @@
   function renderStatus(state, details = '') {
     const badge = statusBadge();
     badge.dataset.state = state;
-    badge.textContent = state === 'ready'
-      ? STATUS_READY
-      : state === 'checking' ? STATUS_CHECKING : STATUS_NOT_READY;
+    // Поки триває перевірка, показувати нема чого: важливий лише результат.
+    badge.hidden = state === 'checking';
+    badge.textContent = state === 'ready' ? STATUS_READY : state === 'checking' ? '' : STATUS_NOT_READY;
     badge.title = details;
   }
 

@@ -444,7 +444,7 @@ foreach ($vendorFile in (Get-ChildItem -Path (Join-Path $Root 'vendor') -Recurse
   Assert-True ($noticesText -match "(?m)^\|[^\r\n]*``$([regex]::Escape($vendorPath))``[^\r\n]*``$vendorHash``") "${vendorPath}: version and SHA-256 must match THIRD_PARTY_NOTICES.md"
 }
 
-foreach ($removed in @('html2canvas', 'html2pdf', 'mammoth')) {
+foreach ($removed in @('html2canvas', 'html2pdf', 'mammoth', 'fontawesome')) {
   Assert-True (-not (Test-Path (Join-Path $Root "vendor/$removed"))) "vendor/${removed}: the library is no longer used and must not return"
 }
 
@@ -455,6 +455,21 @@ $productionJsFiles = Get-ChildItem -Path $Root -Recurse -File -Include '*.js' |
     # Робочі копії агентів (.claude\worktrees) і службові каталоги не є кодом продукту.
     $_.FullName -notmatch '\\\.(claude|git|wrangler)\\'
   }
+
+# Тексти інтерфейсу (OFFICE_UI_STANDARD.md): звертання на «ви», без жаргону розробки й вигуків.
+$informalPattern = '(?<!\p{L})(натисни|введи|обери|вибери|додай|виділи|перетягни|клікни|клацни|спробуй|створи|створюй|збережи|використовуй|почни|привіт|пілот\p{L}*)(?!\p{L})'
+$wordingFiles = @($productionJsFiles) + @(Get-ChildItem -Path $Root -Filter 'index.html') +
+  @('text', 'tables', 'slides', 'paint', 'vector', 'flowcharts' | ForEach-Object { Get-ChildItem -Path (Join-Path $Root $_) -Filter '*.html' })
+foreach ($wordingFile in $wordingFiles) {
+  $relativePath = $wordingFile.FullName.Substring($Root.Length).TrimStart('\', '/').Replace('\', '/')
+  $lineNumber = 0
+  foreach ($line in (Get-Content -Encoding UTF8 $wordingFile.FullName)) {
+    $lineNumber += 1
+    if ($line -match '^\s*(//|/?\*|<!--)') { continue }
+    $visible = $line -replace '\s//\s.*$', ''
+    if ($visible -match $informalPattern) { Assert-True $false "${relativePath}:${lineNumber}: informal wording '$($Matches[0])', see OFFICE_UI_STANDARD.md" }
+  }
+}
 
 $innerHtmlBaseline = 92
 $innerHtmlCount = 0
@@ -1662,7 +1677,7 @@ if (Test-Path $offlinePath) {
   Assert-True ($offline -match 'navigator\.serviceWorker\.register') "offline.js: service worker registration must remain enabled"
   Assert-True ($offline -match 'console\.error\(`Offline') "offline.js: technical registration/cache errors must be logged"
   Assert-True ($offline -match "CustomEvent\('office:offline-error'") "offline.js: failures must emit office:offline-error"
-  Assert-True ($offline -match "'Офлайн-режим ще не готовий'") "offline.js: incomplete caches need an explicit not-ready label"
+  Assert-True ($offline -match "'Офлайн недоступний'") "offline.js: incomplete caches need an explicit not-ready label"
   Assert-True ($offline -match "'Працює офлайн'") "offline.js: confirmed offline readiness needs an explicit ready label"
   Assert-True ($offline -match "postToWorker\(currentRegistration, 'CHECK_OFFLINE_STATUS'\)") "offline.js: ready UI must be based on Service Worker status"
   Assert-True ($offline -notmatch '\.catch\(\(\) => \{\s*\}\)') "offline.js: registration errors must not be swallowed silently"
@@ -1933,6 +1948,52 @@ if (Test-Path $toolbarPath) {
   $toolbar = Get-Content -Raw -Encoding UTF8 $toolbarPath
   Assert-True ($toolbar -notmatch "textNoColor[\s\S]{0,120}applyColor\('inherit'\)") "text/ui/toolbar.js: textNoColor must not also apply color: inherit after clearing color"
   Assert-True ($toolbar -notmatch "highlightNoColor[\s\S]{0,120}applyHighlight\('transparent'\)") "text/ui/toolbar.js: highlightNoColor must not also apply transparent highlight after clearing highlight"
+}
+
+# Пакет Б: нейтральна шапка й спокійні токени. Шапку описує лише shell-overrides.css.
+$tokens = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'UI_TOKENS.css')
+Assert-True ($tokens -match '--office-font-weight-ui:\s*400' -and $tokens -match '--office-font-weight-strong:\s*600') 'UI_TOKENS.css: interface weights must stay 400 / 600'
+Assert-True ($tokens -match '--office-radius-sm:\s*3px' -and $tokens -match '--office-radius-md:\s*4px' -and $tokens -match '--office-radius-lg:\s*6px') 'UI_TOKENS.css: radii must stay 3 / 4 / 6 px'
+Assert-True ($tokens -match '\.office-header\s*\{[^}]*background:\s*var\(--office-color-bg-header\)[^}]*border-bottom:[^;]*var\(--office-accent\)') 'UI_TOKENS.css: header must be neutral with an accent strip'
+Assert-True ($tokens -notmatch 'Nunito') 'UI_TOKENS.css: Nunito is not shipped, use the system font stack'
+foreach ($service in $services) {
+  $serviceName = $service.Path
+  $css = Get-Content -Raw -Encoding UTF8 (Join-Path $Root "$serviceName/style.css")
+  Assert-True ($css -notmatch '(?m)^\.app-header\s*\{') "$serviceName/style.css: header styles belong to shell-overrides.css"
+  $page = Get-Content -Raw -Encoding UTF8 (Join-Path $Root "$serviceName/index.html")
+  Assert-True ($page -match 'data-office-save-state' -and $page -match 'data-office-zoom ') "$serviceName/index.html: save state and zoom slider are required"
+}
+
+# Пакет В: один набір іконок (Lucide), кожна кнопка панелі має підказку, а базові команди — ще й клавіші.
+$iconCss = Join-Path $Root 'vendor/lucide/icons.css'
+$iconNames = @{}
+if (Test-Path $iconCss) {
+  [regex]::Matches((Get-Content -Raw -Encoding UTF8 $iconCss), '(?m)^\.oi-([a-z0-9-]+)\{') | ForEach-Object { $iconNames[$_.Groups[1].Value] = $true }
+}
+Assert-True ($iconNames.Count -gt 0) 'vendor/lucide/icons.css: icon set is missing'
+$usedIcons = @{}
+$iconFiles = @(Get-ChildItem -Path $Root -File | Where-Object { $_.Extension -in '.html', '.js', '.css' })
+foreach ($service in $services) { $iconFiles += Get-ChildItem -Path (Join-Path $Root $service.Path) -Recurse -File | Where-Object { $_.Extension -in '.html', '.js', '.css' } }
+foreach ($file in $iconFiles) {
+  $source = Get-Content -Raw -Encoding UTF8 $file.FullName
+  Assert-True ($source -notmatch 'fontawesome|\bfa[srb]?[ -](solid|regular|fa-)') "$($file.Name): Font Awesome was replaced by Lucide icons (class oi oi-name)"
+  foreach ($match in [regex]::Matches($source, '(?<![\w-])oi-([a-z0-9-]+)')) {
+    $usedIcons[$match.Groups[1].Value] = $true
+    Assert-True ($iconNames.ContainsKey($match.Groups[1].Value)) "$($file.Name): icon '$($match.Groups[1].Value)' is not in vendor/lucide/icons.css"
+  }
+}
+foreach ($name in $iconNames.Keys) { Assert-True ($usedIcons.ContainsKey($name)) "vendor/lucide/icons.css: icon '$name' is not used" }
+$shortcutTitles = @{ new = 'Ctrl\+N'; open = 'Ctrl\+O'; save = 'Ctrl\+S'; undo = 'Ctrl\+Z'; redo = 'Ctrl\+Y' }
+foreach ($service in $services) {
+  $page = Get-Content -Raw -Encoding UTF8 (Join-Path $Root "$($service.Path)/index.html")
+  foreach ($match in [regex]::Matches($page, '<button[^>]*class="(tb-btn|tb-action|tb-chip|rail-btn|header-btn)[^>]*>')) {
+    $tag = $match.Value
+    if ($tag -match 'id="tb-overflow') { continue }
+    Assert-True ($tag -match '\stitle="[^"]+"') "$($service.Path)/index.html: toolbar button needs a title: $tag"
+    if ($tag -match 'data-office-command="(new|open|save|undo|redo)"') {
+      Assert-True ($tag -match $shortcutTitles[$Matches[1]]) "$($service.Path)/index.html: title must show the shortcut: $tag"
+    }
+  }
 }
 
 if ($warnings.Count -gt 0) {

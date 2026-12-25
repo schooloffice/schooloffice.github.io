@@ -134,7 +134,7 @@ function chartFromSelection(bounds, readValue) {
   const { cMin, cMax, rMin, rMax } = bounds;
   if (rMin === rMax) {
     const values = [cMin, rMin, cMax, rMin];
-    if (!chartRangeCells(values).some(([c, r]) => chartValueNumber(readValue(c, r)) !== null)) return { error: 'Виділіть клітинки з числами!' };
+    if (!chartRangeCells(values).some(([c, r]) => chartValueNumber(readValue(c, r)) !== null)) return { error: 'Виділіть клітинки з числами.' };
     return { categories: null, series: [{ name: null, values }] };
   }
   const width = cMax - cMin + 1;
@@ -151,7 +151,7 @@ function chartFromSelection(bounds, readValue) {
     for (let r = dataStart; r <= rMax && !hasNumbers; r++) hasNumbers = chartValueNumber(readValue(c, r)) !== null;
     series.push({ name: header ? [c, rMin] : null, values: [c, dataStart, c, rMax] });
   }
-  if (!hasNumbers) return { error: 'Виділіть клітинки з числами!' };
+  if (!hasNumbers) return { error: 'Виділіть клітинки з числами.' };
   return { categories: hasCategories ? [cMin, dataStart, cMin, rMax] : null, series };
 }
 

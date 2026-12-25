@@ -696,11 +696,116 @@
     }, true);
   }
 
+  // Стан файлу біля назви документа. Поки новий документ не чіпали, не стверджуємо нічого (null).
+  // Чернетка в браузері — окрема річ: про неї каже підказка, а про збій — рядок стану.
+  function setSaveState(unsaved, { saved = false } = {}) {
+    const badge = qs('[data-office-save-state]');
+    if (badge && unsaved === null) {
+      delete badge.dataset.state;
+      badge.textContent = '';
+      badge.title = '';
+      return;
+    }
+    if (!badge || (!unsaved && !saved && !badge.dataset.state)) return;
+    const state = unsaved ? 'unsaved' : 'saved';
+    if (badge.dataset.state === state) return;
+    badge.dataset.state = state;
+    badge.textContent = unsaved ? 'Не збережено' : 'Збережено';
+    badge.title = unsaved
+      ? 'Останніх змін ще немає у файлі. Чернетка зберігається в цьому браузері.'
+      : 'Усі зміни є у файлі.';
+  }
+
+  // Повзунок масштабу в рядку стану. Редактор дає поточне значення й спосіб його змінити (у відсотках).
+  let zoomBinding = null;
+  function bindZoom({ get, set }) {
+    const slider = qs('.office-statusbar [data-office-zoom]');
+    if (!slider) return;
+    zoomBinding = { slider, get };
+    slider.addEventListener('input', () => set(Number(slider.value)));
+    qsa('[data-office-zoom-step]', slider.closest('.office-zoom')).forEach(button => {
+      button.addEventListener('click', () => set(Math.round(get() / 10) * 10 + Number(button.dataset.officeZoomStep)));
+    });
+    syncZoom();
+  }
+
+  function syncZoom() {
+    if (!zoomBinding) return;
+    const percent = Math.round(zoomBinding.get());
+    zoomBinding.slider.value = String(percent);
+    zoomBinding.slider.setAttribute('aria-valuetext', `${percent}%`);
+  }
+
+  // Меню живе в смузі, що прокручується, тож відкривається поверх сторінки (fixed): інакше смуга
+  // обрізала б його. Тримаємо меню під своїм пунктом і в межах вікна.
+  function placeMenu(menu) {
+    const title = menu.closest('.menu-item-wrap')?.querySelector('.menu-title');
+    if (!title) return;
+    const edge = 4;
+    const box = title.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    const left = Math.max(edge, Math.min(box.left, document.documentElement.clientWidth - width - edge));
+    const top = Math.max(edge, box.bottom + 2);
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.maxHeight = `${Math.max(120, Math.round(window.innerHeight - top - edge * 2))}px`;
+  }
+
+  function bindMenuPlacement(menubar) {
+    const placeOpen = () => qsa('.menu-dropdown.open', menubar).forEach(placeMenu);
+    new MutationObserver(placeOpen).observe(menubar, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    menubar.addEventListener('scroll', placeOpen, { passive: true });
+    window.addEventListener('scroll', placeOpen, { passive: true });
+    window.addEventListener('resize', placeOpen, { passive: true });
+  }
+
+  // Список кольорів на панелі: під своєю кнопкою, але в межах екрана.
+  function bindPalettePlacement(toolbar) {
+    const place = () => qsa('.palette-popover:not([hidden])', toolbar).forEach(palette => {
+      const button = palette.parentElement.querySelector('.palette-toggle');
+      if (!button) return;
+      const edge = 8;
+      const box = button.getBoundingClientRect();
+      const left = Math.min(box.left, document.documentElement.clientWidth - palette.offsetWidth - edge);
+      palette.style.left = `${Math.round(Math.max(edge, left))}px`;
+      palette.style.top = `${Math.round(box.bottom + 6)}px`;
+    });
+    new MutationObserver(place).observe(toolbar, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    toolbar.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place, { passive: true });
+  }
+
+  // Стрілки ‹ › по краях смуги: видно лише ту, у бік якої є що прокрутити (класи can-scroll-*).
+  function addScrollArrows(bar) {
+    const name = bar.classList.contains('office-menubar') ? 'меню' : 'панель';
+    ['left', 'right'].forEach(side => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'office-scroll-arrow';
+      button.dataset.side = side;
+      button.tabIndex = -1;
+      button.textContent = side === 'left' ? '‹' : '›';
+      button.setAttribute('aria-label', `Прокрутити ${name} ${side === 'left' ? 'ліворуч' : 'праворуч'}`);
+      // Фокус лишається в документі, тож виділення в редакторі не зникає.
+      button.addEventListener('mousedown', event => event.preventDefault());
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        const step = Math.max(80, bar.clientWidth - 80);
+        bar.scrollLeft += side === 'left' ? -step : step;
+      });
+      // Обидві в кінці DOM, щоб першим елементом смуги лишався її власний пункт; ліву ставить на місце CSS.
+      bar.append(button);
+    });
+  }
+
   function bindResponsiveToolbars() {
     const service = document.body?.dataset?.officeService;
-    if (!['text', 'slides'].includes(service)) return;
+    if (!service) return;
 
-    const toolbars = qsa('.office-toolbar.toolbar');
+    // Малюнок і Вектор мають вертикальну смугу інструментів, там прокручується лише меню.
+    const toolbars = qsa(['text', 'tables', 'slides', 'flowcharts'].includes(service)
+      ? '.office-menubar.menubar, .office-toolbar.toolbar'
+      : '.office-menubar.menubar');
     const activeSelector = '.active, [aria-pressed="true"], [aria-selected="true"]';
 
     const updateScrollState = toolbar => {
@@ -715,7 +820,7 @@
       if (!(tool instanceof Element) || !toolbar.contains(tool)) return;
       const toolbarRect = toolbar.getBoundingClientRect();
       const toolRect = tool.getBoundingClientRect();
-      const edgePadding = 28;
+      const edgePadding = 36;
       if (toolRect.left < toolbarRect.left + edgePadding) {
         toolbar.scrollLeft += toolRect.left - toolbarRect.left - edgePadding;
       } else if (toolRect.right > toolbarRect.right - edgePadding) {
@@ -739,23 +844,31 @@
     toolbars.forEach(toolbar => {
       if (toolbar.dataset.officeScrollEnhanced === 'true') return;
       toolbar.dataset.officeScrollEnhanced = 'true';
+      addScrollArrows(toolbar);
+      if (toolbar.classList.contains('office-menubar')) bindMenuPlacement(toolbar);
+      else bindPalettePlacement(toolbar);
       toolbar.addEventListener('scroll', () => updateScrollState(toolbar), { passive: true });
       toolbar.addEventListener('wheel', event => {
+        if (event.target.closest('.menu-dropdown, .palette-popover')) return;
         if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || toolbar.scrollWidth <= toolbar.clientWidth) return;
         event.preventDefault();
         toolbar.scrollLeft += event.deltaY;
       }, { passive: false });
-      toolbar.addEventListener('focusin', event => revealTool(toolbar, event.target));
-      toolbar.addEventListener('click', event => revealTool(toolbar, event.target.closest('button, select, input, [role="button"]')));
+      toolbar.addEventListener('focusin', event => revealTool(toolbar, event.target.closest('.menu-dropdown, .palette-popover') ? null : event.target));
+      toolbar.addEventListener('click', event => {
+        if (event.target.closest('.office-scroll-arrow, .menu-dropdown, .palette-popover')) return;
+        revealTool(toolbar, event.target.closest('button, select, input, [role="button"]'));
+      });
 
       const observer = new MutationObserver(records => {
         const activeTool = records
-          .map(record => record.target instanceof Element ? record.target.closest(activeSelector) : null)
+          .map(record => record.target instanceof Element && !record.target.closest('.menu-dropdown') ? record.target.closest(activeSelector) : null)
           .find(Boolean);
         // MutationObserver already runs after the class/ARIA change. Reveal now:
         // requestAnimationFrame can be throttled for a background editor iframe,
         // leaving the newly active control outside the mobile toolbar viewport.
-        if (activeTool) revealTool(toolbar, activeTool);
+        // У Таблицях кнопки підсвічуються за форматом вибраної клітинки, тож панель їздила б сама.
+        if (activeTool && service !== 'tables') revealTool(toolbar, activeTool);
         scheduleToolbarUpdate(() => updateScrollState(toolbar));
       });
       observer.observe(toolbar, {
@@ -767,7 +880,6 @@
       updateScrollState(toolbar);
       scheduleToolbarUpdate(() => {
         updateScrollState(toolbar);
-        revealTool(toolbar, toolbar.querySelector(activeSelector));
       });
     });
 
@@ -879,6 +991,9 @@
     announce,
     updateStatus,
     bindResponsiveToolbars,
+    setSaveState,
+    bindZoom,
+    syncZoom,
     isLargeTools,
     setLargeTools,
     toggleLargeTools

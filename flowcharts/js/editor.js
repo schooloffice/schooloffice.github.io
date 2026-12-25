@@ -99,7 +99,6 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const titleDisplay = document.getElementById('diagram-title-display');
   const fileNameEl = document.getElementById('fileName');
   const dirtyDotEl = document.getElementById('dirtyDot');
-  const savedBadgeEl = document.getElementById('savedBadge');
 
   if (!canvas || !canvasContainer || !svgLayer) {
     console.error('Flowchart editor: required DOM nodes are missing.');
@@ -114,7 +113,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   legacyDeleteButton?.remove();
 
   if (undoButton) {
-    undoButton.innerHTML = '<i class="fa-solid fa-rotate-left"></i>';
+    undoButton.innerHTML = '<i class="oi oi-undo-2"></i>';
     undoButton.setAttribute('aria-label', 'Скасувати');
     undoButton.title = 'Скасувати (Ctrl+Z)';
   }
@@ -195,7 +194,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const GRID_SIZE = 20;
   const AUTOSAVE_STORAGE_KEY = 'flowchart-designer-2-autosave';
 
-  const statusController = statusApi.createStatusController?.({ dirtyDotEl, savedBadgeEl }) || {};
+  const statusController = statusApi.createStatusController?.({ dirtyDotEl }) || {};
   const setDirty = statusController.setDirty || (() => {});
   const isDirty = statusController.isDirty || (() => false);
   const flashSavedBadge = statusController.flashSavedBadge || (() => {});
@@ -384,7 +383,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     computeConnectionGeometry,
     pointAlongPolyline,
     onSelectConnection: (connId) => selectConnection(connId),
-    onDuplicateConnection: () => showMessageModal('Ці фігури вже з\'єднані!'),
+    onDuplicateConnection: () => showMessageModal('Ці фігури вже з\'єднані.'),
     isPanGesture: (event) => panGestureCheck(event),
   }) || {};
   const removeConnectionDom = connectionsDom.removeConnectionDom || (() => {});
@@ -545,7 +544,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   function selectAllShapes() {
     const elements = state.shapes.map((shape) => document.getElementById(shape.id)).filter(Boolean);
     if (!elements.length) {
-      showMessageModal('Спочатку додай хоча б один блок.');
+      showMessageModal('Спочатку додайте хоча б один блок.');
       return;
     }
     clearConnectionSelection(false);
@@ -654,6 +653,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     updateConnectionBar,
   }) || {};
   const setZoom = viewport.setZoom || (() => {});
+  window.OfficeUI?.bindZoom({ get: () => state.scale * 100, set: percent => setZoom(percent / 100) });
   const fitToBounds = viewport.fitToBounds || (() => false);
   const isOnBackground = viewport.isOnBackground || ((target) => target === canvas || target === canvasContainer || target === svgLayer);
   panGestureCheck = viewport.isPanGesture || panGestureCheck;
@@ -662,7 +662,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   // ================= FIT / FOCUS =================
   function fitDiagram() {
     if (state.shapes.length === 0) {
-      showMessageModal('Спочатку додай хоча б один блок.');
+      showMessageModal('Спочатку додайте хоча б один блок.');
       return;
     }
     const bounds = computeShapesBounds();
@@ -864,7 +864,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
       return;
     }
     if (!state.shapes.length) {
-      showMessageModal('Спочатку додай хоча б один блок.');
+      showMessageModal('Спочатку додайте хоча б один блок.');
       return;
     }
     try {
@@ -909,7 +909,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const downloadProjectJson = projectBridge?.downloadProjectJson || function noopDownloadProjectJson() {};
   const saveProjectAs = projectBridge?.saveProjectAs || (() => {});
   const getImportErrorMessage = projectBridge?.getImportErrorMessage || function defaultGetImportErrorMessage() {
-    return 'Не вдалося відкрити проєкт. Перевір файл .artflow.';
+    return 'Не вдалося відкрити проєкт. Перевірте файл .artflow.';
   };
   const importProjectData = projectBridge?.importProjectData || function noopImportProjectData() {};
   const openProjectFilePicker = projectBridge?.openProjectFilePicker || function fallbackOpenProjectFilePicker() {

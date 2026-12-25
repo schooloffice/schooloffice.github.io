@@ -128,7 +128,7 @@
       toolbar.scrollLeft = 0;
       await waitUntil(() => toolbar.scrollLeft === 0 && !toolbar.classList.contains('can-scroll-left'), 2000);
       const lastTool = [...toolbar.querySelectorAll('button:not([hidden]), select:not([hidden]), input:not([hidden])')]
-        .filter(tool => tool.getClientRects().length > 0)
+        .filter(tool => tool.getClientRects().length > 0 && !tool.classList.contains('office-scroll-arrow'))
         .at(-1);
       const isRevealed = () => {
         const toolbarBox = toolbar.getBoundingClientRect();
@@ -143,6 +143,83 @@
       const toolRevealed = toolRect.width > 0 && toolRect.left >= toolbarRect.left - 2 && toolRect.right <= toolbarRect.right + 2;
       const toolDetails = toolRevealed ? '' : ` (${lastTool.getAttribute('data-action') || lastTool.id || lastTool.tagName}; scroll ${Math.round(toolbar.scrollLeft)}/${Math.round(toolbar.scrollWidth - toolbar.clientWidth)}; rect ${Math.round(toolRect.left)}..${Math.round(toolRect.right)})`;
       check(`${service} mobile: active tool is revealed${toolDetails}`, toolRevealed);
+    }
+
+    // Панелі й головне меню на телефоні: один рядок, кнопки не накладаються, стрілки ‹ › прокручують.
+    async function checkNarrowBars(service) {
+      const frame = await loadEditor(service, { width: 360, height: 740 });
+      try {
+        const doc = frame.contentDocument;
+        const win = frame.contentWindow;
+        const shown = node => node.getClientRects().length > 0 && win.getComputedStyle(node).visibility !== 'hidden';
+        const controls = [...doc.querySelectorAll('.office-toolbar.toolbar :is(button, select, input)')]
+          .filter(node => shown(node) && !node.classList.contains('office-scroll-arrow'));
+        const clashes = [];
+        controls.forEach((first, index) => controls.slice(index + 1).forEach(second => {
+          if (first.contains(second) || second.contains(first)) return;
+          const a = first.getBoundingClientRect();
+          const b = second.getBoundingClientRect();
+          if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+            clashes.push(`${first.title || first.id}×${second.title || second.id}`);
+          }
+        }));
+        check(`${service} 360: toolbar controls do not overlap${clashes.length ? ` (${clashes.slice(0, 4).join(', ')})` : ''}`, clashes.length === 0);
+
+        const menubar = doc.querySelector('.office-menubar');
+        const tops = new Set([...menubar.querySelectorAll('.menu-title')].map(node => Math.round(node.getBoundingClientRect().top)));
+        check(`${service} 360: menu stays in one row`, tops.size === 1);
+
+        const bars = [menubar];
+        if (['text', 'tables', 'slides', 'flowcharts'].includes(service)) bars.push(doc.querySelector('.office-toolbar.toolbar'));
+        for (const bar of bars) {
+          const label = `${service} 360: ${bar === menubar ? 'menu' : 'toolbar'}`;
+          const arrow = side => bar.querySelector(`:scope > .office-scroll-arrow[data-side="${side}"]`);
+          const overflows = bar.scrollWidth > bar.clientWidth + 2;
+          if (bar !== menubar) check(`${label} scrolls`, overflows);
+          if (!overflows) {
+            check(`${label} has no arrows when everything fits`, !arrow('left') || (!shown(arrow('left')) && !shown(arrow('right'))));
+            continue;
+          }
+          bar.scrollLeft = 0;
+          await waitUntil(() => arrow('right') && shown(arrow('right')) && !shown(arrow('left')), 2000);
+          check(`${label} shows only the right arrow at the start`, !!arrow('right') && shown(arrow('right')) && !shown(arrow('left')));
+          check(`${label} arrows are labelled and skipped by Tab`, ['left', 'right'].every(side => arrow(side).tabIndex === -1 && /Прокрутити/.test(arrow(side).getAttribute('aria-label') || '')));
+          const box = arrow('right').getBoundingClientRect();
+          check(`${label} right arrow sits at the edge`, box.right <= 364 && box.right >= 340 && doc.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('.office-scroll-arrow') === arrow('right'));
+          arrow('right').click();
+          check(`${label} right arrow scrolls`, await waitUntil(() => bar.scrollLeft >= Math.min(40, bar.scrollWidth - bar.clientWidth - 2) && shown(arrow('left')), 3000));
+          for (let step = 0; step < 12 && shown(arrow('right')); step += 1) {
+            const before = bar.scrollLeft;
+            arrow('right').click();
+            await waitUntil(() => bar.scrollLeft > before + 1, 1500);
+            await wait(60);
+          }
+          check(`${label} right arrow disappears at the end`, await waitUntil(() => !shown(arrow('right')), 2000));
+        }
+
+        const lastTitle = [...menubar.querySelectorAll('.menu-title')].at(-1);
+        lastTitle.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+        await wait(120);
+        lastTitle.click();
+        const dropdown = doc.querySelector(`.menu-dropdown[data-menu="${lastTitle.dataset.menu}"]`);
+        const inside = () => {
+          const box = dropdown.getBoundingClientRect();
+          return box.width > 100 && box.left >= 0 && box.right <= 360 && box.bottom <= 740
+            && dropdown.contains(doc.elementFromPoint(box.left + box.width / 2, box.top + 16));
+        };
+        check(`${service} 360: last menu opens fully on screen`, await waitUntil(inside, 2000));
+      } finally {
+        frame.remove();
+      }
+    }
+
+    function checkWideBars(doc, service) {
+      const arrows = [...doc.querySelectorAll('.office-menubar > .office-scroll-arrow')];
+      check(`${service} 1366: menu has no arrows`, arrows.every(node => node.getClientRects().length === 0));
+      doc.querySelectorAll('.office-toolbar.toolbar').forEach(bar => {
+        const visible = [...bar.querySelectorAll(':scope > .office-scroll-arrow')].some(node => node.getClientRects().length > 0);
+        check(`${service} 1366: toolbar arrows only when it overflows`, visible === (bar.dataset.officeScrollEnhanced === 'true' && bar.scrollWidth > bar.clientWidth + 2));
+      });
     }
 
     async function checkDrawingDrawer(doc, service, viewport) {
@@ -204,6 +281,7 @@
     }
 
     async function run() {
+      for (const service of [...services, 'tables']) await checkNarrowBars(service);
       for (const viewport of viewports) {
         for (const service of services) {
           const frame = await loadEditor(service, viewport);
@@ -222,6 +300,7 @@
             if (service === 'text' || service === 'slides') await checkToolbar(doc, service, viewport);
             if (service === 'paint' || service === 'vector') await checkDrawingDrawer(doc, service, viewport);
             if (service === 'flowcharts') checkFlowcharts(doc, viewport);
+            if (viewport.width === 1366) checkWideBars(doc, service);
           } finally {
             frame.remove();
           }

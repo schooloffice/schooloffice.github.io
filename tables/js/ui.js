@@ -41,7 +41,7 @@ function closeModal(id) {
 
 // ---- Контекстне меню клітинок ----
 function pasteFromContextMenu() {
-  const hint = 'Браузер не дозволив вставлення з меню. Натисни Ctrl+V.';
+  const hint = 'Браузер не дозволив вставлення з меню. Натисніть Ctrl+V.';
   if (!navigator.clipboard?.readText) { announce(hint); return; }
   navigator.clipboard.readText()
     .then(text => { if (text) pasteToGrid(text, active.c, active.r); })
@@ -172,6 +172,7 @@ function restoreUiState() {
   const ui = safeParseJSON(safeGetItem(UI_STORAGE_KEY), {});
   if (ui && ui.zoom) setZoom(Number(ui.zoom));
   else setZoom(100);
+  window.OfficeUI?.bindZoom({ get: () => currentZoom, set: setZoom });
 }
 
 function initFileNameUi() {
@@ -192,7 +193,7 @@ function editWorkbookName() {
   workbookName = normalizeFileName(next);
   updateFileNameUi();
   persistStateToStorage();
-  setDirty(true, 'Назву змінено');
+  setDirty(true);
 }
 
 function initMenusAndToolbar() {
