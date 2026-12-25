@@ -426,8 +426,9 @@ foreach ($file in $requiredRootFiles) {
   Assert-True (Test-Path (Join-Path $Root $file)) "Missing required root standard file: $file"
 }
 
-$html2PdfLicensePath = Join-Path $Root 'vendor/html2pdf/html2pdf.bundle.min.js.LICENSE.txt'
-Assert-True (Test-Path $html2PdfLicensePath) "vendor/html2pdf: missing companion LICENSE notice referenced by html2pdf.bundle.min.js"
+foreach ($removed in @('html2canvas', 'html2pdf', 'mammoth')) {
+  Assert-True (-not (Test-Path (Join-Path $Root "vendor/$removed"))) "vendor/${removed}: the library is no longer used and must not return"
+}
 
 $productionJsFiles = Get-ChildItem -Path $Root -Recurse -File -Include '*.js' |
   Where-Object {
@@ -990,6 +991,7 @@ Assert-True ($browserSmokeStarters -match 'starters-a-behavior\.html' -and $brow
 Assert-True ($vectorApp -match 'pushUndo\(\);\s*restorePayload\(parsed\.payload\);') 'vector/js/app.js: imported SVG must replace the drawing as one undoable step after confirmation'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'sw.js')) -match "'\./vector/js/svg-import\.js'") 'sw.js: svg-import.js must be cached for offline use'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-svg-import-behavior\.html') 'tests/run-browser-smoke.ps1: Vector SVG import smoke page must run'
+Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-grouping-behavior\.html') 'tests/run-browser-smoke.ps1: Vector grouping smoke page must run'
 
 $flowchartsIndexPath = Join-Path $Root 'flowcharts/index.html'
 if (Test-Path $flowchartsIndexPath) {
@@ -1434,15 +1436,16 @@ if (Test-Path $textIndexPath) {
 
 $textStylePath = Join-Path $Root 'text/style.css'
 $textDocxPath = Join-Path $Root 'text/formats/docx.js'
+$docxImport = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'text/formats/docx-import.js')
 if ((Test-Path $textStylePath) -and (Test-Path $textDocxPath)) {
   $textStyle = Get-Content -Raw -Encoding UTF8 $textStylePath
   $textDocx = Get-Content -Raw -Encoding UTF8 $textDocxPath
   # C2(а): розрив сторінки не додає зайвої сторінки в друку й переноситься в DOCX.
   Assert-True ($textStyle -match '@media print[\s\S]*hr\[style\*="break-after"\][\s\S]*?break-after:\s*auto\s*!important') 'text/style.css: print must neutralize the inline break of a page break'
-  Assert-True ($textDocx -match 'new PageBreak\(\)' -and $textDocx -match "breakType === 'page'") 'text/formats/docx.js: page breaks must be exported and imported'
+  Assert-True ($textDocx -match 'new PageBreak\(\)' -and $docxImport -match 'break-after: ?page') 'text/formats: page breaks must be exported and imported'
   # C2(б): колонтитули не є абзацами: на екрані — окремий шар аркуша, у друку — поля @page, у DOCX — Header/Footer.
   Assert-True ($textStyle -match '@media print[\s\S]*\.page-chrome\s*\{\s*display:\s*none') 'text/style.css: print must hide the screen header/footer layer'
-  Assert-True ($textDocx -match 'PageNumber\.CURRENT' -and $textDocx -match 'word\\/\(header\|footer\)') 'text/formats/docx.js: header/footer must be exported and flagged on import'
+  Assert-True ($textDocx -match 'PageNumber\.CURRENT' -and $docxImport -match '\$\{kind\}Reference') 'text/formats: header/footer must be exported and imported'
   $textPagePath = Join-Path $Root 'text/ui/page.js'
   if (Test-Path $textPagePath) {
     $textPage = Get-Content -Raw -Encoding UTF8 $textPagePath
@@ -1460,7 +1463,7 @@ if ((Test-Path $textStylePath) -and (Test-Path $textDocxPath)) {
   if (Test-Path $textSanitizePath) {
     Assert-True ($textSanitize -match "'data-art-section'") 'text/core/sanitize.js: section settings must survive sanitizing'
   }
-  Assert-True ($textDocx -match "hasAttribute\('data-art-section'\)" -and $textDocx -match '<w:sectPr') 'text/formats/docx.js: section breaks must export as Word sections and be flagged on import'
+  Assert-True ($textDocx -match "hasAttribute\('data-art-section'\)" -and $docxImport -match 'sectPr') 'text/formats: section breaks must export as Word sections and be imported'
   if (Test-Path $textPagePath) {
     Assert-True ($textPage -match 'function setSectionPrintPages' -and $textPage -match 'function normalizeSettings') 'text/ui/page.js: sections must print as named pages with validated settings'
   }
@@ -1475,7 +1478,7 @@ if ((Test-Path $textStylePath) -and (Test-Path $textDocxPath)) {
     Assert-True ($textPage -match 'function _printTextWidth') 'text/ui/page.js: printed pages must get an exact text width in centimetres'
     Assert-True ($textPage -match 'Math\.min\(\.\.\.widths\)' -and $textPage -match '\.pages-wrap, #editor\.document-editor \{ width:') 'text/ui/page.js: with sections every printed page and the page stack must use the narrowest section text width, or Chrome scales the whole print down'
   }
-  Assert-True ($textDocx -match 'column:\s*\{\s*count:\s*columns' -and $textDocx -match 'w:cols') 'text/formats/docx.js: columns must export as Word section columns and be flagged on import'
+  Assert-True ($textDocx -match 'column:\s*\{\s*count:\s*columns' -and $docxImport -match "'cols'") 'text/formats: columns must export as Word section columns and be imported'
 }
 
 # 1.2: власне читання DOCX — з межами, без DTD і зовнішніх ресурсів, результат через санітайзер.
@@ -1485,7 +1488,7 @@ foreach ($limit in @('MAX_ENTRIES', 'MAX_TOTAL_BYTES', 'MAX_XML_BYTES', 'MAX_COM
 }
 Assert-True ($docxImport -match 'DOCTYPE\|ENTITY') 'text/formats/docx-import.js: DTD and entities must be rejected'
 Assert-True ($docxImport -notmatch 'fetch\(|XMLHttpRequest') 'text/formats/docx-import.js: the importer must not load external resources'
-Assert-True ($textDocx -match 'ArtSanitize\.clean\(own\.html\)' -and $textDocx -match 'error\?\.safety') 'text/formats/docx.js: imported DOCX must be sanitized and unsafe files must not reach the fallback'
+Assert-True ($textDocx -match 'ArtSanitize\.clean\(own\.html\)' -and $textDocx -notmatch 'mammoth') 'text/formats/docx.js: imported DOCX must be sanitized and have no second reader'
 
 $textHistoryPath = Join-Path $Root 'text/core/history.js'
 if (Test-Path $textHistoryPath) {
@@ -1776,8 +1779,8 @@ $docxAdapter = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'text/formats/do
 Assert-True ($docxAdapter -match 'function _wordHighlight') 'text/formats/docx.js: highlight colours must map to named Word highlights'
 Assert-True ($docxAdapter -notmatch "backgroundColor \? 'yellow'") 'text/formats/docx.js: every highlight must not collapse to yellow'
 Assert-True ($docxAdapter -match 'HORIZONTAL_RULE_STYLE_ID') 'text/formats/docx.js: horizontal rule must be exported as a bordered paragraph style'
-Assert-True ($docxAdapter -match '"u => u"') 'text/formats/docx.js: underline must survive the .docx import'
-Assert-True ($docxAdapter -match "p\[style-name='Horizontal Rule'\] => hr") 'text/formats/docx.js: the exported rule style must map back to <hr>'
+Assert-True ($docxImport -match "'u'") 'text/formats/docx-import.js: underline must survive the .docx import'
+Assert-True ($docxImport -match 'HorizontalRule') 'text/formats/docx-import.js: the exported rule style must map back to <hr>'
 $docxDetailsSmoke = Join-Path $Root 'tests/text-docx-details-behavior.html'
 Assert-True (Test-Path $docxDetailsSmoke) 'tests/text-docx-details-behavior.html: the .docx details smoke page is required'
 Assert-True ($browserSmokeRunner -match 'text-docx-details-behavior.html') 'tests/run-browser-smoke.ps1: the .docx details smoke page must run'

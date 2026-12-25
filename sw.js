@@ -183,32 +183,26 @@ const ALL_LOCAL_ASSETS = [
   './vendor/fontawesome/css/all.min.css',
   './vendor/fontawesome/webfonts/fa-regular-400.woff2',
   './vendor/fontawesome/webfonts/fa-solid-900.woff2',
-  './vendor/html2canvas/html2canvas.min.js',
-  './vendor/html2pdf/html2pdf.bundle.min.js',
-  './vendor/mammoth/mammoth.browser.min.js',
   './vendor/pptxgenjs/LICENSE',
   './vendor/pptxgenjs/pptxgen.bundle.js'
 ];
 
 const TEXT_VENDOR_ASSETS = new Set([
   './vendor/docx/index.umd.js',
-  './vendor/dompurify/purify.min.js',
-  './vendor/mammoth/mammoth.browser.min.js'
+  './vendor/dompurify/purify.min.js'
 ]);
 const TABLES_VENDOR_ASSETS = new Set(['./vendor/chartjs/chart.umd.js']);
 const SLIDES_VENDOR_ASSETS = new Set([
-  './vendor/html2pdf/html2pdf.bundle.min.js',
   './vendor/pptxgenjs/LICENSE',
   './vendor/pptxgenjs/pptxgen.bundle.js'
 ]);
-const FLOWCHARTS_VENDOR_ASSETS = new Set(['./vendor/html2canvas/html2canvas.min.js']);
 
 const TEXT_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./text/') || TEXT_VENDOR_ASSETS.has(asset));
 const TABLES_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./tables/') || TABLES_VENDOR_ASSETS.has(asset));
 const SLIDES_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./slides/') || SLIDES_VENDOR_ASSETS.has(asset));
 const PAINT_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./paint/'));
 const VECTOR_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./vector/'));
-const FLOWCHARTS_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./flowcharts/') || FLOWCHARTS_VENDOR_ASSETS.has(asset));
+const FLOWCHARTS_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./flowcharts/'));
 const EDITOR_ASSET_SET = new Set([
   ...TEXT_ASSETS,
   ...TABLES_ASSETS,
