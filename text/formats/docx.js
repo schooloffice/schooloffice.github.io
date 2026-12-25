@@ -12,139 +12,24 @@ const ArtDocx = (() => {
   };
   const DEFAULT_MARGINS_CM = { top: 2, right: 1.5, bottom: 2, left: 3 };
   const CM_TO_TWIPS = 1440 / 2.54;
-  // document.xml більшого розміру не розпаковуємо лише заради підрахунку розділів.
-  const MAX_SECTION_SCAN_BYTES = 64 * 1024 * 1024;
 
-  // Основний шлях — власне читання (formats/docx-import.js). Якщо файл побудовано незвично й воно
-  // не впоралося, текст відкриває Mammoth без частини оформлення. Небезпечний файл не відкриваємо зовсім.
+  // Читає власний імпортер (formats/docx-import.js). Файл, з яким він не впорався, не відкриваємо:
+  // виняток доходить до редактора раніше, ніж той змінює відкритий документ.
   async function importDocx(file) {
-    let own = null;
+    let own;
     try {
       own = await ArtDocxImport.read(await file.arrayBuffer());
     } catch (error) {
-      if (error?.safety) throw new Error('Не вдалося прочитати .docx: ' + error.message);
+      const reason = error?.name === 'DocxImportError' ? error.message
+        : 'файл пошкоджено або збережено незвично. Відкрийте його у Word і збережіть ще раз як .docx';
+      throw new Error(`Не вдалося прочитати .docx: ${reason}.`);
     }
-    if (!own) return _importWithMammoth(file);
     const html = ArtSanitize.clean(own.html);
     _validateConvertedHtml(html);
     return {
       html,
       meta: { format: 'docx', fileName: file.name, warnings: [], notices: own.notices, page: own.page, headerFooter: own.headerFooter }
     };
-  }
-
-  function _importWithMammoth(file) {
-    if (typeof mammoth === 'undefined') return Promise.reject(new Error('Бібліотека mammoth.js не завантажена'));
-    return new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = async () => {
-        try {
-          const directory = _zipDirectory(fr.result);
-          const notices = ['Файл відкрито спрощено: шрифти, розміри, вирівнювання, відступи й інтервали не перенесено.'];
-          if (directory.some(entry => /^word\/(header|footer)\d*\.xml$/i.test(entry.name))) {
-            notices.push('Колонтитули й номери сторінок із цього .docx не переносяться в ПЛЮС Текст. Задайте їх заново: «Вставка → Колонтитули й номери сторінок».');
-          }
-          const documentXml = await _documentXml(fr.result, directory);
-          if ((documentXml.match(/<w:sectPr[\s>/]/g) || []).length > 1) {
-            notices.push('Розділи з власною орієнтацією, папером чи полями з цього .docx не переносяться в ПЛЮС Текст: документ відкрито одним розділом. Розриви розділів додайте заново: «Вставка → Розрив розділу».');
-          }
-          if (/<w:cols\b[^>]*w:num="(?:[2-9]|\d{2,})"/.test(documentXml)) {
-            notices.push('Колонки з цього .docx не переносяться в ПЛЮС Текст: текст відкрито в одну колонку. Колонки задає «Файл → Налаштування сторінки».');
-          }
-          // Mammoth переносить накреслення, але не кольори й не оформлення таблиць.
-          // Про втрату чесніше сказати одразу, ніж лишити учня шукати різницю очима.
-          if (/<w:color\b[^>]*w:val="(?!auto)/.test(documentXml) || /<w:highlight\b/.test(documentXml)) {
-            notices.push('Кольори тексту й виділення з цього .docx не переносяться в ПЛЮС Текст: текст відкрито звичайним. Колір і виділення задають кнопки на панелі.');
-          }
-          if (/<w:tbl>/.test(documentXml) && /<w:(?:tcW|tblW)\b[^>]*w:type="(?:dxa|pct)"[^>]*w:w="(?!0")/.test(documentXml)) {
-            notices.push('Ширини колонок і заливку клітинок таблиць із цього .docx не перенесено: таблиці відкрито з рівними колонками. Ширину змінює «Таблиця → Колонка ширша/вужча».');
-          }
-          const result = await mammoth.convertToHtml({ arrayBuffer: fr.result }, {
-            styleMap: [
-              "p[style-name='Heading 1'] => h1:fresh",
-              "p[style-name='Heading 2'] => h2:fresh",
-              "p[style-name='Heading 3'] => h3:fresh",
-              "p[style-name='Заголовок 1'] => h1:fresh",
-              "p[style-name='Заголовок 2'] => h2:fresh",
-              "p[style-name='Заголовок 3'] => h3:fresh",
-              // Mammoth за замовчуванням відкидає підкреслення; для редактора це звичайне форматування.
-              "u => u",
-              // Горизонтальна лінія редактора йде в .docx абзацом зі стилем «Horizontal Rule»
-              // і нижньою межею. Word показує лінію, а тут вона повертається як <hr>.
-              "p[style-name='Horizontal Rule'] => hr:fresh"
-            ],
-            // Розрив сторінки Word → позначка в тексті → явний розрив редактора (_mapPageBreaks).
-            // styleMap тут не підходить: у цій версії Mammoth правило br[type='page']
-            // застосовується й до звичайних розривів рядка.
-            transformDocument: mammoth.transforms?.run ? mammoth.transforms.run(_markPageBreaks) : undefined
-          });
-          const html = ArtSanitize.clean(_mapPageBreaks(result.value));
-          _validateConvertedHtml(html);
-          resolve({ html, meta: { format: 'docx', fileName: file.name, warnings: result.messages || [], notices } });
-        } catch (e) {
-          reject(new Error('Не вдалося прочитати .docx: ' + (e.message || e)));
-        }
-      };
-      fr.onerror = () => reject(new Error('Не вдалося прочитати файл'));
-      fr.readAsArrayBuffer(file);
-    });
-  }
-
-  // Mammoth не читає колонтитулів і розділів. Центральний каталог ZIP дає імена частин
-  // (їх видно без розпакування), спосіб стиснення, розміри й зсув локального заголовка.
-  function _zipDirectory(buffer) {
-    const entries = [];
-    try {
-      const view = new DataView(buffer);
-      const bytes = buffer.byteLength;
-      const decoder = new TextDecoder();
-      for (let end = bytes - 22; end >= Math.max(0, bytes - 65557); end -= 1) {
-        if (view.getUint32(end, true) !== 0x06054b50) continue;
-        const count = view.getUint16(end + 10, true);
-        let offset = view.getUint32(end + 16, true);
-        for (let index = 0; index < count && offset + 46 <= bytes; index += 1) {
-          if (view.getUint32(offset, true) !== 0x02014b50) break;
-          const nameLength = view.getUint16(offset + 28, true);
-          if (offset + 46 + nameLength > bytes) break;
-          entries.push({
-            name: decoder.decode(new Uint8Array(buffer, offset + 46, nameLength)),
-            method: view.getUint16(offset + 10, true),
-            compressedSize: view.getUint32(offset + 20, true),
-            size: view.getUint32(offset + 24, true),
-            localOffset: view.getUint32(offset + 42, true)
-          });
-          offset += 46 + nameLength + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
-        }
-        break;
-      }
-    } catch {
-      // Пошкоджений каталог: Mammoth сам повідомить про помилку формату.
-    }
-    return entries;
-  }
-
-  async function _zipEntryText(buffer, entry) {
-    const view = new DataView(buffer);
-    if (entry.localOffset + 30 > buffer.byteLength) return '';
-    const start = entry.localOffset + 30 + view.getUint16(entry.localOffset + 26, true) + view.getUint16(entry.localOffset + 28, true);
-    if (start + entry.compressedSize > buffer.byteLength) return '';
-    const bytes = new Uint8Array(buffer, start, entry.compressedSize);
-    if (entry.method === 0) return new TextDecoder().decode(bytes);
-    if (entry.method !== 8 || typeof DecompressionStream !== 'function') return '';
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Response(stream).text();
-  }
-
-  // document.xml для підрахунку розділів (w:sectPr) і колонок (w:cols); порожній рядок, якщо
-  // частина завелика чи не розпаковується.
-  async function _documentXml(buffer, directory) {
-    const entry = directory.find(item => item.name === 'word/document.xml');
-    if (!entry || entry.size > MAX_SECTION_SCAN_BYTES) return '';
-    try {
-      return await _zipEntryText(buffer, entry);
-    } catch {
-      return '';
-    }
   }
 
   // Налаштування розділу з data-art-section: «орієнтація розмір top right bottom left» (см).
@@ -164,55 +49,6 @@ const ArtDocx = (() => {
       margins,
       columns: values[4] !== undefined && Number.isFinite(columnsValue) && columnsValue >= 1 ? Math.min(3, columnsValue) : 1
     };
-  }
-
-  // Позначка розриву сторінки: невидимі роздільники навколо тексту, якого немає в документах.
-  const PAGE_BREAK_MARKER = `${String.fromCharCode(0x2063)}ART-PAGE-BREAK${String.fromCharCode(0x2063)}`;
-
-  function _markPageBreaks(run) {
-    const children = (run.children || []).map(child => (
-      child.type === 'break' && child.breakType === 'page' ? { type: 'text', value: PAGE_BREAK_MARKER } : child
-    ));
-    return { ...run, children };
-  }
-
-  // Абзац із позначкою ділимо в її місці: текст до — свій абзац, далі явний розрив редактора
-  // (форма, що проходить санітайзер), текст після — новий абзац того ж типу. Порожні половини
-  // прибираємо. Розрив усередині таблиці чи списку Word не переносимо — лише знімаємо позначку.
-  function _mapPageBreaks(html) {
-    const template = document.createElement('template');
-    template.innerHTML = html;
-    const root = template.content;
-    const owner = root.ownerDocument;
-    const splittable = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE']);
-    const findMarker = () => {
-      const walker = owner.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        if (node.data.includes(PAGE_BREAK_MARKER)) return node;
-      }
-      return null;
-    };
-
-    for (let marker = findMarker(), guard = 0; marker && guard < MAX_IMPORTED_DOM_NODES; marker = findMarker(), guard += 1) {
-      const offset = marker.data.indexOf(PAGE_BREAK_MARKER);
-      marker.deleteData(offset, PAGE_BREAK_MARKER.length);
-      let block = marker.parentNode;
-      while (block && block.parentNode !== root) block = block.parentNode;
-      if (!block || block.nodeType !== Node.ELEMENT_NODE || !splittable.has(block.tagName)) continue;
-
-      const after = owner.createRange();
-      after.setStart(marker, offset);
-      after.setEnd(block, block.childNodes.length);
-      const tail = block.cloneNode(false);
-      tail.appendChild(after.extractContents());
-      const pageBreak = owner.createElement('hr');
-      pageBreak.setAttribute('style', 'break-after: page;');
-      block.after(pageBreak);
-      if ((tail.textContent || '').trim() || tail.querySelector('img')) pageBreak.after(tail);
-      if (!(block.textContent || '').trim() && !block.querySelector('img')) block.remove();
-    }
-    return template.innerHTML;
   }
 
   function _validateConvertedHtml(html) {
@@ -324,7 +160,7 @@ const ArtDocx = (() => {
         strike: fmt.strike || ['s','strike'].includes(tag),
         font: _fontName(node.style.fontFamily) || fmt.font,
         position: ['super', 'sub'].includes(node.style.verticalAlign) ? node.style.verticalAlign : fmt.position,
-        size: _ptToHalfPt(node.style.fontSize) || fmt.size,
+        size: _cssToHalfPoints(node.style.fontSize) || fmt.size,
         color: _cssColorToHex(node.style.color) || fmt.color,
         highlight: _wordHighlight(node.style.backgroundColor) || fmt.highlight
       };
@@ -688,13 +524,14 @@ const ArtDocx = (() => {
     return fill ? { fill } : undefined;
   }
 
-  function _ptToHalfPt(pt) { const m = /([\d.]+)pt/.exec(pt || ''); return m ? Math.round(parseFloat(m[1]) * 2) : undefined; }
+  function _cssToHalfPoints(value) { const m = /^([\d.]+)(pt|px)$/.exec(value || ''); return m ? Math.round(parseFloat(m[1]) * (m[2] === 'pt' ? 2 : 1.5)) : undefined; }
   function _alignment(value) { return ({ center: docx.AlignmentType.CENTER, right: docx.AlignmentType.RIGHT, justify: docx.AlignmentType.JUSTIFIED }[value] || docx.AlignmentType.LEFT); }
+  // Шість шістнадцяткових цифр без «#»; прозорий колір кольором не є.
   function _cssColorToHex(color) {
     if (!color) return undefined;
     if (/^#([0-9a-f]{6})$/i.test(color)) return color.slice(1);
-    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(color);
-    if (!rgb) return undefined;
+    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?/i.exec(color);
+    if (!rgb || Number(rgb[4] ?? 1) === 0) return undefined;
     return [rgb[1], rgb[2], rgb[3]]
       .map(part => Number(part).toString(16).padStart(2, '0'))
       .join('');
@@ -726,6 +563,8 @@ const ArtDocx = (() => {
     importDocx,
     exportDocx,
     describeExportLimits,
+    cssColorToHex: _cssColorToHex,
+    cssToHalfPoints: _cssToHalfPoints,
     limits: {
       maxDomNodes: MAX_IMPORTED_DOM_NODES,
       maxTextChars: MAX_IMPORTED_TEXT_CHARS,

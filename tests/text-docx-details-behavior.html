@@ -305,7 +305,7 @@
       check('Word: формула лишається правильною в одному рядку', mathBox.firstElementChild.textContent === 'x^2+(a+1)/2=√9' && math.meta.notices.some(note => /Формули/.test(note)));
       check('Word: без розміру у файлі — кегль 10, для кирилиці — свій шрифт теми', /Verdana[^>]*font-size:10pt/.test(mathBox.lastElementChild.innerHTML));
 
-      // 7. Небезпечні файли не відкриваються й запасним шляхом.
+      // 7. Небезпечні файли не відкриваються.
       const rejected = async blob => {
         try {
           await docx.importDocx(asFile(blob));
@@ -323,6 +323,45 @@
       check('захист: DTD і сутності відхилено', /оголошення/.test(entityError));
       check('захист: завеликий розпакований вміст відхилено', /завеликий/.test(bombError));
       check('захист: надмірну вкладеність відхилено', /вкладеність/.test(deepError));
+
+      // 8. Межі прочитаного документа: зображення, вузли, текст.
+      const paragraph = text => '<w:p><w:r><w:t>' + text + '</w:t></w:r></w:p>';
+      const manyImages = await rejected(await docx.exportDocx(('<p><img src="' + picture + '" style="width:10px"></p>').repeat(101), {}));
+      const manyNodes = await rejected(pack(wordParts(paragraph('а').repeat(26000))));
+      const muchText = await rejected(pack(wordParts(paragraph('a'.repeat(5 * 1024 * 1024 + 1)))));
+      diagnostics.limits = { manyImages, manyNodes, muchText };
+      check('межі: понад 100 зображень відхилено', /забагато зображень/.test(manyImages));
+      check('межі: понад 50 000 елементів відхилено', /забагато елементів/.test(manyNodes));
+      check('межі: понад 5 MiB тексту відхилено', /забагато тексту/.test(muchText));
+
+      // 9. Файл, який не вдалося прочитати: зрозуміле повідомлення, відкритий документ лишається.
+      // Останній файл має правильний каталог, але стиснені дані зіпсовано: помилку дає сам браузер.
+      const garbled = new Uint8Array(await (await docx.exportDocx('<p>х</p>', {})).arrayBuffer());
+      const garbledView = new DataView(garbled.buffer);
+      for (let at = 0; garbledView.getUint32(at, true) === 0x04034b50;) {
+        const start = at + 30 + garbledView.getUint16(at + 26, true) + garbledView.getUint16(at + 28, true);
+        const size = garbledView.getUint32(at + 18, true);
+        garbled.fill(0xff, start, start + size);
+        at = start + size;
+      }
+      const noBody = wordParts('');
+      noBody['word/document.xml'] = '<w:document ' + W + '/>';
+      const broken = [new Blob(['це не архів']), pack({ 'a.txt': 'x' }), pack(noBody), new Blob([garbled])];
+      win.art.editor.clearDocument();
+      doc.querySelector('#editor .page-content').innerHTML = '<p>Робота учня</p>';
+      win.art.state.set('fileName', 'Моя робота');
+      const openedState = () => JSON.stringify([doc.querySelector('#editor .page-content').innerHTML, win.art.state.get('fileName'), win.art.state.documentSnapshot()]);
+      const untouched = openedState();
+      diagnostics.unreadable = [];
+      for (const blob of broken) {
+        await win.art.editor.openDocumentFile(asFile(blob));
+        diagnostics.unreadable.push({ message: doc.getElementById('modalInfoText').textContent, kept: openedState() === untouched });
+        win.art.modals.close('modalInfo');
+      }
+      check('непрочитаний файл: зрозуміла помилка українською, без запасного читання',
+        diagnostics.unreadable.every(item => /^Не вдалося прочитати \.docx: [^A-Za-z]+/.test(item.message) && !/mammoth|undefined|Error|Failed/i.test(item.message))
+        && typeof win.mammoth === 'undefined');
+      check('непрочитаний файл: відкритий документ не змінюється', diagnostics.unreadable.every(item => item.kept));
 
       const failed = checks.filter(item => !item.ok);
       result.textContent = checks
