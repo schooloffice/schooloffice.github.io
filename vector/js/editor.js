@@ -3,7 +3,7 @@
 window.ArtVector = window.ArtVector || {};
 
 (() => {
-  const { state, utils, constants } = window.ArtVector;
+  const { state, utils, constants, geometry } = window.ArtVector;
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -32,11 +32,34 @@ window.ArtVector = window.ArtVector || {};
 
     init(elements) {
       this.elements = elements;
+      geometry.measureText = (obj) => this.measureText(obj);
+      // Після завантаження шрифту сайту текст має інший розмір.
+      document.fonts?.addEventListener?.('loadingdone', () => this.textSizes.clear());
       this.renderAll();
     },
 
     getObjectById(id) {
       return state.objects.find((item) => item.id === id) || null;
+    },
+
+    getSelection() {
+      return state.objects.filter((obj) => state.selectedIds.includes(obj.id));
+    },
+
+    // Рамка тексту відносно його точки (x, y), без повороту.
+    textSizes: new Map(),
+    measureText(obj) {
+      const key = `${obj.fontSize}|${obj.text}`;
+      const known = this.textSizes.get(key);
+      if (known) return known;
+      const node = this.textNode({ ...obj, x: 0, y: 0, rotation: 0 });
+      this.elements.drawingSvg.appendChild(node);
+      const box = node.getBBox();
+      node.remove();
+      const size = { x: box.x, y: box.y, w: box.width, h: box.height };
+      if (this.textSizes.size > 500) this.textSizes.clear();
+      this.textSizes.set(key, size);
+      return size;
     },
 
     setObjects(objects) {
@@ -60,11 +83,13 @@ window.ArtVector = window.ArtVector || {};
     nextObjectName(type) {
       const label = constants.OBJECT_LABELS[type] || type;
       const prefix = `${label} `;
-      const used = state.objects.map((item) => {
+      // Разом із членами груп: після розгрупування назви не мають повторюватися.
+      const all = geometry.flatten(state.objects);
+      const used = all.map((item) => {
         const name = item.name || '';
         return name.startsWith(prefix) ? Number(name.slice(prefix.length)) || 0 : 0;
       });
-      const count = state.objects.filter((item) => item.type === type).length;
+      const count = all.filter((item) => item.type === type).length;
       return `${label} ${Math.max(count, ...used) + 1}`;
     },
 
@@ -77,7 +102,7 @@ window.ArtVector = window.ArtVector || {};
     // Копія (дублювання, вставлення) — окремий новий об'єкт: видимий і незаблокований.
     withFreshIdentity(obj) {
       const copy = utils.deepClone(obj);
-      copy.id = utils.uid(copy.type);
+      geometry.flatten([copy]).forEach((item) => { item.id = utils.uid(item.type); });
       copy.name = this.nextObjectName(copy.type);
       copy.hidden = false;
       copy.locked = false;
@@ -107,60 +132,86 @@ window.ArtVector = window.ArtVector || {};
       return state.objects[index];
     },
 
-    deleteObject(id) {
+    deleteObjects(ids) {
       const before = state.objects.length;
-      state.objects = state.objects.filter((item) => item.id !== id);
-      if (state.selectedObjectId === id) state.selectedObjectId = null;
+      state.objects = state.objects.filter((item) => !ids.includes(item.id));
+      state.selectedIds = state.selectedIds.filter((id) => !ids.includes(id));
       this.renderAll();
       return state.objects.length !== before;
     },
 
-    duplicateObject(id) {
-      const obj = this.getObjectById(id);
-      if (!obj) return null;
-      const copy = this.withFreshIdentity(obj);
-      if (constants.RECT_LIKE_TYPES.includes(copy.type) || copy.type === 'text') {
-        copy.x += 20;
-        copy.y += 20;
-      } else if (constants.LINE_TYPES.includes(copy.type)) {
-        copy.x1 += 20; copy.x2 += 20;
-        copy.y1 += 20; copy.y2 += 20;
-      } else if (constants.POINT_TYPES.includes(copy.type)) {
-        copy.points = copy.points.map((point) => ({ x: point.x + 20, y: point.y + 20 }));
+    // Чи вміститься додане в межі файла: інакше збережений проєкт не відкрився б.
+    fitsLimits(added) {
+      const { LIMITS } = window.ArtVector.projectIo;
+      const all = geometry.flatten([...state.objects, ...added]);
+      const points = all.reduce((sum, obj) => sum + (obj.points?.length || 0), 0);
+      return all.length <= LIMITS.MAX_OBJECTS && points <= LIMITS.MAX_TOTAL_PEN_POINTS;
+    },
+
+    // Незалежні копії зі зсувом (дублювання, вставлення) стають новим вибором.
+    addCopies(objects) {
+      const copies = objects.map((obj) => {
+        const copy = geometry.translate(this.withFreshIdentity(obj), 20, 20);
+        state.objects.push(copy);
+        return copy;
+      });
+      state.selectedIds = copies.map((copy) => copy.id);
+      this.renderAll();
+      return copies;
+    },
+
+    // Новий z-порядок для вибраних об'єктів або null, якщо рухати нікуди.
+    // Взаємний порядок вибраних зберігається.
+    reordered(ids, mode) {
+      const picked = (obj) => ids.includes(obj.id);
+      let next;
+      if (mode === 'front') next = [...state.objects.filter((obj) => !picked(obj)), ...state.objects.filter(picked)];
+      else if (mode === 'back') next = [...state.objects.filter(picked), ...state.objects.filter((obj) => !picked(obj))];
+      else {
+        next = mode === 'up' ? [...state.objects].reverse() : [...state.objects];
+        for (let index = 1; index < next.length; index += 1) {
+          if (picked(next[index]) && !picked(next[index - 1])) {
+            [next[index - 1], next[index]] = [next[index], next[index - 1]];
+          }
+        }
+        if (mode === 'up') next.reverse();
       }
-      state.objects.push(copy);
-      state.selectedObjectId = copy.id;
-      this.renderAll();
-      return copy;
+      return next.some((obj, index) => obj !== state.objects[index]) ? next : null;
     },
 
-    bringToFront(id) {
-      const index = state.objects.findIndex((item) => item.id === id);
-      if (index < 0 || index === state.objects.length - 1) return false;
-      const [obj] = state.objects.splice(index, 1);
-      state.objects.push(obj);
+    // Група стає на місце найвищого зі своїх членів.
+    groupObjects(ids) {
+      const members = state.objects.filter((obj) => ids.includes(obj.id));
+      if (members.length < 2) return null;
+      const group = {
+        id: utils.uid('group'),
+        type: 'group',
+        name: this.nextObjectName('group'),
+        hidden: false,
+        locked: false,
+        objects: members
+      };
+      const top = members[members.length - 1];
+      state.objects = state.objects
+        .map((obj) => (obj === top ? group : obj))
+        .filter((obj) => obj === group || !members.includes(obj));
+      state.selectedIds = [group.id];
       this.renderAll();
-      return true;
+      return group;
     },
 
-    sendToBack(id) {
-      const index = state.objects.findIndex((item) => item.id === id);
-      if (index <= 0) return false;
-      const [obj] = state.objects.splice(index, 1);
-      state.objects.unshift(obj);
+    // Знімає один рівень групування: вкладені групи лишаються групами.
+    ungroupObjects(ids) {
+      const released = [];
+      state.objects = state.objects.flatMap((obj) => {
+        if (!ids.includes(obj.id) || !geometry.isGroup(obj)) return [obj];
+        const members = geometry.releaseMembers(obj);
+        released.push(...members.map((member) => member.id));
+        return members;
+      });
+      state.selectedIds = released;
       this.renderAll();
-      return true;
-    },
-
-    // Крок у z-порядку: +1 — на одну позицію ближче до переднього плану.
-    moveObjectBy(id, delta) {
-      const index = state.objects.findIndex((item) => item.id === id);
-      const target = index + delta;
-      if (index < 0 || target < 0 || target >= state.objects.length) return false;
-      const [obj] = state.objects.splice(index, 1);
-      state.objects.splice(target, 0, obj);
-      this.renderAll();
-      return true;
+      return released;
     },
 
     setDraft(obj) {
@@ -234,37 +285,37 @@ window.ArtVector = window.ArtVector || {};
       return Array.from(this.elements.contentLayer.children).find((node) => node.dataset.id === id) || null;
     },
 
+    // Рамка кожного вибраного об'єкта; ручки — лише коли вибрано один незаблокований.
     renderSelection() {
-      const layer = this.elements.selectionLayer;
-      const selected = this.getObjectById(state.selectedObjectId);
-      if (!selected || selected.hidden) {
-        layer.replaceChildren();
-        return;
-      }
-      if (constants.LINE_TYPES.includes(selected.type)) {
-        layer.replaceChildren(this.lineSelectionNode(selected));
-        return;
-      }
-      const node = this.findObjectNode(selected.id);
-      if (!node || typeof node.getBBox !== 'function') {
-        layer.replaceChildren();
-        return;
-      }
-      const box = node.getBBox();
+      const selected = this.getSelection().filter((obj) => !obj.hidden);
+      const single = selected.length === 1;
+      this.elements.selectionLayer.replaceChildren(fragmentOf(selected.map((obj) => (
+        constants.LINE_TYPES.includes(obj.type)
+          ? this.lineSelectionNode(obj, single)
+          : this.boxSelectionNode(obj, single)
+      ))));
+    },
+
+    boxSelectionNode(obj, withHandles) {
+      const isGroup = geometry.isGroup(obj);
+      const box = isGroup ? geometry.bounds(obj) : geometry.localBox(obj);
+      const rotation = obj.rotation || 0;
+      const pivot = rotation ? geometry.anchor(obj) : null;
       const pad = 8;
-      const x = Math.max(0, box.x - pad);
-      const y = Math.max(0, box.y - pad);
-      const w = box.width + pad * 2;
-      const h = box.height + pad * 2;
-      const group = svgEl('g');
+      const x = rotation ? box.x - pad : Math.max(0, box.x - pad);
+      const y = rotation ? box.y - pad : Math.max(0, box.y - pad);
+      const w = box.w + pad * 2;
+      const h = box.h + pad * 2;
+      const group = svgEl('g', { transform: rotation ? `rotate(${rotation} ${pivot.x} ${pivot.y})` : undefined });
       group.appendChild(svgEl('rect', { class: 'selection-box', x, y, width: w, height: h, rx: 4 }));
-      // Заблокований об'єкт показуємо рамкою без ручок: змінити розмір не можна.
-      if (selected.type !== 'text' && !selected.locked) {
-        const handles = [
-          ['nw', x, y], ['n', x + w / 2, y], ['ne', x + w, y],
-          ['e', x + w, y + h / 2], ['se', x + w, y + h], ['s', x + w / 2, y + h],
-          ['sw', x, y + h], ['w', x, y + h / 2]
-        ].map(([handle, cx, cy]) => svgEl('rect', {
+      // Заблокований об'єкт показуємо рамкою без ручок: змінити його не можна.
+      if (!withHandles || obj.locked) return group;
+
+      if (obj.type !== 'text') {
+        const corners = [['nw', x, y], ['ne', x + w, y], ['se', x + w, y + h], ['sw', x, y + h]];
+        const sides = [['n', x + w / 2, y], ['e', x + w, y + h / 2], ['s', x + w / 2, y + h], ['w', x, y + h / 2]];
+        // Група змінює розмір лише пропорційно, тож бічних ручок не має.
+        group.appendChild(fragmentOf((isGroup ? corners : [...corners, ...sides]).map(([handle, cx, cy]) => svgEl('rect', {
           class: 'selection-handle',
           'data-handle': handle,
           x: cx - 5,
@@ -272,41 +323,71 @@ window.ArtVector = window.ArtVector || {};
           width: 10,
           height: 10,
           rx: 2
-        }));
-        group.appendChild(fragmentOf(handles));
+        }))));
       }
-      layer.replaceChildren(group);
+
+      // Ручка повороту стоїть над рамкою, а біля верхнього краю полотна — під нею чи всередині.
+      const cx = x + w / 2;
+      const inCanvas = (cy) => {
+        const point = rotation ? geometry.rotatePoint({ x: cx, y: cy }, pivot, rotation) : { x: cx, y: cy };
+        return point.x >= 8 && point.y >= 8 && point.x <= state.canvasWidth - 8 && point.y <= state.canvasHeight - 8;
+      };
+      const [edge, cy] = [[y, y - 24], [y + h, y + h + 24]].find((option) => inCanvas(option[1])) || [y, y + 24];
+      group.appendChild(svgEl('line', { class: 'selection-line', x1: cx, y1: edge, x2: cx, y2: cy }));
+      group.appendChild(svgEl('circle', { class: 'selection-rotate', 'data-handle': 'rotate', cx, cy, r: 7 }));
+      return group;
     },
 
-    lineSelectionNode(obj) {
+    lineSelectionNode(obj, withHandles) {
       const group = svgEl('g');
       group.appendChild(svgEl('line', { class: 'selection-line', x1: obj.x1, y1: obj.y1, x2: obj.x2, y2: obj.y2 }));
-      if (obj.locked) return group;
+      if (!withHandles || obj.locked) return group;
       group.appendChild(svgEl('circle', { class: 'selection-endpoint', 'data-handle': 'line-start', cx: obj.x1, cy: obj.y1, r: 6 }));
       group.appendChild(svgEl('circle', { class: 'selection-endpoint', 'data-handle': 'line-end', cx: obj.x2, cy: obj.y2, r: 6 }));
       return group;
     },
 
+    renderMarquee(box) {
+      this.renderSelection();
+      this.elements.selectionLayer.appendChild(svgEl('rect', {
+        class: 'selection-box selection-marquee', x: box.x, y: box.y, width: box.w, height: box.h
+      }));
+    },
+
     // forExport: у файл ідуть лише геометрія й стиль, без редакторських
     // data-id/класів виділення.
-    objectNode(obj, { forExport = false } = {}) {
+    // Члени групи на полотні теж без data-id: клік по будь-якому вибирає всю групу.
+    objectNode(obj, { forExport = false, member = false } = {}) {
       if (!obj || typeof obj !== 'object') return null;
-      const shape = this.shapeNode(obj);
-      if (!shape) return null;
-      const group = forExport
-        ? svgEl('g')
+      const isGroup = geometry.isGroup(obj);
+      const content = isGroup
+        ? fragmentOf(obj.objects.filter((item) => !item.hidden).map((item) => this.objectNode(item, { forExport, member: true })))
+        : this.shapeNode(obj);
+      if (!content) return null;
+      // Позначка відрізняє групу учня від зовнішньої обгортки, яку пишуть інші програми.
+      const group = forExport || member
+        ? svgEl('g', { 'data-vector-group': forExport && isGroup ? '1' : undefined })
         : svgEl('g', {
           'data-id': obj.id,
-          class: ['vector-object', obj.id === state.selectedObjectId ? 'selected' : '', obj.locked ? 'locked' : '']
+          class: ['vector-object', state.selectedIds.includes(obj.id) ? 'selected' : '', obj.locked ? 'locked' : '']
             .filter(Boolean).join(' '),
           // Заблокований об'єкт пропускає клік до того, що лежить під ним.
           'pointer-events': obj.locked ? 'none' : undefined
         });
-      group.appendChild(shape);
+      group.appendChild(content);
       return group;
     },
 
     shapeNode(obj) {
+      const node = this.plainShapeNode(obj);
+      if (node && obj.rotation) {
+        const pivot = geometry.anchor(obj);
+        node.setAttribute('transform', `rotate(${obj.rotation} ${pivot.x} ${pivot.y})`);
+      }
+      return node;
+    },
+
+    plainShapeNode(obj) {
       switch (obj.type) {
         case 'rect':
           return this.rectNode(obj);

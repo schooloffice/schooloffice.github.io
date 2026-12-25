@@ -195,6 +195,20 @@
           && fixtureResults.B4.value === 14 && fixtureResults.total.value === 20, JSON.stringify(fixtureResults));
 
         // Перед експортом XLSX названо лише актуальні втрати поточної книги.
+        // Пакет 3.1: «1 234,5» з XLSX лишається тим, що було у файлі, і рахується так само, як уведене.
+        const spacedBuffer = await api.exportArrayBuffer({ name: 'Числа', activeSheet: 0, sheets: [{
+          name: 'Числа', rows: 10, cols: 5, cellStyles: {}, colWidths: {}, condRules: [],
+          cellData: { A1: '1 234,5', A2: '1\u00a0234,5', A3: '1\u202f234,5', A4: '12 34', A5: '044 123 456', B1: '=SUM(A1:A5)' }
+        }] });
+        const spacedSheets = (await api.importArrayBuffer(spacedBuffer)).payload.sheets;
+        const spacedSum = typedResult('SUM(A1:A5)', spacedSheets, 0);
+        check('imported text with thousands spaces counts as in the grid', spacedSheets[0].cellData.A1 === '1 234,5' && spacedSheets[0].cellData.A2 === '1\u00a0234,5'
+          && spacedSheets[0].cellData.A3 === '1\u202f234,5' && spacedSum.kind !== 'error', JSON.stringify(spacedSheets[0].cellData));
+        frame.contentWindow.TablesWorkbookFile.applyWorkbookPayload({ type: 'art-tables-workbook', version: 5, name: 'Числа', activeSheet: 0, sheets: spacedSheets });
+        const spacedValue = frame.contentWindow.evaluateFormula('SUM(A1:A5)');
+        check('grouped numbers add up in the workbook', spacedValue === 3703.5, String(spacedValue));
+        check('no Excel cache for a sum of grouped numbers', spacedSum.kind === 'unknown', JSON.stringify(spacedSum));
+
         check('lossless workbook has no export losses', Array.isArray(api.describeExportLosses?.(payload)) && api.describeExportLosses(payload).length === 0);
         const lossyPayload = {
           type: 'art-tables-workbook', version: 2, name: 'Втрати', activeSheet: 0,
@@ -243,6 +257,9 @@
 
           api.exportWorkbook();
           doc.getElementById('xlsxLossSaveArttab')?.click();
+          // Збереження у файл асинхронне: спершу вибір місця, потім запис чи завантаження.
+          for (let step = 0; step < 100 && !downloads.length; step += 1) await new Promise(resolve => setTimeout(resolve, 20));
+          await new Promise(resolve => setTimeout(resolve, 50));
           const arttab = downloads.find(item => item.name.endsWith('.arttab'));
           const saved = arttab?.blob ? JSON.parse(await arttab.blob.text()) : null;
           check('dialog offers .arttab that keeps what XLSX loses', !dialogOpen() && downloads.length === 1

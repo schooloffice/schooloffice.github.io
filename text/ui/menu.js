@@ -63,7 +63,10 @@ const ArtMenu = (() => {
   }
 
   async function dispatch(action) {
-    const openFile = () => window.OfficeUI?.openFilePicker?.('fileInput') || document.getElementById('fileInput')?.click();
+    const openFile = () => {
+      const input = document.getElementById('fileInput');
+      return window.OfficeShell?.openFile?.(input) || window.OfficeUI?.openFilePicker?.(input);
+    };
     switch (action) {
       case 'new':
         if (ArtState.isDirty()) ArtModals.confirm('Є незбережені зміни. Створити новий документ?', ArtEditor.newDoc);
@@ -80,6 +83,7 @@ const ArtMenu = (() => {
           ArtEditor.openStarter();
         }
         break;
+      case 'save': return ArtEditor.save();
       case 'save-txt': return ArtEditor.saveAs('txt');
       case 'save-rtf': return ArtEditor.saveAs('rtf');
       case 'save-docx': return ArtEditor.saveAs('docx');

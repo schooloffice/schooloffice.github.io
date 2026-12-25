@@ -1,4 +1,6 @@
-const CACHE_VERSION = 'office-plus-v86';
+// Кінець версії — відбиток усіх файлів прекешу й цього файлу. Після їх зміни запустіть
+// tests/update-cache-version.ps1: без нової версії учні лишилися б на старих файлах.
+const CACHE_VERSION = 'office-plus-v87-8d883cf4';
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_STATUS_CACHE = `${CACHE_VERSION}-offline-status`;
 const OFFLINE_STATUS_URL = new URL('./__offline_status__', self.registration.scope).href;
@@ -146,6 +148,7 @@ const ALL_LOCAL_ASSETS = [
   './text/core/selection.js',
   './text/core/state.js',
   './text/core/storage.js',
+  './text/formats/docx-import.js',
   './text/formats/docx.js',
   './text/formats/rtf.js',
   './text/formats/txt.js',
@@ -182,32 +185,26 @@ const ALL_LOCAL_ASSETS = [
   './vendor/fontawesome/css/all.min.css',
   './vendor/fontawesome/webfonts/fa-regular-400.woff2',
   './vendor/fontawesome/webfonts/fa-solid-900.woff2',
-  './vendor/html2canvas/html2canvas.min.js',
-  './vendor/html2pdf/html2pdf.bundle.min.js',
-  './vendor/mammoth/mammoth.browser.min.js',
   './vendor/pptxgenjs/LICENSE',
   './vendor/pptxgenjs/pptxgen.bundle.js'
 ];
 
 const TEXT_VENDOR_ASSETS = new Set([
   './vendor/docx/index.umd.js',
-  './vendor/dompurify/purify.min.js',
-  './vendor/mammoth/mammoth.browser.min.js'
+  './vendor/dompurify/purify.min.js'
 ]);
 const TABLES_VENDOR_ASSETS = new Set(['./vendor/chartjs/chart.umd.js']);
 const SLIDES_VENDOR_ASSETS = new Set([
-  './vendor/html2pdf/html2pdf.bundle.min.js',
   './vendor/pptxgenjs/LICENSE',
   './vendor/pptxgenjs/pptxgen.bundle.js'
 ]);
-const FLOWCHARTS_VENDOR_ASSETS = new Set(['./vendor/html2canvas/html2canvas.min.js']);
 
 const TEXT_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./text/') || TEXT_VENDOR_ASSETS.has(asset));
 const TABLES_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./tables/') || TABLES_VENDOR_ASSETS.has(asset));
 const SLIDES_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./slides/') || SLIDES_VENDOR_ASSETS.has(asset));
 const PAINT_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./paint/'));
 const VECTOR_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./vector/'));
-const FLOWCHARTS_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./flowcharts/') || FLOWCHARTS_VENDOR_ASSETS.has(asset));
+const FLOWCHARTS_ASSETS = ALL_LOCAL_ASSETS.filter(asset => asset.startsWith('./flowcharts/'));
 const EDITOR_ASSET_SET = new Set([
   ...TEXT_ASSETS,
   ...TABLES_ASSETS,
@@ -237,9 +234,21 @@ const ASSET_EXTENSIONS = /\.(?:css|js|json|png|jpg|jpeg|svg|woff2|ico|webmanifes
 const EDITORS = ['text', 'tables', 'slides', 'paint', 'vector', 'flowcharts'];
 const OFFLINE_STATUS_SUFFIX = '-offline-status';
 
+const ASSET_GROUP_BY_PATH = new Map(Object.entries(CACHE_GROUPS)
+  .flatMap(([group, assets]) => assets.map(asset => [new URL(asset, self.registration.scope).pathname, group])));
+
+// Нова версія чекає, доки закриють усі сторінки старої або доки користувач натисне «Оновити»
+// (ACTIVATE_UPDATE). Інакше відкрита сторінка дозавантажувала б файли вже іншої версії.
 self.addEventListener('install', event => {
-  event.waitUntil(installCurrentVersion().then(() => self.skipWaiting()));
+  event.waitUntil(installCurrentVersion().then(async () => {
+    if (!self.registration.active || await replacesMixingRelease()) await self.skipWaiting();
+  }));
 });
+
+// Випуски до v87 самі змішували версії (сторінка з мережі, скрипти з кешу), тож їх замінюємо одразу.
+async function replacesMixingRelease() {
+  return (await caches.keys()).some(key => /^office-plus-v\d+-core$/.test(key));
+}
 
 // Оновлення не має ламати редактори, які попередня версія вже підготувала до офлайн-роботи.
 // Якщо нова версія не докешувала їхні ресурси, встановлення відхиляється: попередня версія
@@ -317,9 +326,26 @@ self.addEventListener('message', event => {
     return;
   }
   if (type === 'RETRY_OFFLINE_CACHE') {
-    event.waitUntil(cacheAllGroups().then(status => respondToMessage(event, status)));
+    event.waitUntil(retryMissingAssets().then(status => respondToMessage(event, status)));
+    return;
   }
+  if (type === 'ACTIVATE_UPDATE') event.waitUntil(activateUpdate(event));
 });
+
+function editorOf(address) {
+  const scopePath = new URL(self.registration.scope).pathname;
+  const { pathname } = new URL(address);
+  const name = pathname.startsWith(scopePath) ? pathname.slice(scopePath.length).split('/')[0] : '';
+  return EDITORS.includes(name) ? name : '';
+}
+
+// Вмикає встановлену версію, лише якщо інші вкладки редакторів закрито: вони отримали б файли іншої версії.
+async function activateUpdate(event) {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const otherEditors = windows.filter(client => client.id !== event.source?.id && editorOf(client.url)).length;
+  if (!otherEditors) await self.skipWaiting();
+  respondToMessage(event, { type: 'UPDATE_ACTIVATION', activated: !otherEditors, otherEditors });
+}
 
 function assetUrl(asset) {
   return new URL(asset, self.registration.scope).href;
@@ -334,7 +360,7 @@ async function cacheAssetGroup(group, assets) {
       const request = new Request(assetUrl(asset), { cache: 'reload' });
       const response = await fetch(request);
       if (!isPrecacheable(response)) throw new Error(`HTTP ${response.status}`);
-      await cache.put(request, response.clone());
+      await cache.put(request, withoutRedirect(response));
       return asset;
     }));
     attempts.forEach((attempt, index) => {
@@ -342,6 +368,12 @@ async function cacheAssetGroup(group, assets) {
     });
   }
   return failures;
+}
+
+// Хостинг може переадресувати «…/index.html» на «…/»: переадресовану відповідь браузер не приймає як сторінку.
+function withoutRedirect(response) {
+  if (!response.redirected) return response;
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
 async function saveOfflineFailures(failures) {
@@ -363,8 +395,28 @@ async function readOfflineFailures() {
   }
 }
 
-async function cacheAllGroups() {
-  const entries = Object.entries(CACHE_GROUPS);
+// Докешовує лише відсутні файли й лише поки сайт віддає цю саму версію: інакше в її кеш
+// потрапили б файли наступної. Тоді замість повтору встановлюється нова версія.
+async function retryMissingAssets() {
+  if (await siteHasOtherVersion()) {
+    self.registration.update().catch(error => console.warn('Service worker update failed.', error));
+    return checkOfflineStatus();
+  }
+  const { groups } = await checkOfflineStatus();
+  return cacheAllGroups(Object.fromEntries(Object.entries(groups).map(([group, state]) => [group, state.missing])));
+}
+
+async function siteHasOtherVersion() {
+  try {
+    const response = await fetch(new URL('./sw.js', self.registration.scope), { cache: 'no-store' });
+    return response.ok && !(await response.text()).includes(`'${CACHE_VERSION}'`);
+  } catch {
+    return false;
+  }
+}
+
+async function cacheAllGroups(groups = CACHE_GROUPS) {
+  const entries = Object.entries(groups);
   const settled = await Promise.allSettled(entries.map(([group, assets]) => cacheAssetGroup(group, assets)));
   const failures = {};
   settled.forEach((result, index) => {
@@ -416,17 +468,48 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === 'navigate' || acceptsHtml(request)) {
-    event.respondWith(networkFirstPage(request));
+  // Адреса без «/» наприкінці: відносні посилання редактора працюють лише від каталогу.
+  if (request.mode === 'navigate' && ASSET_GROUP_BY_PATH.has(`${url.pathname}/index.html`)) {
+    event.respondWith(Response.redirect(`${url.pathname}/${url.search}`));
     return;
   }
 
-  if (!shouldCacheAsset(url)) return;
-
-  const refresh = refreshAsset(request);
-  event.waitUntil(refresh);
-  event.respondWith(assetFromCacheOrNetwork(request, refresh));
+  const path = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname;
+  const group = ASSET_GROUP_BY_PATH.get(path);
+  if (group) event.respondWith(versionedAsset(request, path, group));
+  else if (request.mode === 'navigate' || acceptsHtml(request) || shouldCacheAsset(url)) event.respondWith(networkFirst(request));
 });
+
+// Сторінка та всі її файли — з одного джерела. Якщо кеш цієї версії повний, то лише з нього;
+// якщо ні (перше встановлення обірвалося), усе йде з мережі, а кеш лишається запасним шляхом.
+async function versionedAsset(request, path, group) {
+  const cache = await caches.open(GROUP_CACHE_NAMES[group]);
+  const cached = await cache.match(assetUrl(path));
+  if (cached && await groupsReady(['core', group === 'core' ? requestingEditor(request) : group])) return cached;
+  try {
+    const response = await fetch(request.mode === 'navigate' ? request : new Request(request, { cache: 'no-cache' }));
+    return response.ok || response.type === 'opaqueredirect' ? response : cached || response;
+  } catch (error) {
+    if (cached) return cached;
+    throw error;
+  }
+}
+
+// Редактор, сторінка якого просить спільний файл.
+function requestingEditor(request) {
+  return request.mode !== 'navigate' && request.referrer.startsWith(self.location.origin) ? editorOf(request.referrer) : '';
+}
+
+const completeGroups = new Set();
+
+async function groupsReady(groups) {
+  for (const group of groups) {
+    if (!group || completeGroups.has(group)) continue;
+    if (!(await checkGroup(group, CACHE_GROUPS[group])).ready) return false;
+    completeGroups.add(group);
+  }
+  return true;
+}
 
 function acceptsHtml(request) {
   return request.headers.get('accept')?.includes('text/html') === true;
@@ -436,7 +519,8 @@ function shouldCacheAsset(url) {
   return ASSET_EXTENSIONS.test(url.pathname);
 }
 
-async function networkFirstPage(request) {
+// Файли поза прекешем: свіжі з мережі, а без неї — остання збережена копія.
+async function networkFirst(request) {
   const cache = await caches.open(RUNTIME_CACHE);
   try {
     const response = await fetch(request);
@@ -449,33 +533,6 @@ async function networkFirstPage(request) {
     const cached = await cache.match(request, { ignoreSearch: true }) || await caches.match(request, { ignoreSearch: true });
     if (cached) return cached;
     throw error;
-  }
-}
-
-async function assetFromCacheOrNetwork(request, refreshPromise) {
-  const runtime = await caches.open(RUNTIME_CACHE);
-  const cached = await runtime.match(request) || await caches.match(request);
-  if (cached) return cached;
-
-  const refreshed = await refreshPromise;
-  if (refreshed) return refreshed;
-
-  const fallback = await caches.match(request);
-  if (fallback) return fallback;
-  throw new Error(`Asset unavailable: ${request.url}`);
-}
-
-async function refreshAsset(request) {
-  try {
-    const response = await fetch(request);
-    if (!isCacheable(response)) return response;
-
-    const runtime = await caches.open(RUNTIME_CACHE);
-    await runtime.put(request, response.clone());
-    await trimRuntimeCache(runtime);
-    return response;
-  } catch (error) {
-    return null;
   }
 }
 

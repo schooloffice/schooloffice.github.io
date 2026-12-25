@@ -5,12 +5,281 @@
   <main><h1>Flowcharts SVG behavior smoke</h1><ol id="results"></ol><pre id="result"></pre></main>
   <script src="../flowcharts/js/svg-export.js"></script>
   <script>
-    (() => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    async function waitUntil(predicate, timeout = 10000) {
+      const start = performance.now();
+      while (performance.now() - start < timeout) {
+        if (predicate()) return true;
+        await wait(50);
+      }
+      return !!predicate();
+    }
+
+    async function readPixels(blob) {
+      const url = URL.createObjectURL(blob);
+      const image = new Image();
+      await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('PNG is unreadable')); image.src = url; });
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(image, 0, 0);
+      URL.revokeObjectURL(url);
+      const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const at = (x, y) => {
+        const px = Math.round(x), py = Math.round(y);
+        if (px < 0 || py < 0 || px >= width || py >= height) return null;
+        const i = (py * width + px) * 4;
+        return [data[i], data[i + 1], data[i + 2], data[i + 3]];
+      };
+      // Межі всіх пікселів, що задовольняють умову, у прямокутнику зображення.
+      const boundsWhere = (test, x0 = 0, y0 = 0, x1 = width, y1 = height) => {
+        const box = { minX: Infinity, minY: Infinity, maxX: -1, maxY: -1, count: 0 };
+        for (let y = Math.max(0, Math.floor(y0)); y < Math.min(height, y1); y++) {
+          for (let x = Math.max(0, Math.floor(x0)); x < Math.min(width, x1); x++) {
+            const i = (y * width + x) * 4;
+            if (!test(data[i], data[i + 1], data[i + 2], data[i + 3])) continue;
+            box.count++;
+            if (x < box.minX) box.minX = x;
+            if (x > box.maxX) box.maxX = x;
+            if (y < box.minY) box.minY = y;
+            if (y > box.maxY) box.maxY = y;
+          }
+        }
+        return box;
+      };
+      return { width, height, at, boundsWhere };
+    }
+
+    const isWhite = (r, g, b, a) => r === 255 && g === 255 && b === 255 && a === 255;
+    const near = (color, tolerance = 6) => {
+      const [cr, cg, cb] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+      return (r, g, b) => Math.abs(r - cr) <= tolerance && Math.abs(g - cg) <= tolerance && Math.abs(b - cb) <= tolerance;
+    };
+
+    // Справжній редактор: проєкт відкривається й експортується його командами, а PNG порівнюється
+    // з екранною геометрією блоків, стрілок і підписів за самими пікселями.
+    async function runEditorPngChecks(check) {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'width:1000px;height:700px;border:0;position:absolute;left:-9999px;top:0';
+      frame.src = '../flowcharts/index.html';
+      const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      document.body.appendChild(frame);
+      await loaded;
+      const win = frame.contentWindow, doc = frame.contentDocument;
+      // Кадри в прихованому iframe під віртуальним часом ненадійні.
+      win.requestAnimationFrame = callback => win.setTimeout(() => callback(win.performance.now()), 16);
+      const downloads = [], blobs = new Map();
+      const createUrl = win.URL.createObjectURL;
+      win.URL.createObjectURL = blob => { const url = createUrl.call(win.URL, blob); blobs.set(url, blob); return url; };
+      const nativeClick = win.HTMLAnchorElement.prototype.click;
+      win.HTMLAnchorElement.prototype.click = function capture() {
+        if (!this.download) return nativeClick.call(this);
+        downloads.push({ name: this.download, href: this.href, blob: blobs.get(this.href) || null });
+        return undefined;
+      };
+      const closeMessage = () => doc.getElementById('message-modal')?.classList.remove('active');
+      const openFile = async (project, name, type, count) => {
+        const input = doc.getElementById('project-file-input');
+        const transfer = new win.DataTransfer();
+        transfer.items.add(new win.File([JSON.stringify(project)], name, { type }));
+        input.files = transfer.files;
+        input.dispatchEvent(new win.Event('change'));
+        const ok = await waitUntil(() => doc.querySelectorAll('.shape').length === count
+          && project.connections.every(conn => doc.getElementById(conn.id)?.getAttribute('d')));
+        closeMessage();
+        return ok;
+      };
+      const exportPng = async (title) => {
+        downloads.length = 0;
+        doc.querySelector('.menu-item[data-action="export-png"]').click();
+        if (title) {
+          doc.getElementById('save-title-input').value = title;
+          doc.getElementById('save-with-title').click();
+        } else {
+          doc.getElementById('save-without-title').click();
+        }
+        await waitUntil(() => downloads.length > 0);
+        const file = downloads[0];
+        if (!file) return null;
+        const blob = file.blob || await (await fetch(file.href)).blob();
+        return { name: file.name, blob, pixels: await readPixels(blob) };
+      };
+
+      const project = {
+        version: 2, diagramTitle: 'Перевірка PNG', shapeCounter: 7, lastShapeType: 'process', snapEnabled: true,
+        shapes: [
+          { id: 'shape-1', type: 'start-end', color: '#4caf50', textRaw: 'Початок', left: 700, top: 300 },
+          { id: 'shape-2', type: 'decision', color: '#ff9800', textRaw: 'Є їжак?', left: 700, top: 460 },
+          { id: 'shape-3', type: 'process', color: '#03a9f4', textRaw: 'Ґрунт і щавель', left: 380, top: 760 },
+          { id: 'shape-4', type: 'input-output', color: '#3f51b5', textRaw: 'Вивести «Ні»', left: 1020, top: 760 },
+          { id: 'shape-5', type: 'subroutine', color: '#7b1fa2', textRaw: 'Підпрограма', left: 380, top: 940 },
+          { id: 'shape-6', type: 'connector', color: '#546e7a', textRaw: 'Я', left: 1060, top: 940 }
+        ],
+        connections: [
+          { id: 'conn-shape-1-shape-2', from: 'shape-1', to: 'shape-2', type: null, routeMode: 'auto', label: 'далі' },
+          { id: 'conn-shape-2-shape-3-yes', from: 'shape-2', to: 'shape-3', type: 'yes', routeMode: 'auto', label: null },
+          { id: 'conn-shape-2-shape-4-no', from: 'shape-2', to: 'shape-4', type: 'no', routeMode: 'auto', label: null },
+          { id: 'conn-shape-3-shape-5', from: 'shape-3', to: 'shape-5', type: null, routeMode: 'auto', label: null },
+          // Ручний маршрут виходить далеко за межі блоків: картинка має вмістити і його.
+          { id: 'conn-shape-4-shape-6', from: 'shape-4', to: 'shape-6', type: null, routeMode: 'auto', label: 'обхід', isCustom: true, waypoints: [{ x: 1500, y: 900 }] }
+        ]
+      };
+
+      try {
+        check('the editor does not load html2canvas', !win.html2canvas && !doc.querySelector('script[src*="html2canvas"]'));
+        const accept = (doc.getElementById('project-file-input').accept || '').split(',').map(item => item.trim());
+        check('the open dialog accepts .artflow and old .json', accept.includes('.artflow') && accept.includes('.json'), accept.join(' '));
+        check('an old .json project opens', await openFile(project, 'стара схема.json', 'application/json', 6));
+
+        downloads.length = 0;
+        doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+        await waitUntil(() => downloads.length > 0, 3000);
+        const saved = downloads[0];
+        check('a project is saved with its own extension', saved?.name === 'Перевірка PNG.artflow', saved?.name || 'none');
+        const savedProject = JSON.parse(await saved.blob.text());
+        await openFile({ ...project, shapes: project.shapes.slice(0, 1), connections: [] }, 'інша.json', '', 1);
+        // Для невідомого розширення система дає порожній MIME-тип.
+        check('a saved .artflow project opens again', await openFile(savedProject, saved.name, '', 6)
+          && doc.querySelector('#shape-3 .content')?.textContent.includes('Ґрунт'));
+
+        const png = await exportPng('');
+        check('PNG export downloads one image', !!png && png.name === 'Перевірка PNG.png' && downloads.length === 1 && png.blob.type === 'image/png', png?.name);
+        const { pixels } = png;
+        check('PNG corners are opaque white', [[1, 1], [pixels.width - 2, 1], [1, pixels.height - 2], [pixels.width - 2, pixels.height - 2]]
+          .every(([x, y]) => isWhite(...pixels.at(x, y))), String(pixels.at(1, 1)));
+
+        // Перехід від координат полотна до пікселів — за двома знайденими на картинці блоками.
+        const found = Object.fromEntries(project.shapes.map(shape => [shape.id, pixels.boundsWhere(near(shape.color))]));
+        const el = id => doc.getElementById(id);
+        const a = found['shape-1'], b = found['shape-5'];
+        const center = box => ({ x: (box.minX + box.maxX + 1) / 2, y: (box.minY + box.maxY + 1) / 2 });
+        const middle = id => ({ x: el(id).offsetLeft + el(id).offsetWidth / 2, y: el(id).offsetTop + el(id).offsetHeight / 2 });
+        const scale = (center(b).y - center(a).y) / (middle('shape-5').y - middle('shape-1').y);
+        const origin = { x: center(a).x - middle('shape-1').x * scale, y: center(a).y - middle('shape-1').y * scale };
+        const toPng = point => ({ x: origin.x + point.x * scale, y: origin.y + point.y * scale });
+        check('PNG has at least screen resolution', scale >= 1, `scale=${scale}`);
+
+        for (const shape of project.shapes) {
+          const box = found[shape.id], node = el(shape.id), at = center(box), expected = toPng(middle(shape.id));
+          const extentX = shape.type === 'decision' ? node.offsetWidth * Math.SQRT2
+            : shape.type === 'input-output' ? node.offsetWidth + Math.tan(20 * Math.PI / 180) * node.offsetHeight : node.offsetWidth;
+          const extentY = shape.type === 'decision' ? node.offsetHeight * Math.SQRT2 : node.offsetHeight;
+          const w = (box.maxX - box.minX + 1) / scale, h = (box.maxY - box.minY + 1) / scale;
+          check(`PNG shows the whole ${shape.type} block`, box.count > 0 && Math.abs(at.x - expected.x) < 6 * scale && Math.abs(at.y - expected.y) < 6 * scale
+            && Math.abs(w - extentX) < 14 && Math.abs(h - extentY) < 14,
+            `size=${w.toFixed(0)}x${h.toFixed(0)} expected=${extentX.toFixed(0)}x${extentY.toFixed(0)}`);
+          // Текст: контрастні до заливки пікселі навколо центра мають ширину справжнього рядка.
+          const fill = [1, 3, 5].map(i => parseInt(shape.color.slice(i, i + 2), 16));
+          const fillLight = 0.299 * fill[0] + 0.587 * fill[1] + 0.114 * fill[2];
+          const reachX = shape.type === 'connector' ? 14 : shape.type === 'decision' ? 50 : node.offsetWidth / 2 - 22;
+          const reachY = shape.type === 'connector' ? 14 : 22;
+          const ink = pixels.boundsWhere((r, g, blue) => Math.abs(0.299 * r + 0.587 * g + 0.114 * blue - fillLight) > 60,
+            expected.x - reachX * scale, expected.y - reachY * scale, expected.x + reachX * scale, expected.y + reachY * scale);
+          const ruler = document.createElement('canvas').getContext('2d');
+          ruler.font = 'bold 15px Arial, sans-serif';
+          const lineWidth = Math.max(...node.querySelector('.content').textContent.split('\n').map(line => ruler.measureText(line).width));
+          const inkWidth = (ink.maxX - ink.minX + 1) / scale;
+          check(`PNG shows readable text in the ${shape.type} block`, ink.count > 20 * scale && inkWidth > lineWidth * 0.75 && inkWidth < lineWidth * 1.3,
+            `ink=${inkWidth.toFixed(0)} text=${lineWidth.toFixed(0)} pixels=${ink.count}`);
+        }
+
+        for (const conn of project.connections) {
+          const path = el(conn.id), length = path.getTotalLength();
+          const label = doc.querySelector(`#label-${conn.id} rect`);
+          const labelBox = label && ['x', 'y', 'width', 'height'].map(name => Number(label.getAttribute(name)));
+          let checked = 0, missing = 0;
+          for (let distance = 4; distance < length - 4; distance += 2) {
+            const point = path.getPointAtLength(distance);
+            if (labelBox && point.x > labelBox[0] - 8 && point.x < labelBox[0] + labelBox[2] + 8
+              && point.y > labelBox[1] - 8 && point.y < labelBox[1] + labelBox[3] + 8) continue;
+            const at = toPng(point);
+            checked++;
+            const ink = pixels.boundsWhere((r, g, blue) => r + g + blue < 600, at.x - 1.5 * scale, at.y - 1.5 * scale, at.x + 1.5 * scale, at.y + 1.5 * scale);
+            if (!ink.count) missing++;
+          }
+          check(`PNG draws the whole arrow ${conn.id}`, checked > 5 && missing === 0, `points=${checked} missing=${missing}`);
+          // Вістря ширше за лінію: на відстані 8 од. від кінця фарба займає понад 5 од. упоперек.
+          const end = path.getPointAtLength(length), before = path.getPointAtLength(length - 8), at = toPng(before);
+          const vertical = Math.abs(end.y - before.y) > Math.abs(end.x - before.x);
+          const head = pixels.boundsWhere((r, g, blue) => r + g + blue < 600,
+            at.x - (vertical ? 9 : 0.5) * scale, at.y - (vertical ? 0.5 : 9) * scale, at.x + (vertical ? 9 : 0.5) * scale, at.y + (vertical ? 0.5 : 9) * scale);
+          const headSize = (vertical ? head.maxX - head.minX : head.maxY - head.minY) / scale;
+          check(`PNG draws the arrowhead of ${conn.id}`, headSize > 5, `size=${headSize.toFixed(1)}`);
+          if (labelBox) {
+            const from = toPng({ x: labelBox[0] + 5, y: labelBox[1] + 5 });
+            const to = toPng({ x: labelBox[0] + labelBox[2] - 5, y: labelBox[1] + labelBox[3] - 5 });
+            const ink = pixels.boundsWhere((r, g, blue) => r + g + blue < 480, from.x, from.y, to.x, to.y);
+            const paper = pixels.boundsWhere((r, g, blue) => r + g + blue > 740, from.x, from.y, to.x, to.y);
+            check(`PNG shows the label of ${conn.id}`, ink.count > 15 * scale && (ink.maxX - ink.minX) / scale > labelBox[2] * 0.4 && paper.count > ink.count,
+              `ink=${ink.count} paper=${paper.count}`);
+          }
+        }
+        check('labels of three kinds were checked', ['conn-shape-1-shape-2', 'conn-shape-2-shape-3-yes', 'conn-shape-2-shape-4-no'].every(id => el(`label-${id}`)));
+
+        const content = pixels.boundsWhere((...rgba) => !isWhite(...rgba));
+        const margin = Math.min(content.minX, content.minY, pixels.width - 1 - content.maxX, pixels.height - 1 - content.maxY) / scale;
+        check('PNG keeps white margins around the whole diagram', margin >= 20, `margin=${margin.toFixed(0)}`);
+
+        const titled = await exportPng('Їжак шукає щавель');
+        const titledContent = titled.pixels.boundsWhere((...rgba) => !isWhite(...rgba));
+        check('PNG with a title adds it above the diagram', titled.name === 'Їжак шукає щавель.png'
+          && titledContent.maxY - titledContent.minY > content.maxY - content.minY + 20 * scale && titledContent.minY > 10,
+          `${titledContent.maxY - titledContent.minY} > ${content.maxY - content.minY}`);
+        check('PNG export leaves the canvas as it was', !doc.getElementById('message-modal').classList.contains('active') && doc.querySelectorAll('.shape').length === 6);
+      } finally {
+        frame.remove();
+      }
+    }
+
+    // Межі растрового полотна й недовірений текст — без редактора.
+    async function runRasterChecks(check) {
+      const api = window.FlowchartsSvgExport;
+      const limit = 4096 * 4096;
+      const small = api.rasterSize(500, 400);
+      check('a small diagram is exported at double resolution', small.width === 1000 && small.height === 800 && small.scale === 2, JSON.stringify(small));
+      const extremes = [[4300, 4300], [100000, 50], [50, 100000], [1e6, 1e6]].map(([w, h]) => api.rasterSize(w, h));
+      check('large diagrams stay within safe canvas limits', extremes.every(size => size.width >= 1 && size.height >= 1
+        && size.width <= 8192 && size.height <= 8192 && size.width * size.height <= limit), JSON.stringify(extremes));
+
+      const large = await api.toPng({
+        diagramTitle: '',
+        shapes: [
+          { id: 'a', type: 'process', left: 0, top: 0, width: 160, height: 74, color: '#03a9f4', textRaw: 'А' },
+          { id: 'b', type: 'process', left: 4000, top: 4000, width: 160, height: 74, color: '#ff9800', textRaw: 'Б' }
+        ],
+        connections: []
+      });
+      const largePixels = await readPixels(large.blob);
+      check('the largest diagram is exported whole and still readable', largePixels.width * largePixels.height <= limit && large.scale > 0.9
+        && largePixels.boundsWhere(near('#03a9f4')).count > 5000 && largePixels.boundsWhere(near('#ff9800')).count > 5000,
+        `${largePixels.width}x${largePixels.height} scale=${large.scale}`);
+
+      // Керівні символи з файлу неприпустимі в XML і раніше зробили б SVG нечитним.
+      const dirty = { diagramTitle: 'А\u0001Б', shapes: [{ id: 'a\u0002', type: 'process', left: 0, top: 0, width: 160, height: 74, color: '#abc', textRaw: 'Дія\u0000\u000b 1' }],
+        connections: [{ id: 'c', from: 'a', to: 'a', label: 'х\u0003', points: [{ x: 160, y: 40 }, { x: 260, y: 40 }] }] };
+      const parsed = new DOMParser().parseFromString(api.serialize(dirty), 'image/svg+xml');
+      check('control characters from a file do not break the SVG', !parsed.querySelector('parsererror') && parsed.documentElement.textContent.includes('Дія'));
+      check('control characters from a file do not break the PNG', (await api.toPng(dirty)).blob.size > 500);
+
+      // Довгий текст і довга назва не виходять за блок і картинку й не губляться.
+      const longText = 'Перевірити всі відповіді учнів і записати результат у таблицю '.repeat(3).trim();
+      const longSvg = api.createSvg({ diagramTitle: 'Дуже довга назва схеми для невеликого алгоритму на уроці', shapes: [{ id: 'a', type: 'process', left: 0, top: 0, width: 180, height: 100, color: '#dbeafe', textRaw: longText }], connections: [] });
+      document.body.appendChild(longSvg);
+      const view = longSvg.viewBox.baseVal;
+      const [titleBox, textBox] = Array.from(longSvg.querySelectorAll('text')).map(node => node.getBBox());
+      const words = longSvg.querySelector('g[data-shape-id] text');
+      check('long text is kept whole inside its block', textBox.x >= 0 && textBox.x + textBox.width <= 180 && textBox.y >= 0 && textBox.y + textBox.height <= 100
+        && Array.from(words.querySelectorAll('tspan')).map(node => node.textContent).join(' ') === longText, JSON.stringify(textBox));
+      check('a long title fits above the diagram', titleBox.x >= view.x && titleBox.x + titleBox.width <= view.x + view.width && titleBox.y >= view.y && titleBox.y + titleBox.height <= 0, JSON.stringify(titleBox));
+      longSvg.remove();
+    }
+
+    (async () => {
       const results = document.getElementById('results');
       const failures = [];
       function check(label, ok, detail = '') {
         const li = document.createElement('li'); li.textContent = `${ok ? 'PASS' : 'FAIL'} — ${label}${detail ? `: ${detail}` : ''}`;
-        results.appendChild(li); if (!ok) failures.push(label);
+        results.appendChild(li); if (!ok) failures.push(detail ? `${label} (${detail})` : label);
       }
       try {
         const data = {
@@ -36,6 +305,16 @@
         check('connection has a native arrow marker', !!svg.querySelector('marker path') && !!svg.querySelector('g[aria-label="З’єднання"] path[marker-end]'));
       } catch (error) {
         check('test completed without exception', false, error?.stack || error?.message || String(error));
+      }
+      try {
+        await runEditorPngChecks(check);
+      } catch (error) {
+        check('editor PNG checks completed without exception', false, error?.stack || error?.message || String(error));
+      }
+      try {
+        await runRasterChecks(check);
+      } catch (error) {
+        check('raster checks completed without exception', false, error?.stack || error?.message || String(error));
       }
       document.getElementById('result').textContent = failures.length ? failures.join('; ') : 'passed';
       document.body.dataset.flowchartsSvg = failures.length ? 'failed' : 'passed';

@@ -4,12 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; worker-src 'self' blob:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:;">
   <title>ПЛЮС Текст — Текстовий редактор</title>
 <link rel="stylesheet" href="../vendor/fontawesome/css/all.min.css">
 
   <!-- Формати -->
-  <script src="../vendor/mammoth/mammoth.browser.min.js"></script>
   <script src="../vendor/docx/index.umd.js"></script>
   <script src="../vendor/dompurify/purify.min.js"></script>
 
@@ -70,6 +69,10 @@
           <span><i class="fa-solid fa-lightbulb fa-fw"></i> Відкрити приклад</span>
         </button>
         <div class="menu-sep"></div>
+        <button class="menu-item" data-action="save" role="menuitem">
+          <span><i class="fa-solid fa-floppy-disk fa-fw"></i> Зберегти</span>
+          <span class="shortcut">Ctrl+S</span>
+        </button>
         <button class="menu-item" data-action="save-txt" role="menuitem">
           <span><i class="fa-solid fa-file-lines fa-fw"></i> Зберегти як .txt</span>
         </button>
@@ -78,7 +81,7 @@
         </button>
         <button class="menu-item" data-action="save-docx" role="menuitem">
           <span><i class="fa-solid fa-file-word fa-fw"></i> Зберегти як .docx</span>
-          <span class="shortcut">Ctrl+S</span>
+          <span class="shortcut">Ctrl+Shift+S</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="page-setup" role="menuitem">
@@ -235,7 +238,7 @@
         title="Відкрити (Ctrl+O)" aria-label="Відкрити">
         <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
       </button>
-      <button class="tb-btn" type="button" data-office-command="save" data-menu-action="save-docx"
+      <button class="tb-btn" type="button" data-office-command="save" data-menu-action="save"
         title="Зберегти (Ctrl+S)" aria-label="Зберегти">
         <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
       </button>
@@ -758,7 +761,8 @@
         <kbd>Ctrl+U</kbd><span>Підкреслення</span>
         <kbd>Ctrl+Z</kbd><span>Скасувати</span>
         <kbd>Ctrl+Y</kbd><span>Повернути</span>
-        <kbd>Ctrl+S</kbd><span>Зберегти як .docx</span>
+        <kbd>Ctrl+S</kbd><span>Зберегти в той самий файл</span>
+        <kbd>Ctrl+Shift+S</kbd><span>Зберегти як новий .docx</span>
         <kbd>Ctrl+O</kbd><span>Відкрити файл</span>
         <kbd>Ctrl+P</kbd><span>Друк</span>
         <kbd>Ctrl+F</kbd><span>Пошук</span>
@@ -799,8 +803,8 @@
         встановлено український словник; без мережі він доступний не завжди. Розширену хмарну перевірку
         ПЛЮС Текст не вмикає. Вимкнути перевірку можна в меню «Перегляд».
       </p>
-      <a href="https://itnauka.org/office" class="modal-link">
-        itnauka.org/office
+      <a href="https://plus.itnauka.org/" class="modal-link">
+        plus.itnauka.org
       </a>
       <div class="modal-actions modal-actions-centered modal-actions-spaced">
         <button class="btn-primary" data-autofocus data-close-modal="modalAbout">
@@ -863,8 +867,9 @@
   <script src="core/sanitize.js"></script>
   <script src="core/storage.js"></script>
   <script src="formats/txt.js"></script>
-  <script src="formats/rtf.js"></script>
+  <script src="formats/docx-import.js"></script>
   <script src="formats/docx.js"></script>
+  <script src="formats/rtf.js"></script>
   <script src="ui/modals.js"></script>
   <script src="ui/toolbar.js"></script>
   <script src="ui/menu.js"></script>

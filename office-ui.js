@@ -24,6 +24,18 @@
     return Array.from(root.querySelectorAll(selector));
   }
 
+  // Клавіша скорочення однакова в усіх розкладках: в українській Ctrl+Z дає «я», тож для літер поза
+  // латиницею беремо фізичну клавішу. Латинські розкладки (QWERTZ, AZERTY) лишаються за літерою.
+  // Символ, набраний з Alt чи AltGr («ґ»), скороченням не є.
+  const PHYSICAL_KEYS = { Backslash: '\\', BracketLeft: '[', BracketRight: ']' };
+
+  function shortcutKey(event) {
+    const key = String(event.key || '').toLowerCase();
+    if (key.length !== 1 || key <= '~' || event.altKey || event.getModifierState?.('AltGraph')) return key;
+    const letter = /^Key([A-Z])$/.exec(event.code || '');
+    return letter ? letter[1].toLowerCase() : PHYSICAL_KEYS[event.code] || key;
+  }
+
   function ensureId(element, prefix) {
     if (!element) return null;
     if (!element.id) element.id = `${prefix}-${Math.random().toString(36).slice(2)}`;
@@ -858,6 +870,7 @@
     closeActiveModal,
     setPressed,
     openFilePicker,
+    shortcutKey,
     registerCommand,
     registerCommands,
     hasCommand,

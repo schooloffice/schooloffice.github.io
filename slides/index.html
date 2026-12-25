@@ -4,11 +4,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; worker-src 'self' blob:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:;">
   <title>ПЛЮС Слайди — редактор презентацій</title>
   <meta name="description" content="ПЛЮС Слайди — простий редактор презентацій для шкільного офісного пакета.">
   <link rel="stylesheet" href="../vendor/fontawesome/css/all.min.css">
-  <script src="../vendor/html2pdf/html2pdf.bundle.min.js"></script>
   <link rel="stylesheet" href="../UI_TOKENS.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="../shell-overrides.css">
@@ -102,10 +101,12 @@
         <button class="menu-item" data-action="import-pptx"><span><i class="fa-solid fa-file-import fa-fw"></i>
             Імпорт PPTX (пілот)…</span></button>
         <button class="menu-item" data-action="save-project"><span><i class="fa-solid fa-floppy-disk fa-fw"></i>
-            Зберегти файл…</span><span class="shortcut">Ctrl+S</span></button>
+            Зберегти файл</span><span class="shortcut">Ctrl+S</span></button>
+        <button class="menu-item" data-action="save-project-as"><span><i class="fa-solid fa-copy fa-fw"></i>
+            Зберегти як…</span><span class="shortcut">Ctrl+Shift+S</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="export-pdf"><span><i class="fa-solid fa-file-pdf fa-fw"></i> Експорт у
-            PDF</span></button>
+            PDF…</span></button>
         <button class="menu-item" data-action="export-pptx"><span><i class="fa-solid fa-file-powerpoint fa-fw"></i>
             Експорт у PPTX</span></button>
         <button class="menu-item" data-action="print"><span><i class="fa-solid fa-print fa-fw"></i> Друк</span><span

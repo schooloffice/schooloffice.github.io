@@ -43,8 +43,13 @@ window.PaintApp = window.PaintApp || {};
     paintDocument.autosaveDraft();
   }
 
+  // Крок історії пам'ятає й файл: скасування «Відкрити зображення» повертає попередній малюнок.
+  function takeSnapshot() {
+    return Object.assign(canvasApi.snapshot(), { file: window.OfficeShell?.currentFile?.() });
+  }
+
   function pushUndo() {
-    state.undoStack.push(canvasApi.snapshot());
+    state.undoStack.push(takeSnapshot());
     state.redoStack.length = 0;
     enforceHistoryBudget();
   }
@@ -64,6 +69,7 @@ window.PaintApp = window.PaintApp || {};
     paintText.discardActiveText();
     state.suppressAutosave = true;
     canvasApi.restoreSnapshot(snapshot);
+    window.OfficeShell?.useFile?.(snapshot.file);
     state.suppressAutosave = false;
     ui.renderLayerList();
     ui.updateCanvasInfo(state.document.width, state.document.height);
@@ -74,14 +80,14 @@ window.PaintApp = window.PaintApp || {};
 
   function undo() {
     if (!state.undoStack.length) return;
-    state.redoStack.push(canvasApi.snapshot());
+    state.redoStack.push(takeSnapshot());
     applyHistorySnapshot(state.undoStack.pop());
     markDirty();
   }
 
   function redo() {
     if (!state.redoStack.length) return;
-    state.undoStack.push(canvasApi.snapshot());
+    state.undoStack.push(takeSnapshot());
     applyHistorySnapshot(state.redoStack.pop());
     markDirty();
   }
@@ -355,6 +361,8 @@ window.PaintApp = window.PaintApp || {};
     canvasApi.clearAll();
     canvasApi.fitDocumentToViewport();
     state.fileName = constants.DEFAULT_FILE_NAME;
+    state.hasWork = false;
+    window.OfficeShell?.fileOpened?.();
     ui.updateFileNameUI();
     ui.renderLayerList();
     ui.updateCanvasInfo(state.document.width, state.document.height);
@@ -496,6 +504,10 @@ window.PaintApp = window.PaintApp || {};
         commitProjectTransientState();
         runOfficeCommand('save') || paintDocument.saveProject();
         break;
+      case 'save-project-as':
+        commitProjectTransientState();
+        paintDocument.saveProject({ saveAs: true });
+        break;
       case 'save-png':
         commitPending();
         paintDocument.saveImage('png');
@@ -594,7 +606,7 @@ window.PaintApp = window.PaintApp || {};
         flipCanvas('vertical');
         break;
       case 'show-shortcuts':
-        ui.showInfoModal('Клавіатурні скорочення', 'B — пензлик\nE — гумка\nF — заливка\nI — піпетка\nG — фігури\nT — штампи\nDelete / Backspace — видалити вибране\n[ / ] — менша або більша товщина\nCtrl + колесо — масштаб\nПробіл + перетягування — панорамування\nCtrl+0 / Ctrl+± — масштаб\nCtrl+Z — скасувати\nCtrl+Y — повернути\nCtrl+S — зберегти проєкт\nCtrl+N — новий малюнок\nCtrl+\\ — згорнути панель параметрів\nEsc — закрити меню або зняти виділення', '⌨️');
+        ui.showInfoModal('Клавіатурні скорочення', 'B — пензлик\nE — гумка\nF — заливка\nI — піпетка\nG — фігури\nT — штампи\nDelete / Backspace — видалити вибране\n[ / ] — менша або більша товщина\nCtrl + колесо — масштаб\nПробіл + перетягування — панорамування\nCtrl+0 / Ctrl+± — масштаб\nCtrl+Z — скасувати\nCtrl+Y — повернути\nCtrl+S — зберегти проєкт\nCtrl+Shift+S — зберегти як…\nCtrl+N — новий малюнок\nCtrl+\\ — згорнути панель параметрів\nEsc — закрити меню або зняти виділення', '⌨️');
         break;
       case 'show-about':
         ui.showInfoModal('Про ПЛЮС Малюнки', 'ПЛЮС Малюнки — графічний редактор у стилі вашого офісного набору. Основна палітра завжди видима, пензлик має кілька режимів, а фігури й штампи можна пересувати та змінювати за розміром.', '🎨');
@@ -872,7 +884,7 @@ window.PaintApp = window.PaintApp || {};
       if (event.target.matches('input[type="text"], input[type="number"], input[type="range"], input[type="color"], textarea, select')) return;
 
       if (event.ctrlKey || event.metaKey) {
-        switch (event.key.toLowerCase()) {
+        switch (window.OfficeUI.shortcutKey(event)) {
           case 'z':
             event.preventDefault();
             runOfficeCommand('undo') || undo();
@@ -884,7 +896,8 @@ window.PaintApp = window.PaintApp || {};
           case 's':
             event.preventDefault();
             commitProjectTransientState();
-            runOfficeCommand('save') || paintDocument.saveProject();
+            if (event.shiftKey) paintDocument.saveProject({ saveAs: true });
+            else runOfficeCommand('save') || paintDocument.saveProject();
             return;
           case 'n':
             event.preventDefault();
@@ -936,7 +949,7 @@ window.PaintApp = window.PaintApp || {};
         }
       }
 
-      switch (event.key.toLowerCase()) {
+      switch (window.OfficeUI.shortcutKey(event)) {
         case 's':
           setTool('select');
           break;
@@ -1003,13 +1016,8 @@ window.PaintApp = window.PaintApp || {};
       reflowWorkspace();
     }, 120));
 
-    window.addEventListener('beforeunload', (event) => {
-      paintDocument.autosaveDraft();
-      if (state.unsavedChanges) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    });
+    window.addEventListener('beforeunload', () => paintDocument.autosaveDraft());
+    window.OfficeShell?.warnUnsaved?.(() => state.unsavedChanges);
   }
 
   async function initPaintEditor() {

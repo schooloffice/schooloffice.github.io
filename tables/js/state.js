@@ -115,8 +115,24 @@ function setDirty(flag = true, label = 'Є зміни…') {
   badge.style.color = flag ? '#c2410c' : '#0f766e';
 }
 
+// Останній стан, який є у файлі (збережений або щойно відкритий). Чернетка в браузері — не файл,
+// тож позначка «Збережено» й попередження перед закриттям звіряються саме з ним.
+let savedState = null;
+let saveBadgeTimer = 0;
+
+function markWorkbookSaved(state = snapshotState()) {
+  savedState = state;
+  setSaveBadge();
+}
+
+// Правки викликають це до або після saveToHistory(), тож порівнюємо готовий крок історії вже після них.
 function setSaveBadge() {
-  setDirty(false);
+  clearTimeout(saveBadgeTimer);
+  saveBadgeTimer = setTimeout(() => setDirty(!sameContent(history[historyIndex], savedState)), 0);
+}
+
+function hasUnsavedWorkbook() {
+  return !sameContent(snapshotState(), savedState);
 }
 
 // ---- Aria announcer для скрінрідерів ----
@@ -134,15 +150,17 @@ function snapshotState() {
   return {
     activeSheet,
     sheets: JSON.stringify(sheets),
-    names: JSON.stringify(workbookNames)
+    names: JSON.stringify(workbookNames),
+    file: window.OfficeShell?.currentFile?.()
   };
 }
 
+function sameContent(a, b) {
+  return !!a && !!b && a.sheets === b.sheets && a.names === b.names;
+}
+
 function statesEqual(a, b) {
-  return !!a && !!b &&
-    a.activeSheet === b.activeSheet &&
-    a.sheets === b.sheets &&
-    a.names === b.names;
+  return sameContent(a, b) && a.activeSheet === b.activeSheet;
 }
 
 function saveToHistory() {
@@ -151,6 +169,7 @@ function saveToHistory() {
   // skip duplicates
   const last = history[history.length - 1];
   if (statesEqual(last, state)) {
+    if (historyIndex === history.length - 1) last.file = state.file;
     updateUndoRedoButtons();
     return;
   }
@@ -170,6 +189,8 @@ function saveToHistory() {
 
 function restoreState(state) {
   if (!state) return;
+  // Скасування відкриття чи створення повертає попередню книгу разом із її файлом.
+  window.OfficeShell?.useFile?.(state.file);
 
   const parsed = safeParseJSON(state.sheets, null);
   if (Array.isArray(parsed) && parsed.length) {

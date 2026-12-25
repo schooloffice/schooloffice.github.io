@@ -1,0 +1,23 @@
+name: Vendor advisories
+
+# Нова вразливість з'являється й без змін у коді, тож перевірка йде ще й щотижня.
+on:
+  push:
+    paths: ['vendor/**', 'THIRD_PARTY_NOTICES.md', 'tests/check-vendor-advisories.ps1']
+  pull_request:
+    paths: ['vendor/**', 'THIRD_PARTY_NOTICES.md', 'tests/check-vendor-advisories.ps1']
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  osv:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check vendored libraries against OSV
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\check-vendor-advisories.ps1

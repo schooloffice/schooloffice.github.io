@@ -7,10 +7,11 @@ const ArtEditor = (() => {
   const MAX_IMAGE_FILE_BYTES = 8 * 1024 * 1024;
   const MAX_IMAGE_PIXELS = 16_777_216;
   const SPELLCHECK_PREF_KEY = 'office_text_spellcheck';
+  const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const DOCUMENT_MIME_TYPES = {
     txt: new Set(['', 'text/plain']),
     rtf: new Set(['', 'application/rtf', 'text/rtf', 'text/richtext', 'application/x-rtf']),
-    docx: new Set(['', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/octet-stream'])
+    docx: new Set(['', DOCX_MIME, 'application/octet-stream'])
   };
   const IMAGE_MIME_BY_EXTENSION = {
     png: new Set(['', 'image/png']),
@@ -96,9 +97,6 @@ const ArtEditor = (() => {
       hideTableMenu();
       _queueRepaginate(false);
     });
-    window.addEventListener('beforeunload', e => {
-      if (ArtState.isDirty()) { e.preventDefault(); e.returnValue = ''; }
-    });
 
     _buildEmptyDocument();
     _applyOrientation(ArtState.get('orientation'));
@@ -120,6 +118,7 @@ const ArtEditor = (() => {
     ArtState.set('fileFormat', 'docx');
     ArtHistory.init(_editor);
     ArtHistory.markSaved();
+    window.OfficeShell?.fileOpened?.();
     _updateFileName();
     _syncView();
     ArtSelection.focusEditor(_editor);
@@ -160,13 +159,16 @@ const ArtEditor = (() => {
       clearFindHighlights();
       clearSelectedImage();
       ArtState.resetDocument?.();
-      // Колонтитули, які адаптер формату прочитав із файлу (зараз RTF).
-      if (result.meta.headerFooter) ArtState.set('headerFooter', ArtState.normalizeHeaderFooter(result.meta.headerFooter));
+      // Сторінка й колонтитули, які адаптер формату прочитав із файлу (DOCX; RTF — лише колонтитули).
+      if (result.meta.page) {
+        ArtState.restoreDocument({ ...ArtPage.normalizeSettings(result.meta.page, ArtPage.documentSettings()), headerFooter: result.meta.headerFooter });
+      } else if (result.meta.headerFooter) ArtState.set('headerFooter', ArtState.normalizeHeaderFooter(result.meta.headerFooter));
       _setDocumentHTML(result.html);
       ArtState.set('fileName', _stripExt(file.name));
       ArtState.set('fileFormat', result.meta.format);
       ArtHistory.init(_editor);
       ArtHistory.markSaved();
+      window.OfficeShell.fileOpened(file);
       _updateFileName();
       _syncView();
       // notices — конкретні втрати, про які адаптер знає точно; warnings — загальні повідомлення конвертера.
@@ -185,7 +187,18 @@ const ArtEditor = (() => {
   // не питає щоразу, а нове спрощення знову показується до збереження.
   let _acknowledgedDocxLimits = '';
 
-  async function saveAs(format, { limitsConfirmed = false } = {}) {
+  const SAVE_FORMATS = {
+    docx: { mime: DOCX_MIME, description: 'Документ Word' },
+    rtf: { mime: 'application/rtf', description: 'Документ RTF' },
+    txt: { mime: 'text/plain', description: 'Простий текст' }
+  };
+
+  // Ctrl+S: той самий .docx, якщо документ уже має файл. Відкриті .rtf і .txt не перезаписуються —
+  // вони втратили б оформлення, тож для них спершу вибирається місце для .docx.
+  const save = () => saveAs('docx', { sameFile: true });
+
+  async function saveAs(format, { limitsConfirmed = false, sameFile = false } = {}) {
+    if (!SAVE_FORMATS[format]) return;
     ArtModals.close('modalSave');
     const html = _getExportHTML();
     if (format === 'docx' && !limitsConfirmed) {
@@ -196,7 +209,7 @@ const ArtEditor = (() => {
           `У .docx частину оформлення буде спрощено:\n• ${notes.join('\n• ')}\n\nДокумент на екрані й чернетка не зміняться.`,
           () => {
             _acknowledgedDocxLimits = signature;
-            saveAs('docx', { limitsConfirmed: true });
+            saveAs('docx', { limitsConfirmed: true, sameFile });
           },
           null,
           { yesText: 'Зберегти .docx' }
@@ -205,26 +218,32 @@ const ArtEditor = (() => {
       }
     }
     try {
-      let blob, ext;
-      if (format === 'txt') {
-        blob = new Blob([ArtTxt.exportTxt(html)], { type: 'text/plain;charset=utf-8' });
-        ext = 'txt';
-      } else if (format === 'rtf') {
-        blob = new Blob([ArtRtf.exportRtf(html, ArtState.documentSnapshot?.() || {})], { type: 'application/rtf;charset=utf-8' });
-        ext = 'rtf';
-      } else if (format === 'docx') {
-        blob = await ArtDocx.exportDocx(html, ArtState.documentSnapshot?.() || {
-          orientation: ArtState.get('orientation'),
-          pageSize: ArtState.get('pageSize'),
-          margins: ArtState.get('margins')
-        });
-        ext = 'docx';
-      } else return;
-      _download(blob, `${ArtState.get('fileName')}.${ext}`);
+      let savedKey = '';
+      const outcome = await window.OfficeShell.saveFile({
+        name: ArtState.get('fileName'),
+        extension: format,
+        ...SAVE_FORMATS[format],
+        saveAs: !sameFile,
+        sameExtension: true,
+        // Копія в .rtf чи .txt не відбирає в документа його .docx.
+        remember: format === 'docx',
+        rename: name => {
+          ArtState.set('fileName', name);
+          _updateFileName();
+        },
+        create: () => {
+          savedKey = ArtHistory.currentKey();
+          const current = _getExportHTML();
+          if (format === 'txt') return new Blob([ArtTxt.exportTxt(current)], { type: 'text/plain;charset=utf-8' });
+          if (format === 'rtf') return new Blob([ArtRtf.exportRtf(current, ArtState.documentSnapshot())], { type: 'application/rtf;charset=utf-8' });
+          return ArtDocx.exportDocx(current, ArtState.documentSnapshot());
+        }
+      });
+      if (outcome === 'cancelled') return;
       ArtState.set('fileFormat', format);
-      ArtHistory.markSaved();
+      ArtHistory.markSaved(savedKey);
       _flashSaved();
-      _announce(`Збережено як ${ArtState.get('fileName')}.${ext}`);
+      _announce(`Збережено як ${ArtState.get('fileName')}.${format}`);
     } catch (err) {
       ArtModals.info('Помилка збереження', err.message || String(err));
     }
@@ -1713,6 +1732,7 @@ const ArtEditor = (() => {
       _dropEmptyTableContinuations();
       _removeTrailingEmptyPages();
       _editor.querySelectorAll('[data-art-flow-tail]').forEach(el => el.removeAttribute('data-art-flow-tail'));
+      _markContinuations();
       _updatePageNumbers();
       _markStaleToc();
       _updateEmptyState();
@@ -2090,6 +2110,16 @@ const ArtEditor = (() => {
     return !!head.dataset.artSplit && node.tagName === head.tagName && node.dataset.artSplit === head.dataset.artSplit;
   }
 
+  // Продовження абзацу на новому аркуші не має ще раз отримувати відступ першого рядка.
+  function _markContinuations() {
+    _editor.querySelectorAll('[data-art-continued]').forEach(el => el.removeAttribute('data-art-continued'));
+    const contents = _getPages().map(_getPageContent);
+    contents.slice(1).forEach((content, index) => {
+      const first = content?.firstElementChild;
+      if (first?.dataset.artSplit && _isContinuationOf(first, contents[index]?.lastElementChild)) first.dataset.artContinued = '1';
+    });
+  }
+
   function _ensureSplitId(block) {
     if (!block.dataset.artSplit) block.dataset.artSplit = _newSplitId();
   }
@@ -2199,7 +2229,13 @@ const ArtEditor = (() => {
       frame.style.width = `${Math.round(desiredWidth)}px`;
       frame.style.maxWidth = '100%';
 
+      // Переносна форма тримає вирівнювання й обтікання в стилях зображення (_portableImages).
+      const { float: side, marginLeft, marginRight, display } = img.style;
+      if (side === 'left' || side === 'right') figure.classList.add(`img-wrap-${side}`);
+      else if (display === 'block') figure.classList.add(marginLeft !== 'auto' ? 'img-align-left' : marginRight === 'auto' ? 'img-align-center' : 'img-align-right');
+
       const cleanImg = img.cloneNode(true);
+      ['float', 'margin', 'display'].forEach(prop => cleanImg.style.removeProperty(prop));
       cleanImg.style.width = '100%';
       cleanImg.removeAttribute('width');
       cleanImg.removeAttribute('height');
@@ -2338,15 +2374,6 @@ const ArtEditor = (() => {
     setTimeout(() => badge.style.opacity = '0', 2500);
   }
 
-  function _download(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement('a'), { href: url, download: name });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
   function _validateDocumentFile(file, extension) {
     const allowedMimes = DOCUMENT_MIME_TYPES[extension];
     if (!allowedMimes) throw new Error(`Файл .${extension || '?'} не підтримується.`);
@@ -2476,7 +2503,7 @@ const ArtEditor = (() => {
   }
 
   return {
-    init, newDoc, saveAs, openStarter, openDocumentFile, setOrientation, setZoom, hasSelectedImage, setSelectedImageLayout,
+    init, newDoc, save, saveAs, openStarter, openDocumentFile, setOrientation, setZoom, hasSelectedImage, setSelectedImageLayout,
     insertTable, insertPageBreak, insertSectionBreak, insertToc, updateToc, removeToc, tableAction,
     sectionAtCaret, setSectionSettings, previewSectionSettings, commitSectionChange, toggleTableMenu, hideTableMenu, refreshLayout, openImageDialog, clearFindHighlights, editFileName,
     getDraftPayload, restoreDraft, clearDocument, getDocumentRevision, setSpellcheck, toggleSpellcheck,

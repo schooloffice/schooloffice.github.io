@@ -265,7 +265,7 @@
         && /\.pages-wrap, #editor\.document-editor \{ width: 16\.5cm !important; \}/.test(printText);
       diagnostics.print = { namedPage, firstPage, printText };
 
-      // 8. DOCX: окремі розділи Word без зайвого розриву сторінки; Mammoth розділів не читає — попередження.
+      // 8. DOCX: окремі розділи Word без зайвого розриву сторінки; відкриття повертає розділ з його геометрією.
       const html = exportHTML();
       let docxWorks = false;
       try {
@@ -274,8 +274,8 @@
         const imported = await win.art.formats.docx.importDocx(new win.File([blob], 'sections.docx', { type: DOCX_MIME }));
         docxWorks = (xml.match(/<w:sectPr/g) || []).length === 2 && /w:orient="landscape"/.test(xml)
           && !/<w:br w:type="page"\/>/.test(xml)
-          && (imported.meta.notices || []).some(note => /розділ/i.test(note))
-          && !/data-art-section/.test(imported.html) && imported.html.includes('слово899');
+          && imported.meta.notices.length === 0
+          && /data-art-section="landscape/.test(imported.html) && imported.html.includes('слово899');
         diagnostics.docx = { sectPr: (xml.match(/<w:sectPr/g) || []).length, landscape: /w:orient="landscape"/.test(xml), pageBreak: /<w:br w:type="page"\/>/.test(xml), notices: imported.meta.notices };
       } catch (error) {
         diagnostics.docx = { error: error.message };

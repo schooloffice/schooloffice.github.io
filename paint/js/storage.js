@@ -7,8 +7,9 @@ window.ArtMalyunky = window.ArtMalyunky || {};
   const draftStore = window.OfficeStorage.createDraftStore({
     app: 'paint',
     key: 'paint',
-    fallbackKey: storageKey,
-    legacyKeys: [storageKey]
+    legacyKeys: [storageKey],
+    describe: payload => payload?.fileName,
+    isEmpty: payload => payload?.blank === true
   });
 
   function chooseNewerDraftRecord(idbRecord, localRecord) {

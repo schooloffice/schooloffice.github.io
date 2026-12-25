@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Office PLUS Site Address Smoke</title>
+  <style>iframe { width: 1000px; height: 700px; border: 0; position: absolute; left: -9999px; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <script>
+    // Стара адреса попереджає, але сама не переходить: чернетки там інакше стануть недосяжними.
+    const failures = [];
+    const check = (name, ok, detail = '') => { if (!ok) failures.push(`${name} ${detail}`.trim()); };
+    async function open(path) {
+      const frame = document.createElement('iframe');
+      frame.src = path;
+      const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      document.body.appendChild(frame);
+      await loaded;
+      return frame.contentWindow;
+    }
+    (async () => {
+      for (const [path, url] of [['../index.html', 'https://plus.itnauka.org/'], ['../text/index.html', 'https://plus.itnauka.org/text/']]) {
+        const win = await open(path);
+        const find = () => win.document.querySelector('[data-office-address-notice]');
+        check(`${path}: no notice on this host`, !find());
+        win.OfficeOffline.showAddressNotice('plus.itnauka.org');
+        check(`${path}: no notice on the main address`, !find());
+        win.OfficeOffline.showAddressNotice('schooloffice.github.io');
+        win.OfficeOffline.showAddressNotice('schooloffice.github.io');
+        const link = find()?.querySelector('a');
+        check(`${path}: one notice on the old address`, win.document.querySelectorAll('[data-office-address-notice]').length === 1);
+        check(`${path}: link opens the same page there in a new tab`, link?.href === url && link.target === '_blank' && /noopener/.test(link.rel), link?.href);
+        const save = find()?.querySelector('[data-office-address-save]');
+        check(`${path}: only an editor offers to save`, !!save === path.includes('text'));
+        if (save) {
+          const calls = [];
+          win.OfficeShell.runCommand = command => calls.push(command);
+          save.click();
+          check('the button runs Save', calls.join() === 'save', calls.join());
+        }
+        const box = find().getBoundingClientRect();
+        check(`${path}: the notice is inside the window`, box.left >= 0 && box.right <= win.innerWidth && box.bottom <= win.innerHeight, JSON.stringify(box));
+        find().querySelector('[data-office-address-close]').click();
+        win.OfficeOffline.showAddressNotice('schooloffice.github.io');
+        check(`${path}: a closed notice stays closed`, !find());
+        win.sessionStorage.removeItem('office_address_notice');
+      }
+      // Локальний сервер віддає ті самі заголовки, що й Cloudflare, тож усі сторінки тестів працюють під ними.
+      const headers = (await fetch('../text/index.html')).headers;
+      check('frame-ancestors is a header', /frame-ancestors 'self'/.test(headers.get('content-security-policy') || ''));
+      check('nosniff is a header', headers.get('x-content-type-options') === 'nosniff');
+    })().catch(error => failures.push(String(error?.stack || error))).then(() => {
+      document.getElementById('result').textContent = failures.length ? `FAILED\n${failures.join('\n')}` : 'PASSED';
+      document.body.dataset.siteAddress = failures.length ? 'failed' : 'passed';
+    });
+  </script>
+</body>
+</html>

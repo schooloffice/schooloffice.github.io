@@ -10,7 +10,7 @@
 - `office-ui.js` - shared UI helpers: команди, modal/menu/dropdown/status поведінка.
 - `office-storage.js` - спільна IndexedDB-інфраструктура чернеток, fallback/міграція LocalStorage, status events і очищення локальної сесії; Text використовує тонкий адаптер `text/core/storage.js` із guarded restore та лімітом чернетки.
 - `offline.js` - реєстрація Service Worker, запит підтвердженої готовності та спільний UI-статус offline шару.
-- `sw.js` - offline/cache policy з окремими кешами core shell і кожного редактора; зберігає невдалі ресурси та підтримує `CHECK_OFFLINE_STATUS` / `RETRY_OFFLINE_CACHE`.
+- `sw.js` - offline/cache policy з окремими кешами core shell і кожного редактора; віддає сторінку й усі її файли з однієї версії; нова версія чекає на закриття сторінок або `ACTIVATE_UPDATE`; зберігає невдалі ресурси та підтримує `CHECK_OFFLINE_STATUS` / `RETRY_OFFLINE_CACHE`.
 - `UI_TOKENS.css`, `shell-overrides.css` - shared shell styling.
 - `vendor/` - локальні сторонні залежності.
 - `tests/` - статичні й browser-smoke перевірки.

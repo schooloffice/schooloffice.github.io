@@ -3,8 +3,8 @@ import { STORAGE_KEY } from './constants.js';
 const draftStore = window.OfficeStorage.createDraftStore({
   app: 'slides',
   key: 'slides',
-  fallbackKey: STORAGE_KEY,
-  legacyKeys: [STORAGE_KEY]
+  legacyKeys: [STORAGE_KEY],
+  describe: payload => payload?.fileName
 });
 
 export function chooseNewerDraftRecord(idbRecord, localRecord) {
@@ -24,6 +24,11 @@ export function saveDraft(data) {
 
 export function loadDraft() {
   return draftStore.load();
+}
+
+// На екрані вже інша презентація: чернетка лишається як була, а вона отримує власну.
+export function startNewDraft() {
+  return draftStore.startNew();
 }
 
 export function clearDraft() {

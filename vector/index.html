@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; worker-src 'self' blob:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:;">
   <title>ПЛЮС Вектор — векторний графічний редактор</title>
   <meta name="description" content="ПЛЮС Вектор — шкільний векторний графічний редактор у браузері без реєстрації.">
 <link rel="stylesheet" href="../vendor/fontawesome/css/all.min.css">
@@ -71,11 +71,13 @@
             Імпортувати SVG…</span></button>
         <button class="menu-item" data-action="save-project"><span><i class="fa-solid fa-floppy-disk fa-fw"></i>
             Зберегти проєкт</span><span class="shortcut">Ctrl+S</span></button>
+        <button class="menu-item" data-action="save-project-as"><span><i class="fa-solid fa-copy fa-fw"></i>
+            Зберегти як…</span><span class="shortcut">Ctrl+Shift+S</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="export-svg"><span><i class="fa-solid fa-file-code fa-fw"></i> Експорт
             SVG</span></button>
         <button class="menu-item" data-action="export-png"><span><i class="fa-solid fa-file-image fa-fw"></i> Експорт
-            PNG</span><span class="shortcut">Ctrl+Shift+S</span></button>
+            PNG</span></button>
         <button class="menu-item" data-action="print"><span><i class="fa-solid fa-print fa-fw"></i> Друк</span><span
             class="shortcut">Ctrl+P</span></button>
         <div class="menu-sep"></div>
@@ -92,6 +94,7 @@
         <button class="menu-item" data-action="redo"><span><i class="fa-solid fa-rotate-right fa-fw"></i>
             Повернути</span><span class="shortcut">Ctrl+Y</span></button>
         <div class="menu-sep"></div>
+        <button class="menu-item" data-action="select-all"><span><i class="fa-solid fa-border-all fa-fw"></i> Вибрати все</span><span class="shortcut">Ctrl+A</span></button>
         <button class="menu-item" data-action="duplicate"><span><i class="fa-regular fa-clone fa-fw"></i>
             Дублювати</span><span class="shortcut">Ctrl+D</span></button>
         <button class="menu-item" data-action="delete-selected"><span><i class="fa-solid fa-trash fa-fw"></i> Видалити
@@ -124,6 +127,19 @@
         <button class="menu-item" data-action="send-back"><span><i class="fa-solid fa-layer-group fa-fw"></i> На задній план</span></button>
         <button class="menu-item" data-action="duplicate"><span><i class="fa-regular fa-clone fa-fw"></i> Дублювати</span><span class="shortcut">Ctrl+D</span></button>
         <button class="menu-item" data-action="edit-text"><span><i class="fa-solid fa-font fa-fw"></i> Змінити текст</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="group-objects"><span><i class="fa-solid fa-object-group fa-fw"></i> Згрупувати</span><span class="shortcut">Ctrl+G</span></button>
+        <button class="menu-item" data-action="ungroup-objects"><span><i class="fa-solid fa-object-ungroup fa-fw"></i> Розгрупувати</span><span class="shortcut">Ctrl+Shift+G</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="rotate-right"><span><i class="fa-solid fa-rotate-right fa-fw"></i> Повернути на 90° праворуч</span></button>
+        <button class="menu-item" data-action="rotate-left"><span><i class="fa-solid fa-rotate-left fa-fw"></i> Повернути на 90° ліворуч</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="align-left"><span><i class="fa-solid fa-align-left fa-fw"></i> Вирівняти ліворуч</span></button>
+        <button class="menu-item" data-action="align-center"><span><i class="fa-solid fa-align-center fa-fw"></i> Вирівняти по центру</span></button>
+        <button class="menu-item" data-action="align-right"><span><i class="fa-solid fa-align-right fa-fw"></i> Вирівняти праворуч</span></button>
+        <button class="menu-item" data-action="align-top"><span><i class="fa-solid fa-arrows-up-to-line fa-fw"></i> Вирівняти вгору</span></button>
+        <button class="menu-item" data-action="align-middle"><span><i class="fa-solid fa-grip-lines fa-fw"></i> Вирівняти посередині</span></button>
+        <button class="menu-item" data-action="align-bottom"><span><i class="fa-solid fa-arrows-down-to-line fa-fw"></i> Вирівняти вниз</span></button>
       </div>
     </div>
 
@@ -342,6 +358,8 @@
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" data-context-action="duplicate"><span><i class="fa-regular fa-clone fa-fw" aria-hidden="true"></i> Дублювати</span><span class="shortcut">Ctrl+D</span></button>
     <button class="menu-item" data-context-action="delete-selected"><span><i class="fa-solid fa-trash fa-fw" aria-hidden="true"></i> Видалити</span><span class="shortcut">Delete</span></button>
+    <button class="menu-item" data-context-action="group-objects"><span><i class="fa-solid fa-object-group fa-fw" aria-hidden="true"></i> Згрупувати</span><span class="shortcut">Ctrl+G</span></button>
+    <button class="menu-item" data-context-action="ungroup-objects"><span><i class="fa-solid fa-object-ungroup fa-fw" aria-hidden="true"></i> Розгрупувати</span><span class="shortcut">Ctrl+Shift+G</span></button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" data-context-action="bring-front"><span><i class="fa-solid fa-arrow-up-wide-short fa-fw" aria-hidden="true"></i> На передній план</span></button>
     <button class="menu-item" data-context-action="object-up"><span><i class="fa-solid fa-arrow-up fa-fw" aria-hidden="true"></i> Вище на один крок</span></button>

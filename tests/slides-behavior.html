@@ -46,6 +46,25 @@
       return `PASS ${name}`;
     }
 
+    // Чернетка, залишена закритою вкладкою: чернетку самої тестової сторінки тримає її замок.
+    async function seedDraft(payload) {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('office_plus_drafts', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction('drafts', 'readwrite');
+      tx.objectStore('drafts').put({ schemaVersion: 1, savedAt: Date.now(), revision: Date.now() * 1000, payload }, 'slides:seeded');
+      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+      db.close();
+    }
+
+    async function continueSeededDraft() {
+      const item = () => frame.contentDocument.querySelector('.office-draft-chooser [data-draft-id="seeded"]');
+      await waitFor(item, 'seeded draft offered', 6000);
+      item().click();
+    }
+
     function loadFrame(url) {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('slides iframe load timed out')), 7000);
@@ -69,8 +88,6 @@
       let imageDraftRoundTrips = false;
       let quotaFailurePropagates = false;
       let storageRecoversAfterFailure = false;
-      let wrappedDraftLoads = false;
-      let legacyDraftLoads = false;
       let clearWritesTombstone = false;
       let equalTimestampTombstoneWins = false;
       let structuredStorageErrorEmitted = false;
@@ -133,27 +150,27 @@
         storageRecoversAfterFailure = (await loadDraft())?.probe === 'after-quota-failure';
         await clearDraft();
 
-        // Новіший legacy wrapper і незагорнута чернетка обидва мігруються.
-        localStorage.setItem('art_slides_v1', JSON.stringify({ savedAt: Date.now() + 1000, payload: { probe: 'wrapped' } }));
-        wrappedDraftLoads = (await loadDraft())?.probe === 'wrapped';
-        await clearDraft();
-        localStorage.setItem('art_slides_v1', JSON.stringify({ probe: 'legacy', slides: [] }));
-        legacyDraftLoads = (await loadDraft())?.probe === 'legacy';
-        await clearDraft();
-
-        // Очищення, коли IDB прибрати не вдалося, лишає tombstone (payload=null),
-        // що приховує стару IDB-чернетку після reload; clearDraft звітує чесно.
+        // Очищення лишає в записі документа позначку (payload=null), що переважає старішу копію.
         await saveDraft({ probe: 'to-clear' });
         const clearedReturn = await clearDraft();
         const afterClear = await loadDraft();
-        const lsRaw = localStorage.getItem('art_slides_v1');
-        const lsRec = lsRaw ? JSON.parse(lsRaw) : null;
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('office_plus_drafts', 1);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const tombstone = await new Promise((resolve, reject) => {
+          const request = db.transaction('drafts').objectStore('drafts').get(`slides:${sessionStorage.getItem('office_doc_v1:slides')}`);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        db.close();
         clearWritesTombstone = clearedReturn === true
           && afterClear === null
-          && lsRec?.schemaVersion === 1
-          && lsRec.payload === null
-          && typeof lsRec.savedAt === 'number'
-          && typeof lsRec.revision === 'number';
+          && tombstone?.schemaVersion === 1
+          && tombstone.payload === null
+          && typeof tombstone.savedAt === 'number'
+          && typeof tombstone.revision === 'number';
       } catch {}
       removeEventListener('office:storage-error', captureStorageError);
 
@@ -252,8 +269,6 @@
         check('quota failure propagates without breaking the editor', quotaFailurePropagates),
         check('storage failure emits office:storage-error detail', structuredStorageErrorEmitted),
         check('draft storage recovers after quota failure', storageRecoversAfterFailure),
-        check('wrapped draft record loads', wrappedDraftLoads),
-        check('legacy unwrapped draft still loads', legacyDraftLoads),
         check('clear-draft leaves a tombstone (no resurrection)', clearWritesTombstone),
         check('equal-timestamp tombstone wins over stale IDB draft', equalTimestampTombstoneWins)
       ];
@@ -1921,15 +1936,71 @@
       // може спрацювати ВЖЕ ПІСЛЯ збереження маркерної чернетки й затерти її.
       // Фіксована пауза цю гонку лише зменшувала, а на повільному раннері — ні.
       await loadFrame('about:blank');
-      await clearDraft();
       const draftMarker = 'Чернетка-' + Date.now();
-      await saveDraft({ schemaVersion: 1, fileName: draftMarker, slides: [{ id: 's1', background: '#ffffff', elements: [{ type: 'text', content: 'Текст', x: 100, y: 100, w: 200, h: 80 }] }], currentSlideId: 's1' });
+      await seedDraft({ schemaVersion: 1, fileName: draftMarker, slides: [{ id: 's1', background: '#ffffff', elements: [{ type: 'text', content: 'Текст', x: 100, y: 100, w: 200, h: 80 }] }], currentSlideId: 's1' });
       await loadFrame('../slides/index.html?reload=1');
       const reloadedDoc = frame.contentDocument;
       const reloadedWin = frame.contentWindow;
       await waitFor(() => typeof reloadedWin.SlidesApp?.boot === 'function', 'reloaded boot');
+      await continueSeededDraft();
       await waitFor(() => reloadedDoc.querySelector('#fileName')?.textContent === draftMarker, 'draft restored after reload', 6000);
       checks.push(check('draft restores after reload (hydration)', reloadedDoc.querySelector('#fileName')?.textContent === draftMarker));
+
+      // Друк і PDF: один механізм — друк браузера, де кожен слайд є окремим аркушем зі справжнім текстом.
+      await loadFrame('about:blank');
+      const printPixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      await seedDraft({ schemaVersion: 1, fileName: 'Друк презентації', currentSlideId: 'p2', slides: [
+        { id: 'p1', background: '#1e3a8a', elements: [{ type: 'text', content: 'Перший слайд', x: 80, y: 80, w: 600, h: 80 }, { type: 'image', content: printPixel, x: 80, y: 200, w: 100, h: 100 }] },
+        { id: 'p2', background: '#ffffff', elements: [{ type: 'shape', shape: 'rect', content: 'Другий слайд', x: 80, y: 80, w: 400, h: 200 }] },
+        { id: 'p3', background: '#ffffff', elements: [{ type: 'text', content: 'Введіть заголовок', placeholder: 'Введіть заголовок', isPlaceholder: true, x: 80, y: 80, w: 600, h: 80 }] }
+      ] });
+      await loadFrame('../slides/index.html?print=1');
+      const printDoc = frame.contentDocument;
+      const printWin = frame.contentWindow;
+      await waitFor(() => typeof printWin.SlidesApp?.boot === 'function', 'print boot');
+      await continueSeededDraft();
+      await waitFor(() => printDoc.querySelector('#fileName')?.textContent === 'Друк презентації', 'print draft restored', 6000);
+      const deck = () => printDoc.querySelector('.print-deck');
+      const editorTitle = printDoc.title;
+      const prints = [];
+      let popups = 0;
+      printWin.open = () => { popups += 1; return null; };
+      // Як справжній браузер: beforeprint → знімок сторінки → afterprint.
+      printWin.print = () => {
+        printWin.dispatchEvent(new printWin.Event('beforeprint'));
+        const pages = [...(deck()?.children || [])];
+        prints.push({
+          count: pages.length,
+          texts: pages.map(page => page.textContent.trim()),
+          backgrounds: pages.map(page => page.style.background),
+          imagesReady: pages.length > 0 && [...deck().querySelectorAll('img')].every(img => img.complete && img.naturalWidth > 0),
+          title: printDoc.title
+        });
+        printWin.dispatchEvent(new printWin.Event('afterprint'));
+      };
+      const printMenu = action => printDoc.querySelector(`.menu-item[data-action="${action}"]`).click();
+
+      printMenu('print');
+      await waitFor(() => prints.length === 1, 'print command opens the browser print dialog of the editor page');
+      checks.push(check('print puts every slide on its own sheet as real text', prints[0].count === 3 && prints[0].texts[0] === 'Перший слайд' && prints[0].texts[1] === 'Другий слайд' && prints[0].texts[2] === ''));
+      checks.push(check('print keeps slide backgrounds and waits for images', prints[0].backgrounds[0] === 'rgb(30, 58, 138)' && prints[0].imagesReady));
+      checks.push(check('print names the PDF after the presentation and cleans up', prints[0].title === 'Друк презентації' && printDoc.title === editorTitle && !deck() && popups === 0));
+
+      printMenu('export-pdf');
+      await waitFor(() => printDoc.querySelector('#modalOverlay').classList.contains('active'), 'pdf export explains the print dialog first');
+      checks.push(check('pdf export tells the pupil to pick Save as PDF', prints.length === 1 && printDoc.querySelector('#modalText').textContent.includes('«Зберегти як PDF»')));
+      printDoc.querySelector('#modalConfirm').click();
+      await waitFor(() => prints.length === 2, 'pdf export opens the print dialog after confirmation');
+      checks.push(check('pdf export prints the same sheets without a raster library', prints[1].count === 3 && typeof printWin.html2pdf === 'undefined' && !printDoc.querySelector('script[src*="html2pdf"]')));
+
+      printDoc.dispatchEvent(new printWin.KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true }));
+      await waitFor(() => prints.length === 3, 'Ctrl+P prints the slides');
+      printDoc.querySelector('.menu-item[data-action="new-slide"]').click();
+      printWin.print();
+      checks.push(check('the browser own print menu prints current slides too', prints[3].count === 4 && !deck()));
+
+      const printRules = [...printDoc.styleSheets].flatMap(sheet => [...sheet.cssRules]).filter(rule => rule instanceof printWin.CSSPageRule);
+      checks.push(check('print page has the slide size without margins', printRules.length === 1 && printRules[0].style.size === '960px 540px' && printRules[0].style.margin === '0px'));
 
       result.className = 'pass';
       result.textContent = checks.join('\n') + '\n\nPASSED';

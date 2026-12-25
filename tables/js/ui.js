@@ -163,13 +163,10 @@ function updateFileNameUi() {
 }
 
 function persistUiState() {
-  safeSetItem(WORKBOOK_STORAGE_KEY, workbookName);
   safeSetItem(UI_STORAGE_KEY, JSON.stringify({ zoom: currentZoom }));
 }
 
 function restoreUiState() {
-  const storedName = safeGetItem(WORKBOOK_STORAGE_KEY);
-  if (storedName) workbookName = normalizeFileName(storedName);
   updateFileNameUi();
 
   const ui = safeParseJSON(safeGetItem(UI_STORAGE_KEY), {});
@@ -194,7 +191,7 @@ function editWorkbookName() {
   if (next === null) return;
   workbookName = normalizeFileName(next);
   updateFileNameUi();
-  persistUiState();
+  persistStateToStorage();
   setDirty(true, 'Назву змінено');
 }
 
@@ -309,6 +306,7 @@ function dispatchUiAction(action) {
     case 'new': askConfirm('Створити нову таблицю? Поточні дані буде очищено.', clearAll, 'Створити'); break;
     case 'open-workbook': runOfficeCommand('open') || triggerWorkbookImport(); break;
     case 'save-workbook': runOfficeCommand('save') || exportWorkbook(); break;
+    case 'save-workbook-as': exportWorkbook({ saveAs: true }); break;
     case 'import-xlsx': window.TablesXlsxFile?.triggerImport?.(); break;
     case 'export-xlsx': window.TablesXlsxFile?.exportWorkbook?.(); break;
     case 'import-csv': triggerCSVImport(); break;
@@ -384,6 +382,7 @@ function dispatchUiAction(action) {
     case 'zoom-130': setZoom(130); break;
     case 'open-starter': TablesWorkbookFile.openStarterWorkbook(); break;
     case 'shortcuts': showInfoModal('Клавіатурні скорочення', `Ctrl+S — зберегти .arttab
+Ctrl+Shift+S — зберегти як…
 Ctrl+O — відкрити .arttab
 Ctrl+N — нова таблиця
 Ctrl+P — друк

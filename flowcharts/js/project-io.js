@@ -7,14 +7,16 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // Вміст файлу — JSON. Старі проєкти з розширенням .json відкриваються так само.
+  const PROJECT_EXT = 'artflow';
+  const PROJECT_ACCEPT = `.${PROJECT_EXT},.json,application/json`;
+
   function createProjectBridge(ctx) {
     const {
       core,
       state,
       projectFileInput,
-      canvas,
-      canvasContainer,
-      titleDisplay,
+      svgExporter,
       saveTitleModal,
       saveTitleInput,
       saveWithTitleBtn,
@@ -26,42 +28,66 @@
       saveProjectButton,
       openProjectButton,
       collectProjectData,
+      collectExportData,
       saveSnapshot,
       restoreSnapshot,
       setDirty,
+      isDirty = () => false,
       flashSavedBadge,
       showMessageModal,
       sanitizeFilename,
-      computeShapesBounds,
-      clearConnectionSelection,
-      hideAllHandles,
-      updateConnectionBar,
-      setZoom,
-      scheduleRefresh,
       openModal,
       closeModal,
       renderTitle,
     } = ctx;
 
-    function downloadProjectJson() {
-      const project = collectProjectData();
-      const filename = sanitizeFilename(state.diagramTitle || 'блок-схема');
-      const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json;charset=utf-8' });
+    function downloadBlob(blob, name) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.download = `${filename}.json`;
+      link.download = name;
       link.href = url;
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
-      setDirty(false);
-      flashSavedBadge();
     }
+
+    async function saveProject({ saveAs = false } = {}) {
+      const wasDirty = isDirty();
+      let outcome = 'cancelled';
+      try {
+        outcome = await window.OfficeShell.saveFile({
+          name: sanitizeFilename(state.diagramTitle || 'блок-схема'),
+          extension: PROJECT_EXT,
+          mime: 'application/json',
+          description: 'Схема ПЛЮС',
+          saveAs,
+          rename: (name) => {
+            state.diagramTitle = name.slice(0, 60);
+            if (titleInput) titleInput.value = state.diagramTitle;
+            renderTitle();
+          },
+          create: () => {
+            const project = collectProjectData();
+            // Знімаємо позначку в мить знімка: правки під час запису поставлять її знову.
+            setDirty(false);
+            return new Blob([JSON.stringify(project, null, 2)], { type: 'application/json;charset=utf-8' });
+          }
+        });
+      } catch (error) {
+        console.error(error);
+        showMessageModal('Не вдалося створити файл схеми. Спробуй ще раз.');
+      }
+      if (outcome !== 'cancelled') flashSavedBadge();
+      else if (wasDirty) setDirty(true);
+    }
+
+    const downloadProjectJson = () => saveProject();
+    const saveProjectAs = () => saveProject({ saveAs: true });
 
     function getImportErrorMessage(error) {
       if (error instanceof SyntaxError) {
-        return 'Файл має помилку в JSON-форматі й не може бути відкритий.';
+        return 'Файл пошкоджено або це не проєкт Схем (.artflow), тому його не можна відкрити.';
       }
 
       const message = String(error?.message || '');
@@ -72,23 +98,25 @@
         return 'У файлі занадто багато стрілок. Максимум 1000.';
       }
       if (message.includes('Invalid project data')) {
-        return 'Це не схоже на JSON-проєкт із цього редактора.';
+        return 'Це не схоже на проєкт Схем (.artflow).';
       }
 
-      return 'Не вдалося відкрити проєкт. Перевір JSON-файл.';
+      return 'Не вдалося відкрити проєкт. Перевір файл .artflow.';
     }
 
-    function importProjectData(rawProject) {
+    // file — відкритий .artflow: Ctrl+S писатиме в нього. Без нього (приклад) місце вибирається заново.
+    function importProjectData(rawProject, file = null) {
       const parsed = core?.parseProject ? core.parseProject(rawProject) : (typeof rawProject === 'string' ? JSON.parse(rawProject) : rawProject);
       saveSnapshot();
       restoreSnapshot(parsed);
+      window.OfficeShell?.fileOpened?.(file);
       setDirty(false);
       flashSavedBadge();
       showMessageModal('Проєкт завантажено.');
     }
 
     function openProjectFilePicker() {
-      if (window.OfficeShell?.openFilePicker?.(projectFileInput)) return;
+      if (window.OfficeShell?.openFile?.(projectFileInput)) return;
       projectFileInput.value = '';
       projectFileInput.click();
     }
@@ -103,9 +131,8 @@
     }
 
     async function exportPng(options = {}) {
-      const suppressTitle = !!options.suppressTitle;
-      if (!window.html2canvas) {
-        showMessageModal('html2canvas не завантажився. Перевір інтернет або скрипт.');
+      if (!svgExporter?.toPng) {
+        showMessageModal('Експорт картинки не завантажився. Онови сторінку й спробуй ще раз.');
         return;
       }
       if (state.shapes.length === 0) {
@@ -113,80 +140,13 @@
         return;
       }
 
-      const prevScale = state.scale;
-      const prevScroll = { left: canvasContainer.scrollLeft, top: canvasContainer.scrollTop };
-      const prevTitleDisplay = titleDisplay ? titleDisplay.style.display : null;
-      const prevTitleLeft = titleDisplay ? titleDisplay.style.left : '';
-      const prevTitleTop = titleDisplay ? titleDisplay.style.top : '';
-      const prevTitleTransform = titleDisplay ? titleDisplay.style.transform : '';
-      const prevCanvasWidth = canvas.style.width;
-      const prevCanvasHeight = canvas.style.height;
-      if (suppressTitle && titleDisplay) titleDisplay.style.display = 'none';
-      setZoom(1);
-      await new Promise(resolve => setTimeout(resolve, 60));
-
-      let bounds = computeShapesBounds();
-      const pad = 90;
-      if (!suppressTitle && titleDisplay && (state.diagramTitle || '').trim()) {
-        titleDisplay.style.left = `${(bounds.minX + bounds.maxX) / 2}px`;
-        titleDisplay.style.top = `${Math.max(24, bounds.minY - 70)}px`;
-        titleDisplay.style.transform = 'translateX(-50%)';
-        titleDisplay.style.display = '';
-        await new Promise(resolve => requestAnimationFrame(resolve));
-        bounds = computeShapesBounds();
-      }
-
-      const exportRight = Math.max(canvas.offsetWidth, bounds.maxX + pad);
-      const exportBottom = Math.max(canvas.offsetHeight, bounds.maxY + pad);
-      canvas.style.width = `${Math.ceil(exportRight)}px`;
-      canvas.style.height = `${Math.ceil(exportBottom)}px`;
-      await new Promise(resolve => requestAnimationFrame(resolve));
-
-      const x = Math.max(0, bounds.minX - pad);
-      const y = Math.max(0, bounds.minY - pad);
-      const w = Math.max(1, Math.ceil((bounds.maxX - bounds.minX) + pad * 2));
-      const h = Math.max(1, Math.ceil((bounds.maxY - bounds.minY) + pad * 2));
-
-      const prevSel = state.selectedShape;
-      prevSel?.classList.remove('selected');
-      clearConnectionSelection(false);
-      hideAllHandles();
-      updateConnectionBar();
-
       try {
-        const canvasSnapshot = await window.html2canvas(canvas, {
-          backgroundColor: '#fafbff',
-          x, y, width: w, height: h,
-          scale: 2,
-          useCORS: true,
-        });
-        const filename = sanitizeFilename(state.diagramTitle || 'блок-схема');
-        const link = document.createElement('a');
-        link.download = `${filename}.png`;
-        link.href = canvasSnapshot.toDataURL('image/png');
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setDirty(false);
-        flashSavedBadge();
+        const data = collectExportData();
+        const { blob } = await svgExporter.toPng(options.suppressTitle ? { ...data, diagramTitle: '' } : data);
+        downloadBlob(blob, `${sanitizeFilename(state.diagramTitle || 'блок-схема')}.png`);
       } catch (error) {
         console.error(error);
-        showMessageModal('Не вдалося зберегти картинку. Спробуй інший браузер або зменш масштаб.');
-      } finally {
-        if (suppressTitle && titleDisplay) titleDisplay.style.display = prevTitleDisplay;
-        if (!suppressTitle && titleDisplay) {
-          titleDisplay.style.left = prevTitleLeft;
-          titleDisplay.style.top = prevTitleTop;
-          titleDisplay.style.transform = prevTitleTransform;
-          titleDisplay.style.display = prevTitleDisplay;
-        }
-        canvas.style.width = prevCanvasWidth;
-        canvas.style.height = prevCanvasHeight;
-        if (prevSel) prevSel.classList.add('selected');
-        setZoom(prevScale);
-        canvasContainer.scrollLeft = prevScroll.left;
-        canvasContainer.scrollTop = prevScroll.top;
-        scheduleRefresh();
+        showMessageModal('Не вдалося зберегти картинку. Спробуй ще раз або експортуй схему у SVG.');
       }
     }
 
@@ -239,7 +199,7 @@
         const reader = new FileReader();
         reader.onload = () => {
           try {
-            importProjectData(String(reader.result || ''));
+            importProjectData(String(reader.result || ''), file);
           } catch (error) {
             console.error(error);
             showMessageModal(getImportErrorMessage(error));
@@ -254,6 +214,7 @@
 
     return {
       downloadProjectJson,
+      saveProjectAs,
       getImportErrorMessage,
       importProjectData,
       openProjectFilePicker,
@@ -266,6 +227,8 @@
   }
 
   return {
+    PROJECT_ACCEPT,
+    PROJECT_EXT,
     createProjectBridge
   };
 }));

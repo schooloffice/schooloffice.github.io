@@ -4,7 +4,7 @@ window.ArtVector = window.ArtVector || {};
 window.VectorApp = window.VectorApp || {};
 
 (() => {
-  const { constants, state, utils, editor, ui, projectIo, svgImport, vectorStorage } = window.ArtVector;
+  const { constants, state, utils, geometry, editor, ui, projectIo, svgImport, vectorStorage } = window.ArtVector;
 
   const persistDraft = debounce(() => {
     if (state.suppressAutosave) return;
@@ -94,8 +94,8 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function getSelectedObject() {
-    if (!state.selectedObjectId) return null;
-    return editor.getObjectById(state.selectedObjectId);
+    const selection = editor.getSelection();
+    return selection.length === 1 ? selection[0] : null;
   }
 
   // Прихований або заблокований об'єкт можна вибрати в панелі «Об'єкти»,
@@ -105,16 +105,32 @@ window.VectorApp = window.VectorApp || {};
     return editor.isEditable(selected) ? selected : null;
   }
 
-  function selectObject(id) {
-    state.selectedObjectId = id;
+  function getEditableSelection() {
+    return editor.getSelection().filter((obj) => editor.isEditable(obj));
+  }
+
+  function setSelection(ids) {
+    state.selectedIds = ids;
     editor.renderAll();
-    ui.updateSelectionStatus(getSelectedObject());
+    ui.updateSelectionStatus();
+  }
+
+  function selectObject(id) {
+    setSelection([id]);
+  }
+
+  function toggleSelected(id) {
+    setSelection(state.selectedIds.includes(id)
+      ? state.selectedIds.filter((item) => item !== id)
+      : [...state.selectedIds, id]);
+  }
+
+  function selectAll() {
+    setSelection(state.objects.filter((obj) => editor.isEditable(obj)).map((obj) => obj.id));
   }
 
   function clearSelection() {
-    state.selectedObjectId = null;
-    editor.renderAll();
-    ui.updateSelectionStatus(null);
+    setSelection([]);
   }
 
   function applySnap(value) {
@@ -143,13 +159,7 @@ window.VectorApp = window.VectorApp || {};
   function setNoFill() {
     state.currentFill = 'none';
     state.currentColorTarget = 'fill';
-    const selected = getEditableSelected();
-    if (selected && canHaveFill(selected.type)) {
-      pushUndo();
-      selected.fill = 'none';
-      editor.renderAll();
-      markDirty();
-    }
+    changeShapes((shape) => canHaveFill(shape.type) && shape.fill !== 'none', (shape) => { shape.fill = 'none'; });
     ui.updateColorUI();
   }
 
@@ -157,66 +167,42 @@ window.VectorApp = window.VectorApp || {};
     return constants.RECT_LIKE_TYPES.includes(type) || type === 'polygon' || type === 'text';
   }
 
+  // Стиль діє на всі фігури вибору, зокрема на всіх членів груп, одним кроком undo.
+  function changeShapes(applies, change) {
+    const shapes = geometry.leaves(getEditableSelection()).filter(applies);
+    if (!shapes.length) return;
+    pushUndo();
+    shapes.forEach(change);
+    editor.renderAll();
+    markDirty();
+  }
+
   function applyStyleToSelection() {
-    const selected = getEditableSelected();
-    if (!selected) return;
-    let changed = false;
-    if (state.currentColorTarget === 'stroke' && selected.type !== 'text' && selected.stroke !== state.currentStroke) {
-      pushUndo();
-      selected.stroke = state.currentStroke;
-      changed = true;
-    }
-    if (state.currentColorTarget === 'fill' && canHaveFill(selected.type) && selected.fill !== state.currentFill) {
-      if (!changed) pushUndo();
-      selected.fill = state.currentFill;
-      changed = true;
-    }
-    if (selected.type === 'text' && state.currentColorTarget === 'stroke' && selected.stroke !== state.currentStroke) {
-      if (!changed) pushUndo();
-      selected.stroke = state.currentStroke;
-      changed = true;
-    }
-    if (changed) {
-      editor.renderAll();
-      markDirty();
+    if (state.currentColorTarget === 'stroke') {
+      changeShapes((shape) => shape.stroke !== state.currentStroke, (shape) => { shape.stroke = state.currentStroke; });
+    } else {
+      changeShapes((shape) => canHaveFill(shape.type) && shape.fill !== state.currentFill,
+        (shape) => { shape.fill = state.currentFill; });
     }
   }
 
   function updateStrokeWidth(value) {
     state.currentStrokeWidth = utils.clamp(Number(value), 1, 18);
-    const selected = getEditableSelected();
-    if (selected && selected.type !== 'text') {
-      pushUndo();
-      selected.strokeWidth = state.currentStrokeWidth;
-      editor.renderAll();
-      markDirty();
-    }
+    changeShapes((shape) => shape.type !== 'text', (shape) => { shape.strokeWidth = state.currentStrokeWidth; });
     ui.updateStrokeWidthUI();
     autosaveDraft();
   }
 
   function updateOpacity(value) {
     state.currentOpacity = utils.clamp(Number(value), 10, 100);
-    const selected = getEditableSelected();
-    if (selected) {
-      pushUndo();
-      selected.opacity = state.currentOpacity;
-      editor.renderAll();
-      markDirty();
-    }
+    changeShapes(() => true, (shape) => { shape.opacity = state.currentOpacity; });
     ui.updateOpacityUI();
     autosaveDraft();
   }
 
   function updateFontSize(value) {
     state.currentFontSize = utils.clamp(Number(value), 12, 96);
-    const selected = getEditableSelected();
-    if (selected && selected.type === 'text') {
-      pushUndo();
-      selected.fontSize = state.currentFontSize;
-      editor.renderAll();
-      markDirty();
-    }
+    changeShapes((shape) => shape.type === 'text', (shape) => { shape.fontSize = state.currentFontSize; });
     ui.updateFontSizeUI();
     autosaveDraft();
   }
@@ -294,18 +280,42 @@ window.VectorApp = window.VectorApp || {};
     editor.resizeArtboard(state.canvasWidth, state.canvasHeight);
     editor.renderAll();
     state.unsavedChanges = false;
+    window.OfficeShell?.fileOpened?.();
     ui.updateAll();
     autosaveDraft();
   }
 
-  function saveProject() {
-    const payload = JSON.stringify(editor.buildProjectPayload(), null, 2);
-    utils.downloadText(payload, `${state.fileName || constants.DEFAULT_FILE_NAME}.json`);
-    markSaved();
+  async function saveProject({ saveAs = false } = {}) {
+    const wasUnsaved = state.unsavedChanges;
+    let outcome = 'cancelled';
+    try {
+      outcome = await window.OfficeShell.saveFile({
+        name: state.fileName || constants.DEFAULT_FILE_NAME,
+        extension: 'json',
+        mime: 'application/json',
+        description: 'Проєкт ПЛЮС Вектор',
+        saveAs,
+        rename: (name) => {
+          state.fileName = name;
+          ui.updateAll();
+        },
+        create: () => {
+          const payload = JSON.stringify(editor.buildProjectPayload(), null, 2);
+          // Знімаємо позначку в мить знімка: правки під час запису поставлять її знову.
+          state.unsavedChanges = false;
+          return new Blob([payload], { type: 'application/json;charset=utf-8' });
+        }
+      });
+    } catch (error) {
+      console.error(error);
+      ui.showInfoModal('Файл не збережено', 'Не вдалося створити файл проєкту. Спробуйте ще раз.', '⚠️');
+    }
+    if (outcome === 'cancelled') state.unsavedChanges = state.unsavedChanges || wasUnsaved;
+    else if (!state.unsavedChanges) markSaved();
   }
 
   function openProject() {
-    window.OfficeShell?.openFilePicker?.(ui.elements.projectFileInput) || ui.elements.projectFileInput.click();
+    window.OfficeShell?.openFile?.(ui.elements.projectFileInput) || ui.elements.projectFileInput.click();
   }
 
   // Стартовий документ (E2): файл проєкту з прекешу проходить ту саму перевірку, що й файл користувача.
@@ -359,6 +369,7 @@ window.VectorApp = window.VectorApp || {};
     restorePayload(parsed.payload);
     state.undoStack.length = 0;
     state.redoStack.length = 0;
+    window.OfficeShell?.fileOpened?.(file);
     state.unsavedChanges = false;
     ui.updateAll();
     markSaved();
@@ -440,7 +451,6 @@ window.VectorApp = window.VectorApp || {};
   function exportSvg() {
     const markup = editor.exportSvgMarkup();
     utils.downloadText(markup, `${state.fileName || constants.DEFAULT_FILE_NAME}.svg`, 'image/svg+xml;charset=utf-8');
-    markSaved();
   }
 
   async function exportPng() {
@@ -448,7 +458,6 @@ window.VectorApp = window.VectorApp || {};
       const blob = await editor.exportPngBlob();
       if (!blob) throw new Error('PNG blob is empty');
       utils.downloadBlob(blob, `${state.fileName || constants.DEFAULT_FILE_NAME}.png`);
-      markSaved();
     } catch (error) {
       console.error(error);
       ui.showInfoModal('Помилка експорту', 'Не вдалося сформувати PNG. Спробуйте ще раз.', '⚠️');
@@ -487,46 +496,106 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function deleteSelected() {
-    const selected = getEditableSelected();
-    if (!selected) return;
+    const selection = getEditableSelection();
+    if (!selection.length) return;
     pushUndo();
-    editor.deleteObject(selected.id);
-    ui.updateSelectionStatus(null);
+    editor.deleteObjects(selection.map((obj) => obj.id));
+    ui.updateSelectionStatus();
     markDirty();
+  }
+
+  function addCopies(objects) {
+    if (!objects?.length) return;
+    if (!editor.fitsLimits(objects)) {
+      showLimitError();
+      return;
+    }
+    pushUndo();
+    editor.addCopies(objects);
+    ui.updateSelectionStatus();
+    markDirty();
+  }
+
+  function showLimitError() {
+    ui.showInfoModal('Забагато об’єктів',
+      `Малюнок може містити не більше ${projectIo.LIMITS.MAX_OBJECTS} об’єктів разом із групами. Видаліть зайве й спробуйте ще раз.`, '⚠️');
   }
 
   function duplicateSelected() {
-    const selected = getSelectedObject();
-    if (!selected) return;
+    addCopies(editor.getSelection());
+  }
+
+  // Порядок і назва — не зміна вмісту, тож доступні й для заблокованого об'єкта.
+  function reorderSelected(mode) {
+    const next = editor.reordered(state.selectedIds, mode);
+    if (!next) return;
     pushUndo();
-    editor.duplicateObject(selected.id);
-    ui.updateSelectionStatus(getSelectedObject());
+    state.objects = next;
+    editor.renderAll();
     markDirty();
   }
 
-  function bringFront() {
-    const selected = getSelectedObject();
-    if (!selected) return;
+  function groupSelected() {
+    const members = getEditableSelection();
+    if (members.length < 2) {
+      ui.showInfoModal('Згрупувати', 'Виберіть щонайменше дві фігури: обведіть їх рамкою або клацайте, утримуючи Shift.', '🧩');
+      return;
+    }
+    const maxDepth = projectIo.LIMITS.MAX_GROUP_DEPTH;
+    if (Math.max(...members.map(geometry.groupDepth)) >= maxDepth) {
+      ui.showInfoModal('Згрупувати', `Групи можна вкладати одна в одну не глибше ніж на ${maxDepth} рівнів. Розгрупуйте одну з вибраних груп.`, '⚠️');
+      return;
+    }
+    // Сама група теж рахується в межі об'єктів.
+    if (!editor.fitsLimits([{ type: 'group', objects: [] }])) {
+      showLimitError();
+      return;
+    }
     pushUndo();
-    if (editor.bringToFront(selected.id)) markDirty();
+    editor.groupObjects(members.map((obj) => obj.id));
+    ui.updateSelectionStatus();
+    markDirty();
   }
 
-  function sendBack() {
-    const selected = getSelectedObject();
-    if (!selected) return;
+  function ungroupSelected() {
+    const groups = getEditableSelection().filter(geometry.isGroup);
+    if (!groups.length) {
+      ui.showInfoModal('Розгрупувати', 'Виберіть групу, яку треба розділити на окремі фігури.', '🧩');
+      return;
+    }
     pushUndo();
-    if (editor.sendToBack(selected.id)) markDirty();
+    const others = state.selectedIds.filter((id) => !groups.some((group) => group.id === id));
+    const released = editor.ungroupObjects(groups.map((group) => group.id));
+    setSelection([...others, ...released]);
+    markDirty();
   }
 
-  // Панель «Об'єкти»: крок у z-порядку, назва, видимість і блокування.
-  // Порядок і назва — не зміна вмісту, тож доступні й для заблокованого об'єкта.
-  function reorderSelected(delta) {
-    const selected = getSelectedObject();
-    if (!selected) return;
-    const target = state.objects.indexOf(selected) + delta;
-    if (target < 0 || target >= state.objects.length) return;
+  // Кілька об'єктів вирівнюються за спільною рамкою, один — за полотном. Група — один об'єкт.
+  function alignSelected(side) {
+    const selection = editor.getSelection().filter((obj) => !obj.hidden);
+    if (!selection.length) return;
+    const frame = selection.length > 1
+      ? geometry.union(selection.map(geometry.bounds))
+      : { x: 0, y: 0, w: state.canvasWidth, h: state.canvasHeight };
+    const moves = selection.filter((obj) => editor.isEditable(obj)).map((obj) => {
+      const box = geometry.bounds(obj);
+      const dx = { left: frame.x - box.x, center: frame.x + frame.w / 2 - box.x - box.w / 2, right: frame.x + frame.w - box.x - box.w }[side] || 0;
+      const dy = { top: frame.y - box.y, middle: frame.y + frame.h / 2 - box.y - box.h / 2, bottom: frame.y + frame.h - box.y - box.h }[side] || 0;
+      return { obj, dx, dy };
+    }).filter(({ dx, dy }) => Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001);
+    if (!moves.length) return;
     pushUndo();
-    editor.moveObjectBy(selected.id, delta);
+    moves.forEach(({ obj, dx, dy }) => geometry.translate(obj, dx, dy));
+    editor.renderAll();
+    markDirty();
+  }
+
+  function rotateSelected(degrees) {
+    const selection = getEditableSelection();
+    if (!selection.length) return;
+    pushUndo();
+    selection.forEach((obj) => geometry.rotate(obj, geometry.pivotOf(obj), degrees));
+    editor.renderAll();
     markDirty();
   }
 
@@ -556,7 +625,7 @@ window.VectorApp = window.VectorApp || {};
     pushUndo();
     obj[flag] = !obj[flag];
     editor.renderAll();
-    ui.updateSelectionStatus(getSelectedObject());
+    ui.updateSelectionStatus();
     markDirty();
   }
 
@@ -572,32 +641,21 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function copySelected() {
-    const selected = getSelectedObject();
-    if (!selected) return;
-    state.clipboard = utils.deepClone(selected);
+    const selection = editor.getSelection();
+    if (selection.length) state.clipboard = utils.deepClone(selection);
   }
 
   // Вирізання — те саме копіювання з наступним видаленням (як у головному меню).
+  // Заблоковане не видаляється, тож і в буфер не потрапляє.
   function cutSelected() {
-    if (!getEditableSelected()) return;
-    copySelected();
+    const selection = getEditableSelection();
+    if (!selection.length) return;
+    state.clipboard = utils.deepClone(selection);
     deleteSelected();
   }
 
   function pasteSelected() {
-    if (!state.clipboard) return;
-    pushUndo();
-    const copy = editor.withFreshIdentity(state.clipboard);
-    if (constants.RECT_LIKE_TYPES.includes(copy.type) || copy.type === 'text') {
-      copy.x += 20; copy.y += 20;
-    } else if (constants.LINE_TYPES.includes(copy.type)) {
-      copy.x1 += 20; copy.x2 += 20; copy.y1 += 20; copy.y2 += 20;
-    } else if (constants.POINT_TYPES.includes(copy.type)) {
-      copy.points = copy.points.map((point) => ({ x: point.x + 20, y: point.y + 20 }));
-    }
-    editor.addObject(copy);
-    selectObject(copy.id);
-    markDirty();
+    addCopies(state.clipboard);
   }
 
   function createObjectFromTool(tool, point) {
@@ -723,59 +781,140 @@ window.VectorApp = window.VectorApp || {};
     editor.setDraft(draft);
   }
 
-  function startMove(point, objectId) {
-    const obj = editor.getObjectById(objectId);
-    if (!editor.isEditable(obj)) return;
+  // Крок undo додається з першою справжньою зміною: звичайний клік історію не засмічує.
+  function beginChange(interaction) {
+    if (interaction.changed) return;
     pushUndo();
-    selectObject(objectId);
+    interaction.changed = true;
+  }
+
+  function startMove(point, objectId) {
+    if (!editor.isEditable(editor.getObjectById(objectId))) return;
+    // Перетягування одного з кількох вибраних рухає всіх; клік без руху лишає тільки його.
+    const collapseTo = state.selectedIds.length > 1 && state.selectedIds.includes(objectId) ? objectId : null;
+    if (!collapseTo) selectObject(objectId);
+    const originals = utils.deepClone(getEditableSelection());
     state.interaction = {
       mode: 'move',
-      objectId,
       start: point,
-      original: utils.deepClone(obj)
+      originals,
+      bounds: geometry.union(originals.map(geometry.bounds)),
+      collapseTo
     };
   }
 
-  function startResize(point, handle) {
+  function startHandle(point, handle) {
     const obj = getEditableSelected();
     if (!obj) return;
-    pushUndo();
     state.interaction = {
-      mode: 'resize',
+      mode: handle === 'rotate' ? 'rotate' : 'resize',
       objectId: obj.id,
       handle,
       start: point,
-      original: utils.deepClone(obj)
+      original: utils.deepClone(obj),
+      bounds: geometry.bounds(obj),
+      pivot: geometry.pivotOf(obj)
     };
   }
 
-  function moveObject(interaction, point) {
+  function startMarquee(point, additive) {
+    if (!additive) clearSelection();
+    state.interaction = { mode: 'marquee', start: point, box: null, base: [...state.selectedIds] };
+  }
+
+  function finishMarquee({ box, base }) {
+    const fits = (obj) => {
+      const { x, y, w, h } = geometry.bounds(obj);
+      // Частину за краєм полотна обвести неможливо, тож вона не рахується.
+      const left = utils.clamp(x, 0, state.canvasWidth);
+      const top = utils.clamp(y, 0, state.canvasHeight);
+      const right = utils.clamp(x + w, 0, state.canvasWidth);
+      const bottom = utils.clamp(y + h, 0, state.canvasHeight);
+      return left >= box.x && top >= box.y && right <= box.x + box.w && bottom <= box.y + box.h;
+    };
+    const inside = state.objects.filter((obj) => editor.isEditable(obj) && fits(obj)).map((obj) => obj.id);
+    setSelection([...new Set([...base, ...inside])]);
+  }
+
+  // Замінює вибраний об'єкт зміненою копією оригіналу: похибки протягом руху не накопичуються.
+  function putObject(next) {
+    const index = state.objects.findIndex((item) => item.id === next.id);
+    if (index !== -1) state.objects[index] = next;
+  }
+
+  // Рамка вибору лишається на полотні цілою, тож фігура біля краю не деформується.
+  function clampDelta(delta, start, size, limit) {
+    const toStart = -start;
+    const toEnd = limit - start - size;
+    return utils.clamp(delta, Math.min(0, toStart, toEnd), Math.max(0, toStart, toEnd));
+  }
+
+  function moveSelection(interaction, point) {
+    const { start, bounds } = interaction;
+    const dx = clampDelta(applySnap(point.x - start.x), bounds.x, bounds.w, state.canvasWidth);
+    const dy = clampDelta(applySnap(point.y - start.y), bounds.y, bounds.h, state.canvasHeight);
+    if (!interaction.changed && !dx && !dy) return;
+    beginChange(interaction);
+    interaction.originals.forEach((original) => putObject(geometry.translate(utils.deepClone(original), dx, dy)));
+    editor.renderAll();
+  }
+
+  function rotateObject(interaction, point, event) {
+    const { original, pivot, start } = interaction;
+    const angleTo = (target) => Math.atan2(target.y - pivot.y, target.x - pivot.x) * 180 / Math.PI;
+    let degrees = angleTo(point) - angleTo(start);
+    if (state.snapToGrid || event?.shiftKey) {
+      const own = original.rotation || 0;
+      degrees = utils.snap(own + degrees, constants.ROTATION_STEP) - own;
+    }
+    if (!interaction.changed && Math.abs(degrees) < 0.01) return;
+    beginChange(interaction);
+    putObject(geometry.rotate(utils.deepClone(original), pivot, degrees));
+    editor.renderAll();
+  }
+
+  // Група змінює розмір пропорційно від протилежного кута: інакше повернуті фігури й текст
+  // усередині перекосилися б, а таких форм модель не має.
+  function resizeGroup(interaction, point) {
+    const { bounds, handle, original, start } = interaction;
+    const west = handle.includes('w');
+    const north = handle.includes('n');
+    const corner = { x: west ? bounds.x : bounds.x + bounds.w, y: north ? bounds.y : bounds.y + bounds.h };
+    const origin = { x: west ? bounds.x + bounds.w : bounds.x, y: north ? bounds.y + bounds.h : bounds.y };
+    const target = applySnapPoint({ x: corner.x + point.x - start.x, y: corner.y + point.y - start.y });
+    const diagonal = { x: corner.x - origin.x, y: corner.y - origin.y };
+    const length = diagonal.x ** 2 + diagonal.y ** 2;
+    if (!length) return;
+    const wanted = ((target.x - origin.x) * diagonal.x + (target.y - origin.y) * diagonal.y) / length;
+
+    const roomX = bounds.w ? (west ? origin.x : state.canvasWidth - origin.x) / bounds.w : Infinity;
+    const roomY = bounds.h ? (north ? origin.y : state.canvasHeight - origin.y) / bounds.h : Infinity;
+    const fonts = geometry.leaves([original]).filter((item) => item.type === 'text').map((item) => item.fontSize);
+    const max = Math.max(1, Math.min(roomX, roomY, constants.MAX_FONT_SIZE / Math.max(...fonts, 1)));
+    const min = Math.min(1, Math.max(constants.MIN_SHAPE_SIZE / Math.max(bounds.w, bounds.h),
+      fonts.length ? constants.MIN_FONT_SIZE / Math.min(...fonts) : 0));
+    putObject(geometry.scale(utils.deepClone(original), origin, utils.clamp(wanted, min, max)));
+    editor.renderAll();
+  }
+
+  // Повернута фігура змінює розмір у власних осях, а протилежний край лишається на місці.
+  function resizeRotated(interaction, point) {
+    const { handle, original, start } = interaction;
     const obj = editor.getObjectById(interaction.objectId);
     if (!obj) return;
-    const dx = point.x - interaction.start.x;
-    const dy = point.y - interaction.start.y;
-    const snapDx = state.snapToGrid ? applySnap(interaction.original.type === 'pen' ? dx : dx) : dx;
-    const snapDy = state.snapToGrid ? applySnap(interaction.original.type === 'pen' ? dy : dy) : dy;
-
-    if (constants.RECT_LIKE_TYPES.includes(obj.type)) {
-      obj.x = utils.clamp(interaction.original.x + snapDx, 0, state.canvasWidth - (obj.w || 0));
-      obj.y = utils.clamp(interaction.original.y + snapDy, 0, state.canvasHeight - (obj.h || 0));
-    } else if (obj.type === 'text') {
-      obj.x = utils.clamp(interaction.original.x + snapDx, 0, state.canvasWidth);
-      obj.y = utils.clamp(interaction.original.y + snapDy, 0, state.canvasHeight);
-    } else if (constants.LINE_TYPES.includes(obj.type)) {
-      obj.x1 = utils.clamp(interaction.original.x1 + snapDx, 0, state.canvasWidth);
-      obj.y1 = utils.clamp(interaction.original.y1 + snapDy, 0, state.canvasHeight);
-      obj.x2 = utils.clamp(interaction.original.x2 + snapDx, 0, state.canvasWidth);
-      obj.y2 = utils.clamp(interaction.original.y2 + snapDy, 0, state.canvasHeight);
-    } else if (constants.POINT_TYPES.includes(obj.type)) {
-      obj.points = interaction.original.points.map((item) => ({
-        x: utils.clamp(item.x + snapDx, 0, state.canvasWidth),
-        y: utils.clamp(item.y + snapDy, 0, state.canvasHeight)
-      }));
-    }
+    const zero = { x: 0, y: 0 };
+    const delta = geometry.rotatePoint({ x: point.x - start.x, y: point.y - start.y }, zero, -original.rotation);
+    const west = handle.includes('w') ? Math.min(delta.x, original.w - constants.MIN_SHAPE_SIZE) : 0;
+    const east = handle.includes('e') ? Math.max(delta.x, constants.MIN_SHAPE_SIZE - original.w) : 0;
+    const north = handle.includes('n') ? Math.min(delta.y, original.h - constants.MIN_SHAPE_SIZE) : 0;
+    const south = handle.includes('s') ? Math.max(delta.y, constants.MIN_SHAPE_SIZE - original.h) : 0;
+    const shift = geometry.rotatePoint({ x: (west + east) / 2, y: (north + south) / 2 }, zero, original.rotation);
+    const center = geometry.boxCenter(original);
+    obj.w = original.w - west + east;
+    obj.h = original.h - north + south;
+    obj.x = center.x + shift.x - obj.w / 2;
+    obj.y = center.y + shift.y - obj.h / 2;
     editor.renderAll();
-    ui.updateSelectionStatus(obj);
   }
 
   function resizeRectLike(interaction, point) {
@@ -843,28 +982,35 @@ window.VectorApp = window.VectorApp || {};
     editor.renderAll();
   }
 
-  function updateInteraction(point) {
-    if (!state.interaction) return;
-    if (state.interaction.mode === 'draw') {
-      updateDraftObject(state.interaction.tool, state.interaction.origin, point);
-      return;
-    }
-    if (state.interaction.mode === 'move') {
-      moveObject(state.interaction, point);
-      return;
-    }
-    if (state.interaction.mode === 'resize') {
-      const obj = editor.getObjectById(state.interaction.objectId);
+  function updateInteraction(point, event) {
+    const { interaction } = state;
+    if (!interaction) return;
+    if (interaction.mode === 'draw') {
+      updateDraftObject(interaction.tool, interaction.origin, point);
+    } else if (interaction.mode === 'move') {
+      moveSelection(interaction, point);
+    } else if (interaction.mode === 'rotate') {
+      rotateObject(interaction, point, event);
+    } else if (interaction.mode === 'marquee') {
+      interaction.box = utils.normalizeRect(interaction.start.x, interaction.start.y, point.x, point.y);
+      editor.renderMarquee(interaction.box);
+    } else if (interaction.mode === 'resize') {
+      const obj = editor.getObjectById(interaction.objectId);
       if (!obj) return;
-      if (constants.RECT_LIKE_TYPES.includes(obj.type)) resizeRectLike(state.interaction, point);
-      else if (constants.LINE_TYPES.includes(obj.type)) resizeLine(state.interaction, point);
-      else if (constants.POINT_TYPES.includes(obj.type)) resizePen(state.interaction, point);
+      beginChange(interaction);
+      if (geometry.isGroup(obj)) resizeGroup(interaction, point);
+      else if (obj.rotation) resizeRotated(interaction, point);
+      else if (constants.RECT_LIKE_TYPES.includes(obj.type)) resizeRectLike(interaction, point);
+      else if (constants.LINE_TYPES.includes(obj.type)) resizeLine(interaction, point);
+      else if (constants.POINT_TYPES.includes(obj.type)) resizePen(interaction, point);
     }
   }
 
   function finishInteraction() {
-    if (!state.interaction) return;
-    if (state.interaction.mode === 'draw') {
+    const { interaction } = state;
+    if (!interaction) return;
+    state.interaction = null;
+    if (interaction.mode === 'draw') {
       if (draftIsVisible(state.draftObject)) {
         const committed = editor.commitDraft();
         if (committed) selectObject(committed.id);
@@ -872,10 +1018,13 @@ window.VectorApp = window.VectorApp || {};
       } else {
         editor.clearDraft();
       }
-    } else {
+    } else if (interaction.mode === 'marquee') {
+      if (interaction.box) finishMarquee(interaction);
+    } else if (interaction.changed) {
       markDirty();
+    } else if (interaction.collapseTo) {
+      selectObject(interaction.collapseTo);
     }
-    state.interaction = null;
   }
 
   function hitObjectNode(target) {
@@ -907,6 +1056,7 @@ window.VectorApp = window.VectorApp || {};
       case 'open-starter': openStarter(); break;
       case 'import-svg': importSvg(); break;
       case 'save-project': runOfficeCommand('save') || saveProject(); break;
+      case 'save-project-as': saveProject({ saveAs: true }); break;
       case 'export-svg': exportSvg(); break;
       case 'export-png': exportPng(); break;
       case 'print': printProject(); break;
@@ -917,8 +1067,19 @@ window.VectorApp = window.VectorApp || {};
       case 'paste': pasteSelected(); break;
       case 'duplicate': duplicateSelected(); break;
       case 'delete-selected': deleteSelected(); break;
-      case 'bring-front': bringFront(); break;
-      case 'send-back': sendBack(); break;
+      case 'bring-front': reorderSelected('front'); break;
+      case 'send-back': reorderSelected('back'); break;
+      case 'select-all': selectAll(); break;
+      case 'group-objects': groupSelected(); break;
+      case 'ungroup-objects': ungroupSelected(); break;
+      case 'rotate-left': rotateSelected(-90); break;
+      case 'rotate-right': rotateSelected(90); break;
+      case 'align-left': alignSelected('left'); break;
+      case 'align-center': alignSelected('center'); break;
+      case 'align-right': alignSelected('right'); break;
+      case 'align-top': alignSelected('top'); break;
+      case 'align-middle': alignSelected('middle'); break;
+      case 'align-bottom': alignSelected('bottom'); break;
       case 'edit-text': editSelectedText(); break;
       case 'set-tool-text': setTool('text'); break;
       case 'set-tool-rect': setTool('rect'); break;
@@ -937,25 +1098,27 @@ window.VectorApp = window.VectorApp || {};
       case 'toggle-objects': ui.toggleObjectsPanel(); break;
       // Налаштування пристрою в спільному shell: малюнок, історію й чернетку не змінює.
       case 'toggle-large-tools': window.OfficeUI?.toggleLargeTools?.(); break;
-      case 'object-up': reorderSelected(1); break;
-      case 'object-down': reorderSelected(-1); break;
+      case 'object-up': reorderSelected('up'); break;
+      case 'object-down': reorderSelected('down'); break;
       case 'object-rename': renameSelected(); break;
       case 'show-help':
         ui.showInfoModal('Довідка та поради', `Що вміє редактор
 • Редаговані векторні фігури, лінії та стрілки
 • Текстові підписи для схем, діаграм і плакатів
 • Прив'язка до сітки для акуратної побудови
+• Групування: кілька фігур рухаються, повертаються й змінюють розмір як одна
 • Експорт у SVG, PNG та друк
 • Імпорт простих SVG: фігури, лінії, ламані, контури з прямих відрізків і текст (Файл → Імпортувати SVG…)
 • Збереження проєкту у JSON без реєстрації
 
 Поради для уроків
+• Щоб вибрати кілька фігур, обведіть їх рамкою або клацайте, утримуючи Shift, а тоді натисніть Ctrl+G
 • Для молодших учнів зазвичай достатньо інструментів: Вибір, Лінія, Прямокутник, Еліпс і Текст
 • Якщо потрібно акуратно вирівнювати елементи, увімкніть Прив'язку
 • Експорт SVG підходить для подальшого редагування, PNG — для вставки в презентації та документи`, '💡');
         break;
       case 'show-shortcuts':
-        ui.showInfoModal('Клавіатурні скорочення', 'V — вибір\nP — олівець\nL — лінія\nA — стрілка\nR — прямокутник\nO — еліпс\nD — ромб\nS — зірка\nT — текст\nDelete / Backspace — видалити\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+D — дублювати\nCtrl+C / Ctrl+V — копіювати / вставити\nCtrl+S — зберегти проєкт\nCtrl+Shift+S — PNG\nCtrl+0 — масштаб 100%\nCtrl+\\ — згорнути панель параметрів\nEsc — зняти виділення', '⌨️');
+        ui.showInfoModal('Клавіатурні скорочення', 'V — вибір\nP — олівець\nL — лінія\nA — стрілка\nR — прямокутник\nO — еліпс\nD — ромб\nS — зірка\nT — текст\nDelete / Backspace — видалити\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+A — вибрати все\nShift+клік — додати до вибраного\nCtrl+G / Ctrl+Shift+G — згрупувати / розгрупувати\nCtrl+D — дублювати\nCtrl+C / Ctrl+V — копіювати / вставити\nCtrl+S — зберегти проєкт\nCtrl+Shift+S — зберегти як…\nCtrl+0 — масштаб 100%\nCtrl+\\ — згорнути панель параметрів\nEsc — зняти виділення', '⌨️');
         break;
       case 'show-about':
         ui.showInfoModal('Про ПЛЮС Вектор', 'ПЛЮС Вектор — браузерний векторний редактор для шкільного офісного набору. Інтерфейс узгоджений з іншими програмами Офіс ПЛЮС: кольоровий хедер, верхнє меню, компактна панель інструментів і чисте робоче поле без зайвих бокових підказок. Редактор працює без реєстрації, зберігає проєкти локально та дозволяє експортувати роботи у SVG і PNG.', '🧩');
@@ -1027,7 +1190,8 @@ window.VectorApp = window.VectorApp || {};
       const id = control?.closest('[data-object-id]')?.dataset.objectId;
       if (!control || !id) return;
       const action = control.dataset.objectAction;
-      if (action === 'select') selectObject(id);
+      if (action === 'select' && (event.shiftKey || event.ctrlKey)) toggleSelected(id);
+      else if (action === 'select') selectObject(id);
       else if (action === 'toggle-hidden') toggleObjectFlag(id, 'hidden');
       else if (action === 'toggle-lock') toggleObjectFlag(id, 'locked');
     });
@@ -1050,7 +1214,7 @@ window.VectorApp = window.VectorApp || {};
       const point = utils.getSvgPoint(event, svg, state.canvasWidth, state.canvasHeight);
       state.pointer = point;
       ui.updateCoords(point.x, point.y);
-      updateInteraction(point);
+      updateInteraction(point, event);
     });
 
     svg.addEventListener('pointerdown', async (event) => {
@@ -1059,10 +1223,11 @@ window.VectorApp = window.VectorApp || {};
       state.pointer = point;
       ui.updateCoords(point.x, point.y);
 
+      const additive = event.shiftKey || event.ctrlKey;
       const handle = hitHandleNode(event.target);
       if (handle && state.currentTool === 'select') {
         event.preventDefault();
-        startResize(point, handle.dataset.handle);
+        startHandle(point, handle.dataset.handle);
         return;
       }
 
@@ -1071,7 +1236,8 @@ window.VectorApp = window.VectorApp || {};
       const objectNode = hitNode && editor.isEditable(editor.getObjectById(hitNode.dataset.id)) ? hitNode : null;
       if (objectNode && state.currentTool === 'select') {
         event.preventDefault();
-        startMove(point, objectNode.dataset.id);
+        if (additive) toggleSelected(objectNode.dataset.id);
+        else startMove(point, objectNode.dataset.id);
         return;
       }
 
@@ -1084,7 +1250,7 @@ window.VectorApp = window.VectorApp || {};
       }
 
       if (state.currentTool === 'select') {
-        clearSelection();
+        startMarquee(point, additive);
         return;
       }
 
@@ -1099,6 +1265,7 @@ window.VectorApp = window.VectorApp || {};
 
     document.addEventListener('pointerup', () => finishInteraction());
     document.addEventListener('pointercancel', () => {
+      if (state.interaction?.changed) markDirty();
       state.interaction = null;
       editor.clearDraft();
     });
@@ -1114,16 +1281,22 @@ window.VectorApp = window.VectorApp || {};
         const hitNode = hitObjectNode(event.target);
         const obj = hitNode ? editor.getObjectById(hitNode.dataset.id) : null;
         if (obj) {
-          if (state.selectedObjectId !== obj.id) selectObject(obj.id);
+          if (!state.selectedIds.includes(obj.id)) selectObject(obj.id);
           return { kind: 'object' };
         }
         if (state.selectedObjectId) clearSelection();
         return { kind: 'canvas' };
       },
       prepare(menu, context) {
-        const selected = getSelectedObject();
-        const onObject = context.kind === 'object' && !!selected;
-        const editable = !!getEditableSelected();
+        const selection = editor.getSelection();
+        const editableSelection = getEditableSelection();
+        const onObject = context.kind === 'object' && selection.length > 0;
+        const editable = editableSelection.length > 0;
+        const irrelevant = {
+          'edit-text': getSelectedObject()?.type !== 'text',
+          'group-objects': editableSelection.length < 2,
+          'ungroup-objects': !editableSelection.some(geometry.isGroup)
+        };
         menu.querySelectorAll('[data-context-action]').forEach((item) => {
           const action = item.dataset.contextAction;
           if (action === 'paste') {
@@ -1132,7 +1305,7 @@ window.VectorApp = window.VectorApp || {};
             item.disabled = !state.clipboard;
             return;
           }
-          item.hidden = !onObject || (action === 'edit-text' && selected.type !== 'text');
+          item.hidden = !onObject || !!irrelevant[action];
           item.disabled = ['cut', 'duplicate', 'delete-selected', 'edit-text'].includes(action) && !editable;
         });
       },
@@ -1154,43 +1327,56 @@ window.VectorApp = window.VectorApp || {};
       const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       if (typing) return;
 
-      if ((event.key === 'Delete' || event.key === 'Backspace') && getSelectedObject()) {
+      if ((event.key === 'Delete' || event.key === 'Backspace') && state.selectedIds.length) {
         event.preventDefault();
         deleteSelected();
         return;
       }
 
-      if (event.ctrlKey && event.key.toLowerCase() === 'z') {
+      const key = window.OfficeUI.shortcutKey(event);
+      if (event.ctrlKey && !event.altKey && key === 'g') {
+        event.preventDefault();
+        if (event.shiftKey) ungroupSelected();
+        else groupSelected();
+        return;
+      }
+      if (event.ctrlKey && !event.altKey && key === 'a') {
+        event.preventDefault();
+        selectAll();
+        return;
+      }
+
+      if (event.ctrlKey && key === 'z') {
         event.preventDefault();
         runOfficeCommand('undo') || undo();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'y') {
+      if (event.ctrlKey && key === 'y') {
         event.preventDefault();
         runOfficeCommand('redo') || redo();
         return;
       }
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 's') {
+      if (event.ctrlKey && event.shiftKey && key === 's') {
         event.preventDefault();
-        exportPng();
+        saveProject({ saveAs: true });
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 's') {
+      if (event.ctrlKey && key === 's') {
         event.preventDefault();
         runOfficeCommand('save') || saveProject();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'o') {
+      if (event.ctrlKey && key === 'o') {
         event.preventDefault();
         runOfficeCommand('open') || openProject();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'n') {
+      if (event.ctrlKey && key === 'n') {
         event.preventDefault();
         runOfficeCommand('new') || newProject();
         return;
       }
-      if (event.ctrlKey && event.key === '\\') {
+      if (event.ctrlKey && key === '\\') {
         event.preventDefault();
         togglePropertiesPanel();
         return;
@@ -1200,17 +1386,17 @@ window.VectorApp = window.VectorApp || {};
         zoomReset();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'd') {
+      if (event.ctrlKey && key === 'd') {
         event.preventDefault();
         duplicateSelected();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'c') {
+      if (event.ctrlKey && key === 'c') {
         event.preventDefault();
         copySelected();
         return;
       }
-      if (event.ctrlKey && event.key.toLowerCase() === 'v') {
+      if (event.ctrlKey && key === 'v') {
         event.preventDefault();
         pasteSelected();
         return;
@@ -1224,7 +1410,7 @@ window.VectorApp = window.VectorApp || {};
       const toolHotkeys = {
         v: 'select', p: 'pen', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', d: 'diamond', s: 'star', t: 'text'
       };
-      const hotTool = toolHotkeys[event.key.toLowerCase()];
+      const hotTool = toolHotkeys[key];
       if (hotTool && !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
         setTool(hotTool);
@@ -1246,14 +1432,19 @@ window.VectorApp = window.VectorApp || {};
     if (!raw) return;
     // Будь-яка дія користувача за час читання зі сховища скасовує відновлення:
     // його робота важливіша за чернетку.
-    if (userActionSeq !== seqAtStart) return;
+    if (userActionSeq !== seqAtStart) {
+      await vectorStorage.startNewDraft();
+      persistDraft();
+      return;
+    }
     const payload = projectIo.normalizeProject(raw);
     if (!payload) {
       console.warn('Чернетку відхилено: не відповідає формату проєкту.');
       return;
     }
     restorePayload(payload);
-    state.unsavedChanges = false;
+    // Чернетка — ще не файл: до збереження закриття вкладки попереджає.
+    state.unsavedChanges = true;
     ui.updateAll();
   }
 
@@ -1263,6 +1454,7 @@ window.VectorApp = window.VectorApp || {};
     editor.init(elements);
     editor.resizeArtboard(state.canvasWidth, state.canvasHeight);
     bindUi();
+    window.OfficeShell?.warnUnsaved?.(() => state.unsavedChanges);
     bindCanvas();
     bindCanvasContextMenu();
     bindKeyboard();

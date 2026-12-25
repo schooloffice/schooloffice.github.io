@@ -380,7 +380,7 @@
       win.HTMLAnchorElement.prototype.click = function () { if (this.download) { downloads.push({ name: this.download, blob: blobs.get(this.href) }); return undefined; } return origAnchorClick.call(this); };
       let savedProject = null;
       try {
-        win.TablesWorkbookFile.exportWorkbook();
+        await win.TablesWorkbookFile.exportWorkbook();
         savedProject = downloads.length ? JSON.parse(await downloads[0].blob.text()) : null;
       } finally {
         win.URL.createObjectURL = origCreateUrl;

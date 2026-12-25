@@ -10,7 +10,7 @@ function createShellCommands() {
   return {
     new: () => ArtMenu.dispatch('new'),
     open: () => ArtMenu.dispatch('open'),
-    save: () => ArtEditor.saveAs('docx'),
+    save: () => ArtEditor.save(),
     undo: () => {
       ArtHistory.undo();
       ArtToolbar.updateState();
@@ -73,6 +73,7 @@ window.TextApp.boot = async () => {
   ArtHistory.markSaved();
   ArtHistory.onButtonsUpdate(() => ArtToolbar.updateState());
   ArtToolbar.updateState();
+  window.OfficeShell?.warnUnsaved?.(() => ArtState.isDirty());
   window.OfficeShell?.registerCommands?.('text', createShellCommands()) ||
     window.OfficeUI?.registerCommands?.(createShellCommands(), { source: 'text' });
 
@@ -174,7 +175,7 @@ window.TextApp.boot = async () => {
     const isFormField = !!target?.closest?.('input, textarea, select');
     if (isFormField && !isEditorTarget) return;
 
-    const key = e.key.toLowerCase();
+    const key = window.OfficeUI.shortcutKey(e);
     const map = {
       n: () => runOfficeCommand('new'),
       b: () => ArtToolbar.applyCommand('bold'),
@@ -182,7 +183,7 @@ window.TextApp.boot = async () => {
       u: () => ArtToolbar.applyCommand('underline'),
       z: () => runOfficeCommand(e.shiftKey ? 'redo' : 'undo'),
       y: () => runOfficeCommand('redo'),
-      s: () => runOfficeCommand('save'),
+      s: () => (e.shiftKey ? ArtEditor.saveAs('docx') : runOfficeCommand('save')),
       o: () => runOfficeCommand('open'),
       p: () => window.print(),
       f: () => ArtFind.open('find'),

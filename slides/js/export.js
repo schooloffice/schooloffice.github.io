@@ -175,48 +175,57 @@ export function createThumbSnapshot(slide) {
   return mini;
 }
 
-export async function exportPresentationPdf(fileName, slides) {
-  const container = document.createElement('div');
-  container.style.width = `${STAGE_WIDTH}px`;
-  slides.forEach((slide, index) => {
-    const page = createSlideSnapshot(slide);
-    page.style.pageBreakAfter = index === slides.length - 1 ? 'auto' : 'always';
-    container.appendChild(page);
-  });
+// Друк і PDF — один шлях: друк браузера. Колода лежить у самій сторінці редактора,
+// тож діють ті самі стилі, що й на сцені, а текст і фігури лишаються векторними.
+// Розмір аркуша (@page) і приховування редактора — у style.css.
+let printDeck = null;
+let titleBeforePrint = '';
+let deckPreparedForPrint = false;
 
-  await html2pdf()
-    .from(container)
-    .set({
-      margin: 0,
-      filename: `${fileName || 'presentation'}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
-      jsPDF: { unit: 'px', format: [STAGE_WIDTH, STAGE_HEIGHT], orientation: 'landscape' }
-    })
-    .save();
-}
-
-export function printPresentation(fileName, slides) {
-  const printWindow = window.open('', '_blank', 'width=1200,height=800');
-  if (!printWindow) return false;
-
-  const doc = printWindow.document;
-  doc.open();
-  doc.write('<!DOCTYPE html><html lang="uk"><head><meta charset="UTF-8"></head><body></body></html>');
-  doc.close();
-  doc.title = fileName || 'presentation';
-
-  const style = doc.createElement('style');
-  style.textContent = `body{margin:0;padding:24px;background:#e5e7eb;font-family:Arial,sans-serif}.page{width:${STAGE_WIDTH}px;height:${STAGE_HEIGHT}px;background:#fff;position:relative;overflow:hidden;margin:0 auto 24px;box-shadow:0 8px 24px rgba(0,0,0,.12);page-break-after:always}`;
-  doc.head.appendChild(style);
-
+function mountPrintDeck(fileName, slides) {
+  unmountPrintDeck();
+  printDeck = document.createElement('div');
+  printDeck.className = 'print-deck';
   slides.forEach(slide => {
     const page = createSlideSnapshot(slide);
-    page.className = 'page';
-    doc.body.appendChild(doc.importNode(page, true));
+    page.classList.add('print-slide');
+    printDeck.appendChild(page);
   });
+  document.body.appendChild(printDeck);
+  document.body.classList.add('is-printing-slides');
+  // Браузер пропонує назву сторінки як ім'я PDF-файла.
+  titleBeforePrint = document.title;
+  document.title = fileName || 'presentation';
+}
 
-  printWindow.focus();
-  printWindow.print();
-  return true;
+function unmountPrintDeck() {
+  deckPreparedForPrint = false;
+  if (!printDeck) return;
+  printDeck.remove();
+  printDeck = null;
+  document.body.classList.remove('is-printing-slides');
+  document.title = titleBeforePrint;
+}
+
+export async function printPresentation(fileName, slides) {
+  mountPrintDeck(fileName, slides);
+  const deck = printDeck;
+  // Недекодоване зображення лишило б на аркуші порожнє місце; пошкоджене не блокує друк.
+  await Promise.all([...deck.querySelectorAll('img')].map(img => img.decode().catch(() => {})));
+  if (deck !== printDeck) return;
+  deckPreparedForPrint = true;
+  window.print();
+}
+
+// Друк із меню самого браузера теж має друкувати слайди, а не вікно редактора.
+export function bindBrowserPrint(getPresentation) {
+  window.addEventListener('beforeprint', () => {
+    if (deckPreparedForPrint) {
+      deckPreparedForPrint = false;
+      return;
+    }
+    const { fileName, slides } = getPresentation();
+    mountPrintDeck(fileName, slides);
+  });
+  window.addEventListener('afterprint', unmountPrintDeck);
 }

@@ -433,13 +433,16 @@
       const textArea = doc.querySelector('.text-edit-box');
       let saveCommitsText = false;
       const realDownloadDataUrl = win.ArtMalyunky.utils.downloadDataUrl;
+      const realAnchorClick = win.HTMLAnchorElement.prototype.click;
+      let projectDownloads = 0;
       if (textArea) {
         textArea.value = 'Hi';
         try {
-          win.ArtMalyunky.utils.downloadDataUrl = () => {}; // не завантажувати файл під час тесту
+          win.HTMLAnchorElement.prototype.click = () => { projectDownloads += 1; }; // не завантажувати файл під час тесту
           doc.body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+          await waitFor(() => projectDownloads === 1, 'Ctrl+S saves the project');
         } finally {
-          win.ArtMalyunky.utils.downloadDataUrl = realDownloadDataUrl;
+          win.HTMLAnchorElement.prototype.click = realAnchorClick;
         }
         let dark = false;
         const sdata = canvasApi.ctx.getImageData(8, 6, 130, 60).data;

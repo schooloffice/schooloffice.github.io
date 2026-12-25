@@ -24,6 +24,14 @@
 - Не тримати import/export і normalization логіку всередині UI coordinator.
 - Розділяти `app.js` поступово: кожен новий файл має мати самостійну доменну межу.
 
+## Друк і PDF
+
+- «Друк», «Експорт у PDF…», Ctrl+P і друк із меню браузера мають один шлях: `mountPrintDeck` складає знімки всіх слайдів у `.print-deck` на сторінці редактора, а `window.print()` відкриває вікно друку. Окремої PDF-бібліотеки немає.
+- «Експорт у PDF…» спершу показує підказку: у вікні друку вибрати «Зберегти як PDF». Файл створює браузер, тому редактор не знає, чи його збережено, і не повідомляє про успіх.
+- Розмір аркуша задає `@page` у `style.css`; він має збігатися з `STAGE_WIDTH` і `STAGE_HEIGHT`. Один слайд — один аркуш, навіть коли текст виходить за край слайда.
+- Текст, фігури, таблиці й діаграми лишаються векторними. Порожні placeholder-и не друкуються, об'єкти з `startHidden` видимі.
+- На час друку `document.title` дорівнює назві презентації: браузер пропонує її як ім'я файла. Після `afterprint` колода зникає, а назва сторінки повертається.
+
 ## Дія при кліку
 
 - Модель: на тригері `action: { kind: 'show' | 'hide' | 'toggle', targetId }`, на цілі `startHidden`. Нормалізація — `normalizeAction` і `normalizeSlideActions` у `project.js`; копіювання — `remapActionTargets` в `object-commands.js`.
@@ -59,7 +67,7 @@
 - `slides/js/history.js` — undo/redo.
 - `slides/js/storage.js` — draft autosave в IndexedDB (фолбек на localStorage).
 - `slides/js/templates.js` — створення слайдів, елементів і макетів.
-- `slides/js/export.js` — PDF export, print і snapshots.
+- `slides/js/export.js` — snapshots, друк і PDF через друк браузера.
 - `slides/js/utils.js` — DOM, file і utility helpers.
 
 ## Поточна оцінка технічного боргу

@@ -12,14 +12,13 @@
     collectProjectData,
     parseProject,
     onRestoreDraft,
-    onDiscardDraft,
-    showRestoreDraftModal,
   } = {}) {
     const draftStore = window.OfficeStorage.createDraftStore({
       app: 'flowcharts',
       key: 'flowcharts',
-      fallbackKey: storageKey,
       legacyKeys: [storageKey],
+      describe: payload => payload?.project?.diagramTitle || 'Схема без назви',
+      isEmpty: payload => !!payload?.project && !hasProjectContent(payload.project),
       decodeLegacy(value) {
         if (!value?.project) return null;
         const savedAt = Date.parse(value.savedAt) || 0;
@@ -39,7 +38,6 @@
 
     async function persist() {
       const project = collectProjectData?.();
-      if (!hasProjectContent(project)) return clear();
       return draftStore.save({
         savedAt: new Date().toISOString(),
         project
@@ -65,7 +63,8 @@
       };
     }
 
-    async function promptRestore() {
+    // Згоду вже дано у вікні вибору чернетки (office-storage.js) або це оновлена сторінка.
+    async function restore() {
       let draft;
       try {
         draft = await readDraft();
@@ -73,26 +72,21 @@
         return;
       }
       if (!draft) return;
-      const when = draft.savedAt
-        ? new Date(draft.savedAt).toLocaleString('uk-UA')
-        : 'невідомий час';
-
-      showRestoreDraftModal?.(
-        `Знайдено незбережену чернетку від ${when}. Хочеш продовжити роботу з нею або почати нову схему?`,
-        () => onRestoreDraft?.(draft.project),
-        () => {
-          clear();
-          onDiscardDraft?.();
-        },
-      );
+      if (hasProjectContent(collectProjectData?.())) {
+        // На екрані вже інша схема: чернетка лишається як була, а вона отримує власну.
+        await draftStore.startNew();
+        await persist();
+        return;
+      }
+      onRestoreDraft?.(draft.project);
     }
 
     return {
       clear,
       flush: () => draftStore.flush(),
       persist,
-      promptRestore,
       readDraft,
+      restore,
       schedule,
     };
   }

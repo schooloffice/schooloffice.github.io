@@ -1242,10 +1242,8 @@
       const checks = [];
       const downloads = [];
       const blobs = new Map();
-      let pngRenders = 0;
       const originalCreateObjectURL = win.URL.createObjectURL;
       const originalAnchorClick = win.HTMLAnchorElement.prototype.click;
-      const originalHtml2canvas = win.html2canvas;
       win.URL.createObjectURL = function captureObjectUrl(blob) {
         const url = originalCreateObjectURL.call(win.URL, blob);
         blobs.set(url, blob);
@@ -1257,10 +1255,6 @@
           return undefined;
         }
         return originalAnchorClick.call(this);
-      };
-      win.html2canvas = async () => {
-        pngRenders += 1;
-        return { toDataURL: () => 'data:image/png;base64,AAAA' };
       };
 
       const waitUntil = async (predicate, timeout = 3000) => {
@@ -1274,17 +1268,16 @@
       const saveTitleModal = doc.getElementById('save-title-modal');
       const gesture = async (action) => {
         downloads.length = 0;
-        const pngBefore = pngRenders;
         const outcome = action();
         await wait(200);
-        return { outcome, files: downloads.map(item => item.name), blobs: downloads.map(item => item.blob), png: pngRenders - pngBefore };
+        return { outcome, files: downloads.map(item => item.name), blobs: downloads.map(item => item.blob), png: downloads.filter(item => item.name.endsWith('.png')).length };
       };
       const pressKey = (init) => {
         const event = new win.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
         doc.dispatchEvent(event);
         return event;
       };
-      const savedOnlyJson = (result) => result.files.length === 1 && result.files[0].endsWith('.json') && result.png === 0
+      const savedOnlyJson = (result) => result.files.length === 1 && result.files[0].endsWith('.artflow')
         && !saveTitleModal?.classList.contains('active');
 
       try {
@@ -1355,15 +1348,11 @@
         const typing = await gesture(() => titleInput.dispatchEvent(new win.KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true })));
         addCheck(checks, 'typing in a dialog field does not save', typing.files.length === 0 && typing.png === 0 && saveTitleModal.classList.contains('active'));
 
-        // exportPng чекає кадр; під --virtual-time-budget rAF у headless ненадійний,
-        // тому на цей крок кадр підставляє таймер.
-        const originalRaf = win.requestAnimationFrame;
-        win.requestAnimationFrame = callback => win.setTimeout(() => callback(performance.now()), 16);
-        const png = await gesture(() => doc.getElementById('save-without-title').click());
-        await waitUntil(() => downloads.length > 0, 2000);
-        win.requestAnimationFrame = originalRaf;
-        addCheck(checks, 'PNG export downloads one image', downloads.length === 1 && downloads[0].name.endsWith('.png') && pngRenders >= 1,
-          `files=${downloads.map(item => item.name).join(',') || 'none'} png=${png.png}`);
+        // Вміст картинки перевіряє flowcharts-svg-behavior.html.
+        await gesture(() => doc.getElementById('save-without-title').click());
+        await waitUntil(() => downloads.length > 0, 10000);
+        addCheck(checks, 'PNG export downloads one image', downloads.length === 1 && downloads[0].name.endsWith('.png') && downloads[0].blob?.type === 'image/png',
+          `files=${downloads.map(item => item.name).join(',') || 'none'}`);
 
         const menuLabel = doc.querySelector('.menu-item[data-action="save-project"] .shortcut')?.textContent.trim();
         const exportLabel = doc.querySelector('.menu-item[data-action="export-png"] .shortcut')?.textContent.trim() || '';
@@ -1371,7 +1360,6 @@
       } finally {
         win.URL.createObjectURL = originalCreateObjectURL;
         win.HTMLAnchorElement.prototype.click = originalAnchorClick;
-        win.html2canvas = originalHtml2canvas;
         saveTitleModal?.classList.remove('active');
       }
       return checks;

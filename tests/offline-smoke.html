@@ -10,7 +10,7 @@
   <script>
     const result = document.getElementById('result');
     const phase = new URLSearchParams(location.search).get('phase') || 'prime';
-    const DATASETS = { partial: 'offlinePartial', prime: 'offlinePrime', update: 'offlineUpdate', offline: 'offlineSmoke' };
+    const DATASETS = { partial: 'offlinePartial', prime: 'offlinePrime', update: 'offlineUpdate', swap: 'offlineSwap', offline: 'offlineSmoke' };
     const editors = ['text', 'tables', 'slides', 'paint', 'vector', 'flowcharts'];
     const pages = ['../index.html', '../text/index.html', '../tables/index.html', '../slides/index.html', '../paint/index.html', '../vector/index.html', '../flowcharts/index.html'];
     const STARTERS = [
@@ -115,6 +115,93 @@
       return `incomplete update was rejected; ${before.cacheVersion} stays active and all editors stay ready`;
     }
 
+    // --- Оновлення версії 1 → 2: сервер у фазі swap дописує позначку до кожного HTML, JS і CSS ---
+    const NEW_CONTENT = 'office-content-v2';
+
+    function openEditor(name) {
+      return new Promise((resolve, reject) => {
+        const frame = document.createElement('iframe');
+        frame.style.cssText = 'width:1100px;height:700px';
+        const timer = setTimeout(() => reject(new Error(`${name} timed out`)), 20000);
+        frame.onload = () => { clearTimeout(timer); resolve(frame); };
+        frame.src = `../${name}/`;
+        document.getElementById('frames').appendChild(frame);
+      });
+    }
+
+    // Версія сторінки редактора та всіх файлів, які вона завантажила.
+    async function versionsOf(frame) {
+      const win = frame.contentWindow;
+      const html = win.document.documentElement.outerHTML.includes(NEW_CONTENT)
+        || [...win.document.childNodes].some(node => node.nodeType === 8 && node.data.includes(NEW_CONTENT));
+      const files = win.performance.getEntriesByType('resource').map(entry => entry.name).filter(name => /\.(?:js|css)$/.test(name));
+      if (files.length < 5) throw new Error('editor files were not listed');
+      const texts = await Promise.all(files.map(url => win.fetch(url).then(response => response.text())));
+      const fresh = files.filter((name, index) => texts[index].includes(NEW_CONTENT));
+      return { all: files.length + 1, fresh: fresh.length + (html ? 1 : 0), html };
+    }
+
+    async function expectVersion(frame, isNew, label) {
+      const { all, fresh, html } = await versionsOf(frame);
+      if (fresh !== (isNew ? all : 0)) throw new Error(`${label}: ${fresh} of ${all} files are new (page itself: ${html ? 'new' : 'old'})`);
+    }
+
+    const dialogButton = (frame, label) => [...frame.contentDocument.querySelectorAll('.office-storage-confirm.active button')]
+      .find(button => button.textContent === label);
+
+    async function clickInDialog(frame, label) {
+      await waitUntil(() => dialogButton(frame, label), 10000, `dialog button «${label}» did not appear`);
+      const text = frame.contentDocument.querySelector('.office-storage-confirm.active').textContent;
+      dialogButton(frame, label).click();
+      return text;
+    }
+
+    async function runSwap() {
+      document.getElementById('frames').hidden = false;
+      const registration = await activeRegistration(false);
+      const before = await send(registration.active, 'CHECK_OFFLINE_STATUS');
+      const text = await openEditor('text');
+      await expectVersion(text, false, 'first page after the release');
+      // Поки нова версія встановлюється, відкриті й щойно відкриті сторінки лишаються на старій.
+      const during = await openEditor('vector');
+      await expectVersion(during, false, 'page opened during the installation');
+      await waitUntil(() => registration.waiting, 90000, 'new version did not finish installing');
+      const status = await send(registration.active, 'CHECK_OFFLINE_STATUS');
+      if (status.cacheVersion !== before.cacheVersion) throw new Error('new version took over open editors');
+      during.remove();
+      const other = await openEditor('vector');
+      await expectVersion(other, false, 'page opened while the new version waits');
+
+      const doc = text.contentDocument;
+      const button = () => text.contentDocument.querySelector('[data-office-update]');
+      await waitUntil(button, 10000, 'update button is missing');
+      doc.querySelector('#editor .page-content').innerHTML = '<p>Робота перед оновленням</p>';
+      doc.getElementById('editor').dispatchEvent(new text.contentWindow.Event('input', { bubbles: true }));
+
+      // Інша вкладка редактора ще відкрита: оновлення чекає.
+      button().click();
+      await clickInDialog(text, 'Оновити');
+      const refusal = await clickInDialog(text, 'Зрозуміло');
+      if (!refusal.includes('Закрийте') || registration.active === null || !registration.waiting) throw new Error(`update must wait for other editors: ${refusal}`);
+      await expectVersion(text, false, 'page after the refused update');
+      other.remove();
+      await wait(300);
+
+      const reloaded = new Promise(resolve => text.addEventListener('load', resolve, { once: true }));
+      button().click();
+      await clickInDialog(text, 'Оновити');
+      await Promise.race([reloaded, wait(20000).then(() => { throw new Error('page did not reload after the update'); })]);
+      await waitUntil(() => text.contentDocument.getElementById('editor')?.textContent.includes('Робота перед оновленням'), 8000, 'draft did not survive the update');
+      await expectVersion(text, true, 'page after the update');
+      if (button()) throw new Error('update button is still offered');
+      const vector = await openEditor('vector');
+      await expectVersion(vector, true, 'next editor after the update');
+      const after = await send((await navigator.serviceWorker.getRegistration('../')).active, 'CHECK_OFFLINE_STATUS');
+      const stale = (await caches.keys()).filter(key => !key.startsWith(`${after.cacheVersion}-`));
+      if (after.cacheVersion === before.cacheVersion || !after.ready || stale.length) throw new Error(`update is incomplete: ${after.cacheVersion}; ${stale.join(', ')}`);
+      return `every page used one version; ${before.cacheVersion} → ${after.cacheVersion} on request, draft kept`;
+    }
+
     async function runPrimeOrOffline() {
       const openedPages = phase === 'prime' ? Promise.all(pages.map(openPage)) : Promise.resolve();
       const registration = await activeRegistration(phase === 'prime');
@@ -143,6 +230,7 @@
     async function run() {
       if (phase === 'partial') return runPartial();
       if (phase === 'update') return runUpdate();
+      if (phase === 'swap') return runSwap();
       return runPrimeOrOffline();
     }
 

@@ -129,7 +129,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const projectFileInput = document.createElement('input');
   projectFileInput.id = 'project-file-input';
   projectFileInput.type = 'file';
-  projectFileInput.accept = '.json,application/json';
+  projectFileInput.accept = projectIo?.PROJECT_ACCEPT || '.artflow,.json,application/json';
   projectFileInput.hidden = true;
   document.body.appendChild(projectFileInput);
 
@@ -197,6 +197,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
 
   const statusController = statusApi.createStatusController?.({ dirtyDotEl, savedBadgeEl }) || {};
   const setDirty = statusController.setDirty || (() => {});
+  const isDirty = statusController.isDirty || (() => false);
   const flashSavedBadge = statusController.flashSavedBadge || (() => {});
   let saveSnapshot = () => {};
   let restoreSnapshot = () => {};
@@ -216,7 +217,6 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const modalHelpers = modalsApi.createModalHelpers?.({ openModal, closeModal }) || {};
   const showMessageModal = modalHelpers.showMessageModal || (() => {});
   const showConfirmModal = modalHelpers.showConfirmModal || (() => {});
-  const showRestoreDraftModal = modalHelpers.showRestoreDraftModal || (() => {});
   modalHelpers.bindBackdropClose?.();
 
   const rgbToHex = editorUtils.rgbToHex || (() => '#ffffff');
@@ -234,7 +234,10 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     fileNameEl,
     getTitle: () => state.diagramTitle,
     setTitle: (value) => { state.diagramTitle = value; },
-    onChange: () => scheduleAutosave(),
+    onChange: () => {
+      setDirty(true);
+      scheduleAutosave();
+    },
   }) || {};
   const renderTitle = titleController.render || (() => {});
   const scheduleTitleUpdate = titleController.schedule || (() => {});
@@ -244,17 +247,15 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     storageKey: AUTOSAVE_STORAGE_KEY,
     collectProjectData,
     parseProject: core?.parseProject,
-    showRestoreDraftModal,
     onRestoreDraft: (project) => {
       restoreSnapshot(project);
-      setDirty(false);
-      showMessageModal('Чернетку відкрито.');
+      // Чернетка — ще не файл: до збереження закриття вкладки попереджає.
+      setDirty(true);
     },
-    onDiscardDraft: () => setDirty(false),
   }) || {};
   const persistAutosave = autosave.persist || (() => {});
   const scheduleAutosave = autosave.schedule || (() => {});
-  const promptRestoreAutosave = autosave.promptRestore || (() => {});
+  const restoreAutosave = autosave.restore || (() => {});
 
   // ================= TEXT WRAP =================
   const smartWrapText = (raw, type) => editorUtils.smartWrapText?.(raw, type, core) || '';
@@ -839,9 +840,21 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
       diagramTitle: project.diagramTitle,
       shapes: project.shapes.map(shape => {
         const el = document.getElementById(shape.id);
-        return { ...shape, width: el?.offsetWidth || 0, height: el?.offsetHeight || 0 };
+        // Рядки з екрана, крім скорочених «…»: такий текст експорт переносить сам і повністю.
+        const shown = el?.querySelector('.content')?.textContent || '';
+        const lines = shown.endsWith('…') ? null : shown.split('\n');
+        return { ...shape, lines, width: el?.offsetWidth || 0, height: el?.offsetHeight || 0 };
       }),
-      connections: state.connections.map(conn => ({ ...conn, points: getConnectionPath(conn.id, mergeContext) }))
+      connections: state.connections.map(conn => {
+        const labelText = document.querySelector(`#label-${conn.id} text`);
+        const merge = mergeContext[conn.id];
+        return {
+          ...conn,
+          points: getConnectionPath(conn.id, mergeContext),
+          arrow: !(merge?.isMerged && !merge.isPrimary),
+          labelPoint: labelText ? { x: Number(labelText.getAttribute('x')), y: Number(labelText.getAttribute('y')) } : null,
+        };
+      })
     };
   }
 
@@ -867,9 +880,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     core,
     state,
     projectFileInput,
-    canvas,
-    canvasContainer,
-    titleDisplay,
+    svgExporter,
     saveTitleModal,
     saveTitleInput,
     saveWithTitleBtn,
@@ -882,26 +893,23 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     openProjectButton,
     clearButton,
     collectProjectData,
+    collectExportData: collectSvgExportData,
     saveSnapshot,
     restoreSnapshot,
     setDirty,
+    isDirty,
     flashSavedBadge,
     showMessageModal,
     sanitizeFilename,
-    computeShapesBounds,
-    clearConnectionSelection,
-    hideAllHandles,
-    updateConnectionBar,
-    setZoom,
-    scheduleRefresh,
     openModal,
     closeModal,
     renderTitle,
   });
 
   const downloadProjectJson = projectBridge?.downloadProjectJson || function noopDownloadProjectJson() {};
+  const saveProjectAs = projectBridge?.saveProjectAs || (() => {});
   const getImportErrorMessage = projectBridge?.getImportErrorMessage || function defaultGetImportErrorMessage() {
-    return 'Не вдалося відкрити проєкт. Перевір JSON-файл.';
+    return 'Не вдалося відкрити проєкт. Перевір файл .artflow.';
   };
   const importProjectData = projectBridge?.importProjectData || function noopImportProjectData() {};
   const openProjectFilePicker = projectBridge?.openProjectFilePicker || function fallbackOpenProjectFilePicker() {
@@ -924,7 +932,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     const open = async () => {
       let text;
       try {
-        const file = await window.OfficeShell.loadStarterFile('starters/chy-braty-parasolku.json', 'Чи брати парасольку.json', 'application/json');
+        const file = await window.OfficeShell.loadStarterFile('starters/chy-braty-parasolku.json', 'Чи брати парасольку.artflow', 'application/json');
         text = await file.text();
       } catch {
         showMessageModal('Не вдалося відкрити приклад. Перевірте мережу або дочекайтеся статусу «Працює офлайн».');
@@ -976,6 +984,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
           const parsed = core?.parseProject ? core.parseProject(data) : data;
           saveSnapshot();
           restoreSnapshot(parsed);
+          window.OfficeShell?.fileOpened?.();
           setDirty(true);
           fitDiagram();
         } catch (error) {
@@ -1002,6 +1011,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     clearButton,
     openProjectButton,
     saveProjectButton,
+    saveProjectAs,
     saveButton,
     snapToggleButton,
     runOfficeCommand,
@@ -1035,6 +1045,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     undo,
     redo,
     downloadProjectJson,
+    saveProjectAs,
     openProjectFilePicker,
     cycleSelectedConnectionRouteMode,
     snapToggleButton,
@@ -1331,6 +1342,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   renderTitle();
   setDirty(false);
   window.addEventListener('beforeunload', persistAutosave);
+  window.OfficeShell?.warnUnsaved?.(isDirty);
   registerShellCommands({
     new: () => clearButton?.click(),
     open: openProjectFilePicker,
@@ -1338,6 +1350,6 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     undo: undo,
     redo: redo
   });
-  promptRestoreAutosave();
+  restoreAutosave();
 
 };

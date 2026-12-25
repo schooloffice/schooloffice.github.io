@@ -156,7 +156,7 @@
       };
       let saved = null;
       try {
-        win.TablesWorkbookFile.exportWorkbook();
+        await win.TablesWorkbookFile.exportWorkbook();
         saved = downloads[0] ? JSON.parse(await downloads[0].text()) : null;
       } finally {
         win.URL.createObjectURL = originalCreateObjectURL;

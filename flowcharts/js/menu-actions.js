@@ -38,6 +38,7 @@
       clearButton,
       openProjectButton,
       saveProjectButton,
+      saveProjectAs,
       saveButton,
       snapToggleButton,
       runOfficeCommand,
@@ -82,6 +83,9 @@
           break;
         case 'save-project':
           (runOfficeCommand && runOfficeCommand('save')) || saveProjectButton?.click();
+          break;
+        case 'save-project-as':
+          saveProjectAs?.();
           break;
         case 'export-png':
           saveButton?.click();
@@ -166,7 +170,7 @@
           window.open('manual.html', '_blank', 'noopener');
           break;
         case 'about':
-          showMessageModal?.('ПЛЮС Схеми — редактор блок-схем для шкільного офісного пакета ПЛЮС. Він зберігає проєкти у JSON, експортує схеми у PNG та SVG і допомагає учням вивчати алгоритми на практиці.');
+          showMessageModal?.('ПЛЮС Схеми — редактор блок-схем для шкільного офісного пакета ПЛЮС. Він зберігає проєкти у файли .artflow, експортує схеми у PNG та SVG і допомагає учням вивчати алгоритми на практиці.');
           break;
       }
     }

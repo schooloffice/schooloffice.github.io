@@ -7,13 +7,23 @@ const ArtTextStorage = (() => {
   const store = window.OfficeStorage.createDraftStore({
     app: 'text',
     key: 'text',
-    fallbackKey: 'office_draft_text_v1'
+    describe: payload => payload?.fileName,
+    isEmpty: isEmptyDraft
   });
 
   let _editor = null;
   let _timer = 0;
   let _restoring = false;
   let _sizeWarningShown = false;
+
+  // Порожній аркуш без колонтитулів зберігати нема чого.
+  function isEmptyDraft(payload) {
+    if (typeof payload?.html !== 'string') return false;
+    const bands = payload.document?.headerFooter;
+    if (bands?.header || bands?.footer || (bands?.pageNumber && bands.pageNumber !== 'none')) return false;
+    if (/<(?:img|table|hr|li)\b/i.test(payload.html)) return false;
+    return !payload.html.replace(/<[^>]*>|&nbsp;|\s/gi, '');
+  }
 
   function serializedBytes(payload) {
     const json = JSON.stringify(payload);
@@ -127,22 +137,8 @@ const ArtTextStorage = (() => {
     });
   }
 
-  async function offerDraft(draft, bootRevision) {
-    const choice = await showDialog({
-      title: 'Знайдено локальну чернетку',
-      message: 'Відновити незавершений текстовий документ чи видалити цю чернетку?',
-      primaryText: 'Відновити',
-      secondaryText: 'Видалити'
-    });
-    if (choice === 'secondary') {
-      await store.clear();
-      return;
-    }
-    if (choice !== 'primary') return;
-    if (_editor.getDocumentRevision() !== bootRevision) {
-      ArtModals.info('Чернетку не відновлено', 'Після запуску вже було відкрито або змінено інший документ.');
-      return;
-    }
+  // Згоду вже дано у вікні вибору чернетки (office-storage.js) або це оновлена сторінка.
+  async function openDraft(draft) {
     _restoring = true;
     try {
       _editor.restoreDraft(draft);
@@ -173,8 +169,14 @@ const ArtTextStorage = (() => {
     } catch {
       return;
     }
-    if (!draft || _editor.getDocumentRevision() !== bootRevision) return;
-    await offerDraft(draft, bootRevision);
+    if (!draft) return;
+    if (_editor.getDocumentRevision() !== bootRevision) {
+      // На екрані вже інший документ: чернетка лишається як була, а він отримує власну.
+      await store.startNew();
+      await saveNow();
+      return;
+    }
+    await openDraft(draft);
   }
 
   function clear() {

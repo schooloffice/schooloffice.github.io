@@ -153,41 +153,51 @@ function validateWorkbookPayload(payload) {
   };
 }
 
-function exportWorkbook() {
-  syncActiveSheetFromGlobals();
-  const payload = {
-    type: 'art-tables-workbook',
-    version: 5,
-    name: workbookName,
-    activeSheet,
-    sheets,
-    names: workbookNames
-  };
-
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${normalizeFileName(workbookName)}.arttab`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-  setSaveBadge();
+async function exportWorkbook({ saveAs = false } = {}) {
+  let saved = null;
+  try {
+    const outcome = await window.OfficeShell.saveFile({
+      name: normalizeFileName(workbookName),
+      extension: 'arttab',
+      mime: 'application/json',
+      description: 'Таблиця ПЛЮС',
+      saveAs: saveAs === true,
+      rename: name => {
+        workbookName = normalizeFileName(name);
+        updateFileNameUi();
+        persistStateToStorage();
+      },
+      create: () => {
+        saved = snapshotState();
+        const payload = {
+          type: 'art-tables-workbook',
+          version: 5,
+          name: workbookName,
+          activeSheet,
+          sheets,
+          names: workbookNames
+        };
+        return new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      }
+    });
+    if (outcome !== 'cancelled') markWorkbookSaved(saved);
+  } catch (error) {
+    showInfoModal(`Не вдалося зберегти файл: ${error?.message || 'помилка запису'}`);
+  }
 }
 
 function triggerWorkbookImport() {
   const input = document.getElementById('workbookFileInput');
   if (!input) return;
-  if (window.OfficeUI?.openFilePicker?.(input)) return;
+  if (window.OfficeShell?.openFile?.(input) || window.OfficeUI?.openFilePicker?.(input)) return;
   input.value = '';
   input.click();
 }
 
-function importWorkbookText(text) {
+function importWorkbookText(text, file = null) {
   try {
     if (String(text || '').length > WORKBOOK_MAX_TEXT_CHARS) throw new Error('Файл .arttab завеликий (максимум 5 МБ)');
-    applyWorkbookPayload(JSON.parse(text));
+    applyWorkbookPayload(JSON.parse(text), file);
   } catch (e) {
     showInfoModal(`Не вдалося відкрити файл: ${e?.message || 'помилка читання'}`);
   }
@@ -213,9 +223,11 @@ function openStarterWorkbook() {
   else open();
 }
 
-function applyWorkbookPayload(rawPayload) {
+// file — відкритий .arttab: Ctrl+S писатиме в нього. Без нього (приклад, імпорт XLSX) місце вибирається заново.
+function applyWorkbookPayload(rawPayload, file = null) {
   const payload = validateWorkbookPayload(rawPayload);
   saveToHistory();
+  window.OfficeShell?.fileOpened?.(file);
   workbookName = normalizeFileName(payload.name || DEFAULT_WORKBOOK_NAME);
   updateFileNameUi();
   sheets = payload.sheets;
@@ -228,8 +240,8 @@ function applyWorkbookPayload(rawPayload) {
   renderSheetTabs();
   persistStateToStorage();
   persistUiState();
-  setSaveBadge();
   saveToHistory();
+  markWorkbookSaved();
   return payload;
 }
 

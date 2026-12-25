@@ -288,17 +288,16 @@
         && !/Lyceum|Test paper|PAGE/.test(exportHTML()) && /Body text/.test(exportHTML()) && !win.art.state.isDirty();
       diagnostics.rtf = { rtfExports, opened: state(), body: exportHTML().slice(0, 160) };
 
-      // 9. Mammoth не читає колонтитулів: відкриття .docx чесно попереджає й не лишає старих колонтитулів.
-      let docxOpenWarns = false;
+      // 9. Відкриття .docx застосовує його колонтитули до документа, а не до тексту, і без попереджень.
+      let docxOpenApplies = false;
       if (docxBlob) {
+        win.art.state.set('headerFooter', { ...empty });
         openThroughEditor(new win.File([docxBlob], 'hf.docx', { type: DOCX_MIME }));
-        await waitFor(() => modalOpen('modalInfo'), 'docx header notice', 6000).catch(() => {});
-        const notice = doc.getElementById('modalInfoText')?.textContent || '';
-        docxOpenWarns = /колонтитул/i.test(notice) && sameSettings(state(), empty)
+        await waitFor(() => sameSettings(state(), exported), 'docx header and footer applied', 6000).catch(() => {});
+        await settle();
+        docxOpenApplies = sameSettings(state(), exported) && !modalOpen('modalInfo')
           && !/Lyceum|Test paper/.test(exportHTML()) && /Body text/.test(exportHTML());
-        diagnostics.docxOpen = { notice, state: state() };
-        doc.querySelector('#modalInfo [data-close-modal]')?.click();
-        await wait(100);
+        diagnostics.docxOpen = { state: state(), body: exportHTML().slice(0, 160) };
       }
 
       return {
@@ -312,7 +311,7 @@
           check('print puts header, footer and page number into page margins with escaped text', printPlaces && chromeHiddenInPrint),
           check('clearing header and footer removes them and undo brings them back', deleteWorks && undoDeleteRestores),
           check('DOCX exports header, footer and a PAGE field', docxExports),
-          check('opening DOCX warns that header and footer are not carried over', docxOpenWarns),
+          check('opening DOCX applies its header, footer and page number', docxOpenApplies),
           check('RTF keeps header, footer and page number both ways', rtfExports && rtfOpenApplies)
         ]
       };

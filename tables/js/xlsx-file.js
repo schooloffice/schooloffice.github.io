@@ -636,7 +636,7 @@
       link.href = url;
       link.download = `${normalizeFileName(workbookName)}.xlsx`;
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-      if (markSaved && typeof setSaveBadge === 'function') setSaveBadge();
+      if (markSaved && typeof markWorkbookSaved === 'function') markWorkbookSaved();
     } catch (error) {
       showInfoModal(`Не вдалося створити XLSX: ${error?.message || 'помилка експорту'}`);
     }

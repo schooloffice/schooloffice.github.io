@@ -32,6 +32,7 @@ $requiredRootFiles = @(
   'CHANGELOG_STANDARD.md',
   'LICENSE',
   'THIRD_PARTY_NOTICES.md',
+  '_headers',
   'office-storage.js',
   'landing.js',
   'text/core/storage.js',
@@ -260,12 +261,15 @@ function Assert-CspBaseline {
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "frame-ancestors 'none'",
     "form-action 'self'",
     "worker-src 'self' blob:"
   )) {
     Assert-True ($policy.Contains($directive)) "${PathLabel}: CSP is missing directive: $directive"
   }
+  # frame-ancestors у <meta> браузер ігнорує, тож він має бути в _headers — разом із тією самою політикою.
+  Assert-True ($policy -notmatch 'frame-ancestors') "${PathLabel}: frame-ancestors does not work in a meta tag; keep it in _headers"
+  $siteHeaders = Get-Content -Raw -Encoding UTF8 (Join-Path $Root '_headers')
+  Assert-True ($siteHeaders.Contains("Content-Security-Policy: $policy frame-ancestors 'self';")) "${PathLabel}: CSP in the meta tag and in _headers must match"
   Assert-True ($policy -notmatch "script-src[^;]*'unsafe-inline'") "${PathLabel}: CSP must not allow inline scripts"
   Assert-True ($policy -notmatch 'connect-src[^;]*https:') "${PathLabel}: CSP must not allow arbitrary HTTPS connections"
 }
@@ -322,7 +326,7 @@ function Assert-NoExternalHtmlAssets {
     [string]$Label
   )
 
-  $externalMatches = [regex]::Matches($Html, '<(?:script|link)\b[^>]*(?:src|href)="((?:https?:)?//[^"]+)"')
+  $externalMatches = [regex]::Matches($Html, '<(?:script|link)\b(?![^>]*rel="canonical")[^>]*(?:src|href)="((?:https?:)?//[^"]+)"')
   foreach ($match in $externalMatches) {
     Assert-True $false "${Label}: external script/style must be vendored locally: $($match.Groups[1].Value)"
   }
@@ -378,6 +382,8 @@ function Assert-StaticIdReferencesExist {
   }
 }
 
+. (Join-Path $PSScriptRoot 'precache-digest.ps1')
+
 function Assert-ServiceWorkerPrecache {
   param([string]$ServiceWorkerContent)
 
@@ -426,8 +432,21 @@ foreach ($file in $requiredRootFiles) {
   Assert-True (Test-Path (Join-Path $Root $file)) "Missing required root standard file: $file"
 }
 
-$html2PdfLicensePath = Join-Path $Root 'vendor/html2pdf/html2pdf.bundle.min.js.LICENSE.txt'
-Assert-True (Test-Path $html2PdfLicensePath) "vendor/html2pdf: missing companion LICENSE notice referenced by html2pdf.bundle.min.js"
+# Кожен файл vendor/ описано в THIRD_PARTY_NOTICES.md, і він збігається з опублікованим у npm.
+$noticesText = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'THIRD_PARTY_NOTICES.md')
+$latinEncoding = [Text.Encoding]::GetEncoding(28591)
+foreach ($vendorFile in (Get-ChildItem -Path (Join-Path $Root 'vendor') -Recurse -File)) {
+  $vendorPath = $vendorFile.FullName.Substring((Join-Path $Root '').TrimEnd('\').Length + 1).Replace('\', '/')
+  $vendorBytes = [IO.File]::ReadAllBytes($vendorFile.FullName)
+  # Git на Windows міняє кінці рядків у текстових файлах.
+  if ($vendorFile.Extension -ne '.woff2') { $vendorBytes = $latinEncoding.GetBytes($latinEncoding.GetString($vendorBytes).Replace("`r", '')) }
+  $vendorHash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($vendorBytes)).Replace('-', '')
+  Assert-True ($noticesText -match "(?m)^\|[^\r\n]*``$([regex]::Escape($vendorPath))``[^\r\n]*``$vendorHash``") "${vendorPath}: version and SHA-256 must match THIRD_PARTY_NOTICES.md"
+}
+
+foreach ($removed in @('html2canvas', 'html2pdf', 'mammoth')) {
+  Assert-True (-not (Test-Path (Join-Path $Root "vendor/$removed"))) "vendor/${removed}: the library is no longer used and must not return"
+}
 
 $productionJsFiles = Get-ChildItem -Path $Root -Recurse -File -Include '*.js' |
   Where-Object {
@@ -990,6 +1009,13 @@ Assert-True ($browserSmokeStarters -match 'starters-a-behavior\.html' -and $brow
 Assert-True ($vectorApp -match 'pushUndo\(\);\s*restorePayload\(parsed\.payload\);') 'vector/js/app.js: imported SVG must replace the drawing as one undoable step after confirmation'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'sw.js')) -match "'\./vector/js/svg-import\.js'") 'sw.js: svg-import.js must be cached for offline use'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-svg-import-behavior\.html') 'tests/run-browser-smoke.ps1: Vector SVG import smoke page must run'
+Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-grouping-behavior\.html') 'tests/run-browser-smoke.ps1: Vector grouping smoke page must run'
+# Скорочення звіряють клавішу через спільний помічник, інакше не працюють в українській розкладці.
+foreach ($shortcutFile in @('text/js/app.js', 'tables/js/app.js', 'slides/js/app.js', 'paint/js/app.js', 'vector/js/app.js', 'flowcharts/js/keyboard-shortcuts.js')) {
+  $shortcutSource = Get-Content -Raw -Encoding UTF8 (Join-Path $Root $shortcutFile)
+  Assert-True ($shortcutSource -match 'OfficeUI\.shortcutKey\(' -and $shortcutSource -notmatch '\b(?:e|event)\.key\.toLowerCase\(\)') "${shortcutFile}: shortcuts must use OfficeUI.shortcutKey"
+}
+Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'shortcuts-behavior\.html') 'tests/run-browser-smoke.ps1: Keyboard layout smoke page must run'
 
 $flowchartsIndexPath = Join-Path $Root 'flowcharts/index.html'
 if (Test-Path $flowchartsIndexPath) {
@@ -1434,15 +1460,16 @@ if (Test-Path $textIndexPath) {
 
 $textStylePath = Join-Path $Root 'text/style.css'
 $textDocxPath = Join-Path $Root 'text/formats/docx.js'
+$docxImport = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'text/formats/docx-import.js')
 if ((Test-Path $textStylePath) -and (Test-Path $textDocxPath)) {
   $textStyle = Get-Content -Raw -Encoding UTF8 $textStylePath
   $textDocx = Get-Content -Raw -Encoding UTF8 $textDocxPath
   # C2(а): розрив сторінки не додає зайвої сторінки в друку й переноситься в DOCX.
   Assert-True ($textStyle -match '@media print[\s\S]*hr\[style\*="break-after"\][\s\S]*?break-after:\s*auto\s*!important') 'text/style.css: print must neutralize the inline break of a page break'
-  Assert-True ($textDocx -match 'new PageBreak\(\)' -and $textDocx -match "breakType === 'page'") 'text/formats/docx.js: page breaks must be exported and imported'
+  Assert-True ($textDocx -match 'new PageBreak\(\)' -and $docxImport -match 'break-after: ?page') 'text/formats: page breaks must be exported and imported'
   # C2(б): колонтитули не є абзацами: на екрані — окремий шар аркуша, у друку — поля @page, у DOCX — Header/Footer.
   Assert-True ($textStyle -match '@media print[\s\S]*\.page-chrome\s*\{\s*display:\s*none') 'text/style.css: print must hide the screen header/footer layer'
-  Assert-True ($textDocx -match 'PageNumber\.CURRENT' -and $textDocx -match 'word\\/\(header\|footer\)') 'text/formats/docx.js: header/footer must be exported and flagged on import'
+  Assert-True ($textDocx -match 'PageNumber\.CURRENT' -and $docxImport -match '\$\{kind\}Reference') 'text/formats: header/footer must be exported and imported'
   $textPagePath = Join-Path $Root 'text/ui/page.js'
   if (Test-Path $textPagePath) {
     $textPage = Get-Content -Raw -Encoding UTF8 $textPagePath
@@ -1460,7 +1487,7 @@ if ((Test-Path $textStylePath) -and (Test-Path $textDocxPath)) {
   if (Test-Path $textSanitizePath) {
     Assert-True ($textSanitize -match "'data-art-section'") 'text/core/sanitize.js: section settings must survive sanitizing'
   }
-  Assert-True ($textDocx -match "hasAttribute\('data-art-section'\)" -and $textDocx -match '<w:sectPr') 'text/formats/docx.js: section breaks must export as Word sections and be flagged on import'
+  Assert-True ($textDocx -match "hasAttribute\('data-art-section'\)" -and $docxImport -match 'sectPr') 'text/formats: section breaks must export as Word sections and be imported'
   if (Test-Path $textPagePath) {
     Assert-True ($textPage -match 'function setSectionPrintPages' -and $textPage -match 'function normalizeSettings') 'text/ui/page.js: sections must print as named pages with validated settings'
   }
@@ -1475,8 +1502,17 @@ if ((Test-Path $textStylePath) -and (Test-Path $textDocxPath)) {
     Assert-True ($textPage -match 'function _printTextWidth') 'text/ui/page.js: printed pages must get an exact text width in centimetres'
     Assert-True ($textPage -match 'Math\.min\(\.\.\.widths\)' -and $textPage -match '\.pages-wrap, #editor\.document-editor \{ width:') 'text/ui/page.js: with sections every printed page and the page stack must use the narrowest section text width, or Chrome scales the whole print down'
   }
-  Assert-True ($textDocx -match 'column:\s*\{\s*count:\s*columns' -and $textDocx -match 'w:cols') 'text/formats/docx.js: columns must export as Word section columns and be flagged on import'
+  Assert-True ($textDocx -match 'column:\s*\{\s*count:\s*columns' -and $docxImport -match "'cols'") 'text/formats: columns must export as Word section columns and be imported'
 }
+
+# 1.2: власне читання DOCX — з межами, без DTD і зовнішніх ресурсів, результат через санітайзер.
+$docxImport = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'text/formats/docx-import.js')
+foreach ($limit in @('MAX_ENTRIES', 'MAX_TOTAL_BYTES', 'MAX_XML_BYTES', 'MAX_COMPRESSION_RATIO', 'MAX_XML_NODES', 'MAX_DEPTH')) {
+  Assert-True ($docxImport -match "$limit\s*:") "text/formats/docx-import.js: missing $limit limit"
+}
+Assert-True ($docxImport -match 'DOCTYPE\|ENTITY') 'text/formats/docx-import.js: DTD and entities must be rejected'
+Assert-True ($docxImport -notmatch 'fetch\(|XMLHttpRequest') 'text/formats/docx-import.js: the importer must not load external resources'
+Assert-True ($textDocx -match 'ArtSanitize\.clean\(own\.html\)' -and $textDocx -notmatch 'mammoth') 'text/formats/docx.js: imported DOCX must be sanitized and have no second reader'
 
 $textHistoryPath = Join-Path $Root 'text/core/history.js'
 if (Test-Path $textHistoryPath) {
@@ -1527,6 +1563,17 @@ if (Test-Path $officeShellPath) {
   Assert-True ($officeShell -match 'function openFilePicker\(') "office-shell.js: expected shared openFilePicker helper for editor shell adapters"
   Assert-True ($officeShell -match 'function registerCommands\(') "office-shell.js: expected shared registerCommands helper for editor shell adapters"
   Assert-True ($officeShell -match 'function bootEditor\(') "office-shell.js: expected shared bootEditor helper for standard editor boot flow"
+  foreach ($fileMethod in @('openFile', 'fileOpened', 'saveFile', 'warnUnsaved')) {
+    Assert-True ($officeShell -match "function $fileMethod\(") "office-shell.js: expected shared $fileMethod helper"
+  }
+  # Кожен редактор зберігає в той самий файл, забуває його після заміни документа й попереджає про незбережене.
+  foreach ($editorName in @('text', 'tables', 'slides', 'paint', 'vector', 'flowcharts')) {
+    $editorSource = (Get-ChildItem -Path (Join-Path $Root $editorName) -Recurse -Filter '*.js' | ForEach-Object { Get-Content -Raw -Encoding UTF8 $_.FullName }) -join "`n"
+    foreach ($fileMethod in @('openFile', 'fileOpened', 'saveFile', 'warnUnsaved')) {
+      Assert-True ($editorSource -match "OfficeShell\??\.$fileMethod\b") "${editorName}: must use OfficeShell.$fileMethod"
+    }
+  }
+  Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'save-file-behavior\.html') 'tests/run-browser-smoke.ps1: Save file smoke page must run'
   Assert-True ($officeShell -match 'window\.OfficeShell\s*=') "office-shell.js: helper API must be exported on window.OfficeShell"
 }
 
@@ -1544,9 +1591,11 @@ if (Test-Path $officeStoragePath) {
   Assert-True ($officeStorage -match 'schemaVersion:\s*SCHEMA_VERSION[\s\S]*savedAt:\s*Date\.now\(\)[\s\S]*revision[\s\S]*payload') "office-storage.js: records must contain schemaVersion, savedAt, revision, and payload"
   Assert-True ($officeStorage -match 'makeRecord\(nextRevision\(\),\s*null\)') "office-storage.js: clear must persist a tombstone"
   # E2, спільний ПК: очищення не скасовується застарілим автозбереженням.
-  Assert-True ($officeStorage -match 'writeClearMark\(key, knownClearMark\)' -and $officeStorage -match 'readClearMark\(key\) !== knownClearMark') "office-storage.js: a page opened before another tab cleared the draft must not save it back"
-  Assert-True ($officeStorage -match 'sessionEnding = true;\s*const cleared = await createDraftStore') "office-storage.js: end session must stop all saves before clearing"
+  Assert-True ($officeStorage -match 'writeClearMark\(key, mark\)' -and $officeStorage -match 'readClearMark\(key\) !== knownClearMark') "office-storage.js: a page opened before another tab cleared the draft must not save it back"
+  Assert-True ($officeStorage -match 'sessionEnding = true;\s*const cleared = await clearAllKnownDrafts\(\)') "office-storage.js: end session must stop all saves before clearing"
   Assert-True ($officeStorage -match "addEventListener\('pagehide', stopWhenSessionEnds, \{ capture: true \}\)" -and $officeStorage -match "addEventListener\('beforeunload', stopWhenSessionEnds" -and $officeStorage -match "addEventListener\('visibilitychange', stopWhenSessionEnds") "office-storage.js: unload autosaves and leave prompts of editors must not run after ending the session"
+  # 1.3: кожен документ має власну чернетку, яку пише лише одна вкладка; чужу показує тільки вибір користувача.
+  Assert-True ($officeStorage -match 'sessionStorage\.setItem' -and $officeStorage -match 'navigator\.locks\.request' -and $officeStorage -match 'function showDraftChooser\(') "office-storage.js: drafts must be kept per document, guarded by a tab lock, and opened only by choice"
   Assert-True ($officeStorage -match 'function bindIdleHint\(' -and $officeStorage -match "setAttribute\('role', 'status'\)" -and $officeStorage -notmatch 'bindIdleHint[\s\S]*?showConfirmation[\s\S]*?function bindStorageUi') "office-storage.js: the shared-PC idle hint must be a non-modal status without deletion"
 }
 
@@ -1597,8 +1646,11 @@ if (Test-Path $swPath) {
   Assert-True ($sw -match 'async function previousGroupReady\(' -and $sw -match 'CACHE_GROUPS\[group\]\.every\(asset => cachedUrls\.has\(assetUrl\(asset\)\)\)') "sw.js: previous readiness must also be derived from the previous version's group caches"
   Assert-True ($sw -notmatch 'if \(!failures\) continue;') "sw.js: a missing previous status record must not skip the previous version"
   Assert-True ($sw -match 'const MAX_RUNTIME_ENTRIES =') "sw.js: runtime cache should declare an explicit size cap"
-  Assert-True ($sw -match "request\.mode === 'navigate' \|\| acceptsHtml\(request\)") "sw.js: HTML requests should use a dedicated navigation strategy"
-  Assert-True ($sw -match 'event\.waitUntil\(refresh\)') "sw.js: asset refresh should continue in the background"
+  # 1.4: сторінка й усі її файли — однієї версії; нова версія чекає на закриття редакторів або згоду.
+  Assert-True ($sw -match 'if \(group\) event\.respondWith\(versionedAsset\(' -and $sw -match 'groupsReady\(\[''core''') "sw.js: precached pages and assets must be served from the cache of one version"
+  Assert-True ($sw -notmatch 'installCurrentVersion\(\)\.then\(\(\) => self\.skipWaiting\(\)\)' -and $sw -match "type === 'ACTIVATE_UPDATE'") "sw.js: a new version must wait for editors to close or for the user"
+  $declaredVersion = [regex]::Match($sw, "const CACHE_VERSION = '([^']+)';").Groups[1].Value
+  Assert-True ($declaredVersion.EndsWith('-' + (Get-PrecacheDigest -Root $Root))) "sw.js: precached files changed but CACHE_VERSION did not; run tests/update-cache-version.ps1"
   Assert-True ($sw -match 'trimRuntimeCache') "sw.js: runtime cache should be pruned after writes"
   Assert-True ($sw -notmatch 'caches\.match\(request\)\.then\(cached => \{\s*if \(cached\) return cached;\s*return fetch\(request\)') "sw.js: legacy blanket cache-first handler should be removed"
   Assert-ServiceWorkerPrecache $sw
@@ -1767,8 +1819,8 @@ $docxAdapter = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'text/formats/do
 Assert-True ($docxAdapter -match 'function _wordHighlight') 'text/formats/docx.js: highlight colours must map to named Word highlights'
 Assert-True ($docxAdapter -notmatch "backgroundColor \? 'yellow'") 'text/formats/docx.js: every highlight must not collapse to yellow'
 Assert-True ($docxAdapter -match 'HORIZONTAL_RULE_STYLE_ID') 'text/formats/docx.js: horizontal rule must be exported as a bordered paragraph style'
-Assert-True ($docxAdapter -match '"u => u"') 'text/formats/docx.js: underline must survive the .docx import'
-Assert-True ($docxAdapter -match "p\[style-name='Horizontal Rule'\] => hr") 'text/formats/docx.js: the exported rule style must map back to <hr>'
+Assert-True ($docxImport -match "'u'") 'text/formats/docx-import.js: underline must survive the .docx import'
+Assert-True ($docxImport -match 'HorizontalRule') 'text/formats/docx-import.js: the exported rule style must map back to <hr>'
 $docxDetailsSmoke = Join-Path $Root 'tests/text-docx-details-behavior.html'
 Assert-True (Test-Path $docxDetailsSmoke) 'tests/text-docx-details-behavior.html: the .docx details smoke page is required'
 Assert-True ($browserSmokeRunner -match 'text-docx-details-behavior.html') 'tests/run-browser-smoke.ps1: the .docx details smoke page must run'

@@ -22,7 +22,7 @@ function valueToNumberOrNull(v) {
   if (v === null || v === undefined) return null;
   const s = String(v).trim();
   if (s === '') return null;
-  const n = Number(s.replace(',', '.'));
+  const n = Number(normalizeNumberText(s));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -435,7 +435,7 @@ function dateValueToSerial(v) {
   if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
   else if ((m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s))) { d = +m[1]; mo = +m[2]; y = +m[3]; }
   else {
-    const n = Number(s.replace(',', '.'));
+    const n = Number(normalizeNumberText(s));
     if (s !== '' && Number.isFinite(n)) return dateValueToSerial(n);
     throw fnError(FORMULA_ERRORS.VALUE);
   }
