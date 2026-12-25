@@ -216,7 +216,7 @@ window.ArtVector = window.ArtVector || {};
       if (!list || this.panelMode !== 'objects') return;
       const { editor } = window.ArtVector;
       const key = JSON.stringify([
-        state.selectedObjectId,
+        state.selectedIds,
         state.objects.map((obj) => [obj.id, obj.type, obj.name || '', !!obj.hidden, !!obj.locked])
       ]);
       if (!force && key === this.objectsListKey) return;
@@ -235,15 +235,14 @@ window.ArtVector = window.ArtVector || {};
       list.replaceChildren(...rows);
 
       const total = state.objects.length;
-      const selectedIndex = state.objects.findIndex((obj) => obj.id === state.selectedObjectId);
       if (this.elements.objectsCount) this.elements.objectsCount.textContent = String(total);
       if (this.elements.objectsEmpty) this.elements.objectsEmpty.hidden = total > 0;
 
       const { objectUpBtn: up, objectDownBtn: down, objectRenameBtn: rename } = this.elements;
       const focusedAction = [up, down].includes(document.activeElement) ? document.activeElement : null;
-      if (up) up.disabled = selectedIndex < 0 || selectedIndex === total - 1;
-      if (down) down.disabled = selectedIndex <= 0;
-      if (rename) rename.disabled = selectedIndex < 0;
+      if (up) up.disabled = !editor.reordered(state.selectedIds, 'up');
+      if (down) down.disabled = !editor.reordered(state.selectedIds, 'down');
+      if (rename) rename.disabled = editor.getSelection().length !== 1;
 
       if (focusId) {
         rows.find((row) => row.dataset.objectId === focusId)
@@ -256,7 +255,7 @@ window.ArtVector = window.ArtVector || {};
     },
 
     objectRow(obj, label) {
-      const selected = obj.id === state.selectedObjectId;
+      const selected = state.selectedIds.includes(obj.id);
       const row = document.createElement('li');
       row.className = 'object-row';
       row.dataset.objectId = obj.id;
@@ -446,19 +445,18 @@ window.ArtVector = window.ArtVector || {};
       this.elements.statusCoords.textContent = `X: ${Math.round(x)}, Y: ${Math.round(y)}`;
     },
 
-    updateSelectionStatus(selectedObject = null) {
+    updateSelectionStatus() {
+      const { editor } = window.ArtVector;
+      const selection = editor.getSelection();
+      const [selected] = selection;
       // Дії над об'єктом мають сенс лише при виділенні — інакше секція просто
       // витісняє «Підкладку» за нижній край панелі на ноутбуці.
-      this.elements.propObject?.classList.toggle('hidden', !selectedObject);
-      if (!selectedObject) {
-        this.elements.statusSelection.textContent = 'Вибрано: нічого';
-        if (this.elements.selectionState) this.elements.selectionState.textContent = '';
-        return;
-      }
-      const label = constants.TOOLS[selectedObject.type]?.label
-        || constants.OBJECT_LABELS[selectedObject.type]
-        || selectedObject.type;
-      this.elements.statusSelection.textContent = `Вибрано: ${label}`;
+      this.elements.propObject?.classList.toggle('hidden', !selected);
+      let label = '';
+      if (selection.length > 1) label = `Об’єктів: ${selection.length}`;
+      else if (selected?.type === 'group') label = `${constants.OBJECT_LABELS.group} (${selected.objects.length})`;
+      else if (selected) label = constants.TOOLS[selected.type]?.label || constants.OBJECT_LABELS[selected.type] || selected.type;
+      this.elements.statusSelection.textContent = `Вибрано: ${label || 'нічого'}`;
       // Тип вибраного об'єкта живе в заголовку секції — окрема рамка з тим самим
       // текстом лише дублювала рядок стану й забирала висоту панелі.
       if (this.elements.selectionState) this.elements.selectionState.textContent = label;

@@ -78,8 +78,9 @@
       await waitFor(() => !!win.ArtVector?.editor?.elements?.contentLayer, 'vector editor initialized');
       await win.ArtVector.draftRestored;
 
-      const { state, editor, projectIo, svgImport, constants } = win.ArtVector;
+      const { state, editor, projectIo, svgImport, constants, geometry } = win.ArtVector;
       const vectorUi = win.ArtVector.ui;
+      const { leaves } = geometry;
       const parse = (text, options) => svgImport.parseSvgText(text, options);
 
       // --- Меню й спільний picker ---
@@ -139,7 +140,7 @@
 
       // --- Незалежний SVG: діаграми, експортовані Microsoft Excel ---
       const columns = parse(fixtures['excel-chart-columns.svg'], { fileName: 'excel-chart-columns' });
-      const columnObjects = columns.payload?.objects || [];
+      const columnObjects = leaves(columns.payload?.objects || []);
       const columnTypes = countTypes(columnObjects);
       check('Excel column chart SVG imports gridlines, bars, labels and legend',
         columns.ok && columns.payload.canvasWidth === 601 && columns.payload.canvasHeight === 367 && columnObjects.length === 31
@@ -168,7 +169,7 @@
         describe(columns.report.warnings));
 
       const lineChart = parse(fixtures['excel-chart-line.svg']);
-      const lineObjects = lineChart.payload?.objects || [];
+      const lineObjects = leaves(lineChart.payload?.objects || []);
       const lineTypes = countTypes(lineObjects);
       const series = lineObjects.filter(obj => obj.type === 'pen');
       check('Excel line chart SVG: series become pencil paths, legend keys become lines',
@@ -179,7 +180,7 @@
         describe({ reason: lineChart.reason, types: lineTypes, series, warnings: lineChart.report?.warnings }));
 
       const pie = parse(fixtures['excel-chart-pie.svg']);
-      const pieObjects = pie.payload?.objects || [];
+      const pieObjects = leaves(pie.payload?.objects || []);
       const legendKeys = pieObjects.filter(obj => obj.type === 'rect' && obj.fill !== 'none');
       check('Excel pie chart SVG: arc sectors are skipped with a warning, legend and title stay',
         pie.ok && pieObjects.length === 8 && legendKeys.map(obj => obj.fill).join(',') === '#156082,#e97132,#196b24'
@@ -208,9 +209,9 @@
         </g>
       </svg>`);
       const nestedObjects = nested.payload?.objects || [];
-      const [scaledRect, quarterTurnRect, turnedRect, turnedCircle, skewedEllipse, movedLine, movedPolyline, fadedPath, scaledText] = nestedObjects;
+      const [scaledRect, quarterTurnRect, turnedRect, turnedCircle, skewedEllipse, movedLine, movedPolyline, fadedPath, scaledText, turnedText] = nestedObjects;
       check('nested transforms: types and order', nested.ok
-        && nestedObjects.map(obj => obj.type).join(',') === 'rect,rect,polygon,ellipse,polygon,line,pen,polygon,text',
+        && nestedObjects.map(obj => obj.type).join(',') === 'rect,rect,rect,ellipse,polygon,line,pen,polygon,text,text',
         describe(nested.ok ? nestedObjects.map(obj => obj.type) : nested));
       check('nested translate, scale and viewBox multiply into position, size and stroke width',
         [scaledRect.x, scaledRect.y, scaledRect.w, scaledRect.h].join(',') === '40,60,80,40' && scaledRect.strokeWidth === 8
@@ -221,8 +222,8 @@
           && quarterTurnRect.fill === '#22c55e' && quarterTurnRect.strokeWidth === 4
           && [turnedCircle.x, turnedCircle.y, turnedCircle.w, turnedCircle.h].every((value, index) => near(value, [300, 80, 40, 40][index])),
         describe({ quarterTurnRect, turnedCircle }));
-      check('a rotated rectangle becomes an exact polygon; class rule overrides inherited paint',
-        samePoints(turnedRect.points, [{ x: 240, y: 31.716 }, { x: 268.284, y: 60 }, { x: 240, y: 88.284 }, { x: 211.716, y: 60 }])
+      check('a rotated rectangle keeps its size, centre and angle; class rule overrides inherited paint',
+        [turnedRect.x, turnedRect.y, turnedRect.w, turnedRect.h, turnedRect.rotation].join(',') === '220,40,40,40,45'
           && turnedRect.fill === '#ef4444' && turnedRect.stroke === 'none',
         describe(turnedRect));
       check('skewed ellipse becomes a polygon, matrix moves a line, polyline becomes a pencil path',
@@ -233,11 +234,11 @@
       check('relative path in a transparent group keeps shape and multiplies opacity',
         samePoints(fadedPath.points, [{ x: 140, y: 240 }, { x: 180, y: 240 }, { x: 180, y: 280 }, { x: 140, y: 280 }]) && fadedPath.opacity === 25,
         describe(fadedPath));
-      check('scaled text keeps its position and font size; rotated text is reported',
+      check('scaled text keeps its position and font size; rotated text keeps its angle',
         near(scaledText.x, 430) && near(scaledText.y, 330) && scaledText.fontSize === 40 && scaledText.text === 'Вкладений'
+          && turnedText.text === 'Повернутий' && turnedText.rotation === 15
           && sameList(nested.report.warnings, [
-            'Повернуті або скошені еліпси перетворено на багатокутники: 1',
-            'Повернутий, скошений або віддзеркалений текст пропущено: 1'
+            'Скошені еліпси перетворено на багатокутники: 1'
           ]),
         describe({ scaledText, warnings: nested.report.warnings }));
 
@@ -433,11 +434,11 @@
 
       await chooseSvgFile('excel-chart-columns.svg', fixtures['excel-chart-columns.svg']);
       await closeModal('modalConfirm');
-      await waitFor(() => state.objects.length === 31, 'imported objects applied');
+      await waitFor(() => leaves(state.objects).length === 31, 'imported objects applied');
       check('confirming replaces the drawing, canvas and file name as one undo step',
         state.canvasWidth === 601 && state.canvasHeight === 367 && editor.elements.drawingSvg.getAttribute('viewBox') === '0 0 601 367'
           && state.fileName === 'excel-chart-columns' && state.unsavedChanges === true && state.undoStack.length === 1
-          && editor.elements.contentLayer.children.length === 31 && doc.getElementById('statusCanvas').textContent.includes('601 × 367')
+          && editor.elements.contentLayer.children.length === state.objects.length && doc.getElementById('statusCanvas').textContent.includes('601 × 367')
           && doc.getElementById('fileName').textContent === 'excel-chart-columns',
         describe({ canvas: [state.canvasWidth, state.canvasHeight], name: state.fileName, undo: state.undoStack.length, nodes: editor.elements.contentLayer.children.length }));
       const importedPayload = JSON.stringify(editor.buildProjectPayload());
@@ -446,16 +447,16 @@
       const undoRestores = JSON.stringify(editor.buildProjectPayload()) === beforeImport
         && editor.elements.drawingSvg.getAttribute('viewBox') === '0 0 800 500';
       doc.querySelector('.header-btn[data-action="redo"]').click();
-      await waitFor(() => state.objects.length === 31, 'redo applies the import again');
+      await waitFor(() => leaves(state.objects).length === 31, 'redo applies the import again');
       check('undo returns the previous drawing and redo the imported one',
         undoRestores && JSON.stringify(editor.buildProjectPayload()) === importedPayload);
 
       const savedImport = projectIo.parseProjectText(importedPayload);
       const reexported = parse(editor.exportSvgMarkup());
       check('imported drawing saves as a project and re-exports to SVG without new losses',
-        savedImport.ok && savedImport.payload.version === 2 && savedImport.payload.objects.length === 31
-          && savedImport.payload.objects.filter(obj => obj.type === 'polygon').length === 6
-          && reexported.ok && reexported.payload.objects.length === 31 && reexported.report.warnings.length === 0
+        savedImport.ok && savedImport.payload.version === 3 && leaves(savedImport.payload.objects).length === 31
+          && leaves(savedImport.payload.objects).filter(obj => obj.type === 'polygon').length === 6
+          && reexported.ok && leaves(reexported.payload.objects).length === 31 && reexported.report.warnings.length === 0
           && reexported.payload.objects.map(obj => obj.type).join(',') === state.objects.map(obj => obj.type).join(','),
         describe({ saved: savedImport.reason, reexported: reexported.ok ? reexported.report.warnings : reexported }));
 
@@ -466,8 +467,9 @@
       ] });
       check('project model keeps polygons with three or more points and sanitizes their colors',
         polygonPayload.objects.length === 1 && polygonPayload.objects[0].fill === 'none' && polygonPayload.objects[0].stroke === '#1f2937'
-          && projectIo.PROJECT_VERSION === 2 && !!projectIo.normalizeProject({ version: 1, objects: [] })
-          && projectIo.normalizeProject({ version: 3, objects: [] }) === null
+          && projectIo.PROJECT_VERSION === 3 && !!projectIo.normalizeProject({ version: 1, objects: [] })
+          && !!projectIo.normalizeProject({ version: 2, objects: [] })
+          && projectIo.normalizeProject({ version: 4, objects: [] }) === null
           && projectIo.normalizeProject({ objects: new Array(16).fill({ type: 'polygon', points: new Array(projectLimits.MAX_PEN_POINTS).fill({ x: 1, y: 1 }) }) }) === null,
         describe(polygonPayload.objects));
 

@@ -9,17 +9,20 @@ window.ArtVector = window.ArtVector || {};
 // БУДУЄ нові об'єкти з дозволених полів, а не «чистить» вхідні — так у стан не
 // потрапляють сторонні ключі.
 (() => {
-  const { utils, constants } = window.ArtVector;
+  const { utils, constants, geometry } = window.ArtVector;
 
   const PROJECT_FORMAT = 'art-vector-project';
   // Версія 2 додала тип polygon (багатокутник з імпорту SVG): старіший редактор відхилить
   // такий файл із поясненням замість того, щоб мовчки загубити фігури.
-  const PROJECT_VERSION = 2;
+  // Версія 3 додала групи (type: 'group', вкладений масив objects) і поле rotation.
+  const PROJECT_VERSION = 3;
 
   const LIMITS = {
     MAX_FILE_BYTES: 8 * 1024 * 1024,
     MAX_FILE_CHARS: 8 * 1024 * 1024,
+    // Рахуються всі об'єкти файла разом із групами та їхніми членами.
     MAX_OBJECTS: 2000,
+    MAX_GROUP_DEPTH: 8,
     MAX_PEN_POINTS: 4000,
     MAX_TOTAL_PEN_POINTS: 60000,
     MAX_TEXT_LENGTH: 5000,
@@ -35,11 +38,11 @@ window.ArtVector = window.ArtVector || {};
     MAX_COORD: 40000,
     MIN_STROKE_WIDTH: 0.5,
     MAX_STROKE_WIDTH: 200,
-    MIN_FONT_SIZE: 4,
-    MAX_FONT_SIZE: 400
+    MIN_FONT_SIZE: constants.MIN_FONT_SIZE,
+    MAX_FONT_SIZE: constants.MAX_FONT_SIZE
   };
 
-  const OBJECT_TYPES = ['rect', 'ellipse', 'triangle', 'diamond', 'star', 'line', 'arrow', 'pen', 'polygon', 'text'];
+  const OBJECT_TYPES = ['rect', 'ellipse', 'triangle', 'diamond', 'star', 'line', 'arrow', 'pen', 'polygon', 'text', 'group'];
   const GUIDE_MODES = ['none', 'grid', 'lines'];
   const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
   const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -150,11 +153,40 @@ window.ArtVector = window.ArtVector || {};
     return points;
   }
 
-  // Повертає нормалізований об'єкт або null, якщо його треба відкинути.
-  function normalizeObject(raw, seenIds) {
+  // Група — дерево: члени лежать у самій групі, тож посилань на id, яких немає, не буває.
+  // Чернетка може містити цикл (structured clone його зберігає): його зупиняє межа глибини.
+  function normalizeGroup(raw, seenIds, budget, depth) {
+    if (depth > LIMITS.MAX_GROUP_DEPTH) {
+      budget.exceeded = true;
+      return null;
+    }
+    if (!Array.isArray(raw.objects)) return null;
+    const { id, name, hidden, locked } = normalizeCommon(raw, 'group', seenIds);
+    const objects = [];
+    for (const item of raw.objects) {
+      const member = normalizeObject(item, seenIds, budget, depth + 1);
+      if (budget.exceeded) return null;
+      // Блокування має лише група загалом: член групи окремо не редагується.
+      if (member) objects.push(Object.assign(member, { locked: false }));
+    }
+    if (!objects.length) return null;
+    const group = { id, type: 'group', name, hidden, locked, objects };
+    if (objects.length > 1) return group;
+    // Група з одного об'єкта нічого не групує: лишається сам об'єкт.
+    const [member] = geometry.releaseMembers(group);
+    return { ...member, name: member.name || name, locked };
+  }
+
+  // Повертає нормалізований об'єкт або null, якщо його треба відкинути. budget рахує об'єкти й
+  // точки всього файла; перевищення межі позначає exceeded — такий файл відхиляється цілком.
+  function normalizeObject(raw, seenIds, budget = { objects: 0, points: 0, exceeded: false }, depth = 1) {
+    budget.objects += 1;
+    if (budget.objects > LIMITS.MAX_OBJECTS) budget.exceeded = true;
+    if (budget.exceeded) return null;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const type = typeof raw.type === 'string' ? raw.type : '';
     if (!OBJECT_TYPES.includes(type)) return null;
+    if (type === 'group') return normalizeGroup(raw, seenIds, budget, depth);
 
     const object = normalizeCommon(raw, type, seenIds);
 
@@ -163,6 +195,7 @@ window.ArtVector = window.ArtVector || {};
       object.y = clampCoord(raw.y);
       object.w = clampSpan(raw.w, constants.MIN_SHAPE_SIZE);
       object.h = clampSpan(raw.h, constants.MIN_SHAPE_SIZE);
+      if (Number.isFinite(raw.rotation)) geometry.setRotation(object, raw.rotation);
       return object;
     }
 
@@ -176,6 +209,8 @@ window.ArtVector = window.ArtVector || {};
 
     if (constants.POINT_TYPES.includes(type)) {
       object.points = normalizePoints(raw.points);
+      budget.points += object.points.length;
+      if (budget.points > LIMITS.MAX_TOTAL_PEN_POINTS) budget.exceeded = true;
       // Олівцю потрібні щонайменше два вузли, багатокутнику — три: менше нічого не малює.
       return object.points.length >= (type === 'polygon' ? 3 : 2) ? object : null;
     }
@@ -184,6 +219,7 @@ window.ArtVector = window.ArtVector || {};
     object.y = clampCoord(raw.y);
     object.fontSize = clampNumber(raw.fontSize, LIMITS.MIN_FONT_SIZE, LIMITS.MAX_FONT_SIZE, 32);
     object.text = sanitizeText(raw.text);
+    if (Number.isFinite(raw.rotation)) geometry.setRotation(object, raw.rotation);
     return object;
   }
 
@@ -201,15 +237,11 @@ window.ArtVector = window.ArtVector || {};
 
     const seenIds = new Set();
     const objects = [];
-    let totalPenPoints = 0;
+    const budget = { objects: 0, points: 0, exceeded: false };
     for (const item of rawObjects) {
-      const normalized = normalizeObject(item, seenIds);
-      if (!normalized) continue;
-      if (normalized.points) {
-        totalPenPoints += normalized.points.length;
-        if (totalPenPoints > LIMITS.MAX_TOTAL_PEN_POINTS) return null;
-      }
-      objects.push(normalized);
+      const normalized = normalizeObject(item, seenIds, budget);
+      if (budget.exceeded) return null;
+      if (normalized) objects.push(normalized);
     }
 
     const canvasWidth = clampNumber(raw.canvasWidth, LIMITS.MIN_CANVAS, LIMITS.MAX_CANVAS, constants.DEFAULT_CANVAS_WIDTH);
