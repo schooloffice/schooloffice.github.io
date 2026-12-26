@@ -149,6 +149,12 @@
     return palette[hex] || '';
   }
 
+  // Обмін XLSX працює й без модуля оформлення (окремі сторінки): тоді клітинки мають стандартний вигляд.
+  const layoutModel = window.TablesLayoutModel || {
+    CELL_FONTS: {}, CELL_DEFAULT_SIZE: 11, CELL_SIZE_MIN: 6, CELL_SIZE_MAX: 72,
+    describeCellLayout: () => ({}),
+    normalizeHiddenList: list => list
+  };
   const isXmlTrue = value => value === '1' || value === 'true';
   // Стандартні шрифти Excel відповідають стандартному шрифту клітинки: ані класу, ані попередження.
   const DEFAULT_FONT_NAMES = new Set(['calibri', 'aptos', 'aptos narrow']);
@@ -158,7 +164,7 @@
   }
 
   function fontSizeClass(font) {
-    const { CELL_DEFAULT_SIZE, CELL_SIZE_MIN, CELL_SIZE_MAX } = window.TablesLayoutModel;
+    const { CELL_DEFAULT_SIZE, CELL_SIZE_MIN, CELL_SIZE_MAX } = layoutModel;
     const source = Number(firstChild(font, 'sz')?.getAttribute('val'));
     if (!Number.isFinite(source) || source <= 0) return '';
     const size = Math.max(CELL_SIZE_MIN, Math.min(CELL_SIZE_MAX, Math.round(source * 2) / 2));
@@ -174,7 +180,7 @@
     const borders = childrenByName(firstChild(doc.documentElement, 'borders'), 'border');
     const customFormats = new Map(childrenByName(firstChild(doc.documentElement, 'numFmts'), 'numFmt')
       .map(el => [Number(el.getAttribute('numFmtId')), el.getAttribute('formatCode') || '']));
-    const cellFonts = Object.entries(window.TablesLayoutModel.CELL_FONTS);
+    const cellFonts = Object.entries(layoutModel.CELL_FONTS);
     const xfNodes = childrenByName(firstChild(doc.documentElement, 'cellXfs'), 'xf');
     const bookFont = fontName(fonts[Number(xfNodes[0]?.getAttribute('fontId') || 0)]).toLowerCase();
     return xfNodes.map(xf => {
@@ -341,7 +347,7 @@
     const freeze = parseFreeze(doc, name, warnings);
     const rows = Math.max(60, maxRow, freeze.rows + 1);
     const cols = Math.max(30, maxCol + 1, freeze.cols + 1);
-    const { normalizeHiddenList } = window.TablesLayoutModel;
+    const { normalizeHiddenList } = layoutModel;
     const hiddenRows = normalizeHiddenList([...hiddenRowSet], 1, rows);
     const hiddenCols = normalizeHiddenList([...hiddenColSet], 0, cols - 1);
     if (hiddenRowSet.size && !hiddenRows.length) warnings.add(`приховування всіх рядків аркуша ${name} (рядки показано)`);
@@ -429,7 +435,7 @@
     chartsApi?.reportImportLosses(chartStats, warnings);
     const names = parseDefinedNames(workbook, sheets, sourceNames, warnings);
     return {
-      payload: { type: 'art-tables-workbook', version: window.TablesWorkbookFile.WORKBOOK_FILE_VERSION, name: filename.replace(/\.xlsx$/i, ''), activeSheet: Math.max(0, Math.min(sheets.length - 1, activeTab)), sheets, names },
+      payload: { type: 'art-tables-workbook', version: window.TablesWorkbookFile?.WORKBOOK_FILE_VERSION ?? 6, name: filename.replace(/\.xlsx$/i, ''), activeSheet: Math.max(0, Math.min(sheets.length - 1, activeTab)), sheets, names },
       warnings: [...warnings]
     };
   }
@@ -497,7 +503,7 @@
 
   // Середнє вертикальне вирівнювання в Excel зветься center; стандартний шрифт клітинки — Calibri 11.
   function layoutDescriptor(layout) {
-    const { CELL_DEFAULT_SIZE, CELL_FONTS } = window.TablesLayoutModel;
+    const { CELL_DEFAULT_SIZE, CELL_FONTS } = layoutModel;
     return {
       wrap: layout.wrap, valign: layout.valign === 'middle' ? 'center' : layout.valign,
       fontName: CELL_FONTS[layout.font]?.label || 'Calibri', fontSize: layout.size || CELL_DEFAULT_SIZE
@@ -521,7 +527,7 @@
     const excelFormat = nf ? nf.toExcel(nf.specFromClasses(String(classString || ''))) : { id: 0, code: 'General' };
     const numFmtId = excelFormat.id ?? 0;
     const formatCode = excelFormat.id == null ? excelFormat.code : '';
-    const layout = window.TablesLayoutModel.describeCellLayout(classString);
+    const layout = layoutModel.describeCellLayout(classString);
     return { bold: set.has('style-text-bold'), italic: set.has('style-text-italic'), underline: set.has('style-text-underline'), strike: set.has('style-text-strike'), color: fontColors[color] || '', fill: fills[fill] || '', border: set.has('style-border-all'), align, numFmtId, formatCode, ...layoutDescriptor(layout) };
   }
 
@@ -703,7 +709,7 @@
 
   function currentPayload() {
     if (typeof syncActiveSheetFromGlobals === 'function') syncActiveSheetFromGlobals();
-    return { type: 'art-tables-workbook', version: window.TablesWorkbookFile.WORKBOOK_FILE_VERSION, name: workbookName, activeSheet, sheets, names: workbookNames };
+    return { type: 'art-tables-workbook', version: window.TablesWorkbookFile?.WORKBOOK_FILE_VERSION ?? 6, name: workbookName, activeSheet, sheets, names: workbookNames };
   }
 
   // Що саме з ПОТОЧНОЇ книги не потрапить у XLSX. Об'єкти, відкинуті ще під час

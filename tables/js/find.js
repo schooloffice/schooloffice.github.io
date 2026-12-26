@@ -215,8 +215,7 @@ const TablesFind = (() => {
   }
 
   function isHiddenCell(match) {
-    return hiddenRows.includes(match.r) || hiddenCols.includes(match.c)
-      || (!!rowFilter && !filterMatches(rowFilter, filterCellValue(rowFilter.col, match.r)));
+    return TablesGridViewport.isRowHidden(match.r) || TablesGridViewport.isColHidden(match.c);
   }
 
   // ---- Перехід до збігу ----
@@ -227,12 +226,10 @@ const TablesFind = (() => {
       const { c, r, id } = match;
       setActive(c, r, id);
       TablesGridViewport.ensureCellVisible(r, c);
-      if (!cellInp[r]?.[c] && TablesGridViewport.isVirtualized()) {
-        rebuildGrid(TablesGridViewport.range(ROWS, COL_COUNT));
-        recalculateAll();
+      if (!cellInp[r]?.[c]) {
+        rebuildGrid({ layout: false });
+        recalculateAll({ layout: false });
       }
-      // Модельні розміри наближені: справжня клітинка може трохи виступати за край вікна.
-      cellTd[r]?.[c]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
     shown = { key: request.key, sheet: match.sheet, id: match.id };
     highlight();

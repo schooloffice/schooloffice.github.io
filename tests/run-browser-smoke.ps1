@@ -595,6 +595,7 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-charts-behavior.html" 'data-tables-charts="passed"' 'Tables charts smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-merge-behavior.html" 'data-tables-merge="passed"' 'Tables merged cells smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-find-behavior.html" 'data-tables-find="passed"' 'Tables find and replace smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-layout-behavior.html" 'data-tables-layout="passed"' 'Tables layout smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-behavior.html" 'data-vector-behavior="passed"' 'Vector behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-svg-import-behavior.html" 'data-vector-svg-import="passed"' 'Vector SVG import smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-grouping-behavior.html" 'data-vector-grouping="passed"' 'Vector grouping smoke'

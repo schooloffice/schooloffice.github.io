@@ -89,12 +89,21 @@
         <button class="menu-item" data-action="align-left"><span><i class="oi oi-text-align-start"></i> Ліворуч</span></button>
         <button class="menu-item" data-action="align-center"><span><i class="oi oi-text-align-center"></i> По центру</span></button>
         <button class="menu-item" data-action="align-right"><span><i class="oi oi-text-align-end"></i> Праворуч</span></button>
+        <button class="menu-item" data-action="valign-top"><span><i class="oi oi-align-start-horizontal"></i> Угорі клітинки</span></button>
+        <button class="menu-item" data-action="valign-middle"><span><i class="oi oi-align-center-horizontal"></i> Посередині висоти</span></button>
+        <button class="menu-item" data-action="valign-bottom"><span><i class="oi oi-align-end-horizontal"></i> Унизу клітинки</span></button>
+        <button class="menu-item" data-action="wrap-text"><span><i class="oi oi-text-align-justify"></i> Переносити текст</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="toggle-border"><span><i class="oi oi-grid-3x3"></i> Межі</span></button>
         <button class="menu-item" data-action="merge-toggle"><span><i class="oi oi-table-cells-merge"></i> Об'єднати клітинки</span></button>
         <button class="menu-item" data-action="unmerge-cells"><span><i class="oi oi-table"></i> Роз'єднати клітинки</span></button>
         <button class="menu-item" data-action="clear-fill"><span><i class="oi oi-droplet-off"></i> Без заливки</span></button>
         <button class="menu-item" data-action="clear-text-color"><span><i class="oi oi-type"></i> Стандартний колір тексту</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="hide-rows"><span><i class="oi oi-eye-off"></i> Приховати рядки</span></button>
+        <button class="menu-item" data-action="show-rows"><span><i class="oi oi-eye"></i> Показати рядки</span></button>
+        <button class="menu-item" data-action="hide-cols"><span><i class="oi oi-eye-off"></i> Приховати стовпці</span></button>
+        <button class="menu-item" data-action="show-cols"><span><i class="oi oi-eye"></i> Показати стовпці</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="cell-format"><span><i class="oi oi-hash"></i> Формат клітинок…</span><span class="shortcut">Ctrl+1</span></button>
         <button class="menu-item" data-action="cond-format"><span><i class="oi oi-wand-sparkles"></i> Умовне форматування…</span></button>
@@ -124,6 +133,11 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="view" role="menuitem" aria-haspopup="true" aria-expanded="false">Перегляд</button>
       <div class="menu-dropdown" data-menu="view" role="menu">
+        <button class="menu-item" data-action="freeze-row"><span><i class="oi oi-rows-3"></i> Закріпити верхній рядок</span></button>
+        <button class="menu-item" data-action="freeze-col"><span><i class="oi oi-columns-2"></i> Закріпити перший стовпець</span></button>
+        <button class="menu-item" data-action="freeze-at-cell"><span><i class="oi oi-lock"></i> Закріпити до активної клітинки</span></button>
+        <button class="menu-item" data-action="unfreeze"><span><i class="oi oi-lock-open"></i> Зняти закріплення</span></button>
+        <div class="menu-sep"></div>
         <button class="menu-item" data-action="zoom-90">90%</button>
         <button class="menu-item checked" data-action="zoom-100">100%</button>
         <button class="menu-item" data-action="zoom-115">115%</button>
@@ -165,10 +179,21 @@
 
     <div class="tb-sep"></div>
 
+    <div class="tb-group compact-group" role="group" aria-label="Шрифт">
+      <select id="cellFontSelect" class="tb-select cell-font-select" aria-label="Шрифт" title="Шрифт"></select>
+      <select id="cellSizeSelect" class="tb-select cell-size-select" aria-label="Розмір шрифту" title="Розмір шрифту"></select>
+    </div>
+
+    <div class="tb-sep"></div>
+
     <div class="tb-group compact-group" role="group" aria-label="Клітинки">
       <button class="tb-btn" data-action="align-left" title="Ліворуч"><i class="oi oi-text-align-start"></i></button>
       <button class="tb-btn" data-action="align-center" title="По центру"><i class="oi oi-text-align-center"></i></button>
       <button class="tb-btn" data-action="align-right" title="Праворуч"><i class="oi oi-text-align-end"></i></button>
+      <button class="tb-btn" data-action="valign-top" title="Угорі клітинки"><i class="oi oi-align-start-horizontal"></i></button>
+      <button class="tb-btn" data-action="valign-middle" title="Посередині висоти клітинки"><i class="oi oi-align-center-horizontal"></i></button>
+      <button class="tb-btn" data-action="valign-bottom" title="Унизу клітинки"><i class="oi oi-align-end-horizontal"></i></button>
+      <button class="tb-chip" data-action="wrap-text" title="Переносити текст у клітинці на нові рядки">Переносити</button>
       <button class="tb-btn" data-action="toggle-border" title="Межі"><i class="oi oi-grid-3x3"></i></button>
       <button class="tb-btn" data-action="merge-toggle" title="Об'єднати або роз'єднати клітинки"><i class="oi oi-table-cells-merge"></i></button>
     </div>
@@ -492,12 +517,18 @@
     <button class="menu-item" data-context-action="insert-row-above"><span><i class="oi oi-between-horizontal-start"></i> Вставити рядок зверху</span></button>
     <button class="menu-item" data-context-action="insert-row-below"><span><i class="oi oi-between-horizontal-end"></i> Вставити рядок знизу</span></button>
     <div class="menu-sep"></div>
+    <button class="menu-item" data-context-action="hide-rows"><span><i class="oi oi-eye-off"></i> Приховати рядки</span></button>
+    <button class="menu-item" data-context-action="show-rows"><span><i class="oi oi-eye"></i> Показати рядки</span></button>
+    <div class="menu-sep"></div>
     <button class="menu-item danger" data-context-action="delete-row"><span><i class="oi oi-trash-2"></i> Видалити рядок</span></button>
   </div>
 
   <div id="colHeaderMenu" class="office-context-menu" hidden aria-label="Дії з колонкою">
     <button class="menu-item" data-context-action="insert-col-left"><span><i class="oi oi-between-vertical-start"></i> Вставити колонку ліворуч</span></button>
     <button class="menu-item" data-context-action="insert-col-right"><span><i class="oi oi-between-vertical-end"></i> Вставити колонку праворуч</span></button>
+    <div class="menu-sep"></div>
+    <button class="menu-item" data-context-action="hide-cols"><span><i class="oi oi-eye-off"></i> Приховати стовпці</span></button>
+    <button class="menu-item" data-context-action="show-cols"><span><i class="oi oi-eye"></i> Показати стовпці</span></button>
     <div class="menu-sep"></div>
     <button class="menu-item danger" data-context-action="delete-col"><span><i class="oi oi-trash-2"></i> Видалити колонку</span></button>
   </div>
@@ -539,6 +570,7 @@
   <script src="js/state.js"></script>
   <script src="js/column-sizing.js"></script>
   <script src="js/formula-bar.js"></script>
+  <script src="js/row-heights.js"></script>
   <script src="js/grid-viewport.js"></script>
   <script src="js/grid.js"></script>
   <script src="js/clipboard.js"></script>

@@ -1,25 +1,33 @@
 'use strict';
 
-// Windowing policy for large sheets. The workbook model always keeps all cells;
-// this module only limits how many of them exist in the DOM at one time.
+// Геометрія сітки й вікно рендеру. Модель завжди тримає всі клітинки; цей модуль знає, де
+// кожен рядок і стовпець (висоти за вмістом, приховані, закріплені), і вирішує, скільки з них є в DOM.
 const TablesGridViewport = (() => {
   const FULL_RENDER_THRESHOLD = 10_000;
   const ROW_OVERSCAN = 5;
   const COL_OVERSCAN = 2;
   const ROW_HEADER_WIDTH = 50;
+  // Закріплена частина не займає більше: інакше на телефоні решту аркуша не прокрутити.
+  const MAX_FROZEN_SHARE = 0.75;
   let container = null;
   let onChange = null;
+  let onScroll = null;
   let frame = 0;
   let lastKey = '';
+  // rowTops[r] — верх рядка r від початку тіла таблиці, colLefts[c] — лівий край стовпця c від початку даних.
+  let rowTops = [];
+  let colLefts = [];
+  let signature = '';
 
   function configure(options = {}) {
-    if (container === options.container) {
-      onChange = options.onChange || onChange;
-      return;
-    }
+    onChange = options.onChange || onChange;
+    onScroll = options.onScroll || onScroll;
+    if (container === options.container) return;
     container = options.container || null;
-    onChange = options.onChange || null;
-    container?.addEventListener('scroll', schedule, { passive: true });
+    container?.addEventListener('scroll', () => {
+      onScroll?.();
+      schedule();
+    }, { passive: true });
     window.addEventListener('resize', schedule);
   }
 
@@ -27,20 +35,91 @@ const TablesGridViewport = (() => {
     return rows * cols > FULL_RENDER_THRESHOLD;
   }
 
-  function columnWidth(index) {
-    return Number(colWidths[index]) || 80;
+  function isRowHidden(row) {
+    return hiddenRows.includes(row) || isRowFiltered(row);
   }
 
-  function columnOffset(index) {
-    let width = 0;
-    for (let c = 0; c < index; c += 1) width += columnWidth(c);
-    return width;
+  function isColHidden(col) {
+    return hiddenCols.includes(col);
+  }
+
+  function columnWidth(col) {
+    return Number(colWidths[col]) || 80;
+  }
+
+  // Перерахувати геометрію з моделі. true — висоти, ширини або приховане змінилися.
+  function refresh() {
+    colLefts = new Float64Array(COL_COUNT + 1);
+    const hiddenColSet = new Set(hiddenCols);
+    for (let c = 0; c < COL_COUNT; c++) colLefts[c + 1] = colLefts[c] + (hiddenColSet.has(c) ? 0 : columnWidth(c));
+    const heights = TablesRowHeights.compute((from, to) => colLefts[to + 1] - colLefts[from]);
+    rowTops = new Float64Array(ROWS + 2);
+    const hiddenRowSet = new Set(hiddenRows);
+    for (let r = 1; r <= ROWS; r++) {
+      rowTops[r + 1] = rowTops[r] + (hiddenRowSet.has(r) || isRowFiltered(r) ? 0 : heights.get(r) || metrics.rowH);
+    }
+    const next = `${rowTops.join()}|${colLefts.join()}`;
+    const changed = next !== signature;
+    signature = next;
+    return changed;
+  }
+
+  function ensureLayout() {
+    if (rowTops.length !== ROWS + 2 || colLefts.length !== COL_COUNT + 1) refresh();
+  }
+
+  function rowTop(row) {
+    ensureLayout();
+    return rowTops[Math.max(1, Math.min(ROWS + 1, row))];
+  }
+
+  function rowHeight(row) {
+    return rowTop(row + 1) - rowTop(row);
+  }
+
+  function colLeft(col) {
+    ensureLayout();
+    return colLefts[Math.max(0, Math.min(COL_COUNT, col))];
+  }
+
+  // Останній індекс, чий початок не далі за offset.
+  function indexAt(starts, first, last, offset) {
+    let low = first;
+    let high = last;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (starts[mid] <= offset) low = mid;
+      else high = mid - 1;
+    }
+    return low;
+  }
+
+  function rowAt(offset) {
+    ensureLayout();
+    return indexAt(rowTops, 1, ROWS, offset);
+  }
+
+  function colAt(offset) {
+    ensureLayout();
+    return indexAt(colLefts, 0, COL_COUNT - 1, offset);
+  }
+
+  // Скільки рядків і стовпців справді тримати на місці на цьому екрані.
+  function frozen() {
+    const width = (container?.clientWidth || Infinity) - ROW_HEADER_WIDTH;
+    const height = (container?.clientHeight || Infinity) - metrics.headerH;
+    const { rows, cols } = freezePanes;
+    return {
+      rows: rows && rowTop(rows + 1) <= height * MAX_FROZEN_SHARE ? rows : 0,
+      cols: cols && colLeft(cols) <= width * MAX_FROZEN_SHARE ? cols : 0
+    };
   }
 
   function range(rows = ROWS, cols = COL_COUNT) {
+    const { rows: frozenRows, cols: frozenCols } = frozen();
     if (!isVirtualized(rows, cols) || !container) {
       return {
-        virtualized: false,
+        virtualized: false, frozenRows, frozenCols,
         rowStart: 1, rowEnd: rows,
         colStart: 0, colEnd: cols - 1,
         topHeight: 0, bottomHeight: 0,
@@ -48,44 +127,28 @@ const TablesGridViewport = (() => {
       };
     }
 
-    const rowHeight = Number(metrics?.rowH) || 30;
-    const scrollTop = Math.max(0, container.scrollTop);
-    const visibleRows = Math.max(1, Math.ceil(container.clientHeight / rowHeight));
-    const rowStart = Math.max(1, Math.floor(scrollTop / rowHeight) + 1 - ROW_OVERSCAN);
-    const rowEnd = Math.min(rows, rowStart + visibleRows + (ROW_OVERSCAN * 2));
-
-    const contentLeft = Math.max(0, container.scrollLeft - ROW_HEADER_WIDTH);
-    const contentRight = contentLeft + Math.max(1, container.clientWidth);
-    let first = 0;
-    let offset = 0;
-    while (first < cols - 1 && offset + columnWidth(first) < contentLeft) {
-      offset += columnWidth(first);
-      first += 1;
-    }
-    let last = first;
-    let right = offset + columnWidth(first);
-    while (last < cols - 1 && right < contentRight) {
-      last += 1;
-      right += columnWidth(last);
-    }
-    const colStart = Math.max(0, first - COL_OVERSCAN);
-    const colEnd = Math.min(cols - 1, last + COL_OVERSCAN);
-    const leftWidth = columnOffset(colStart);
-    const renderedRight = columnOffset(colEnd + 1);
-    const totalWidth = columnOffset(cols);
-
+    const frozenBottom = rowTop(frozenRows + 1);
+    const frozenRight = colLeft(frozenCols);
+    const top = Math.max(0, container.scrollTop) + frozenBottom;
+    const left = Math.max(0, container.scrollLeft) + frozenRight;
+    const bottom = Math.max(top, container.scrollTop + container.clientHeight - metrics.headerH);
+    const right = Math.max(left, container.scrollLeft + container.clientWidth - ROW_HEADER_WIDTH);
+    const rowStart = Math.min(rows, Math.max(frozenRows + 1, rowAt(top) - ROW_OVERSCAN));
+    const rowEnd = Math.min(rows, rowAt(bottom) + ROW_OVERSCAN);
+    const colStart = Math.min(cols - 1, Math.max(frozenCols, colAt(left) - COL_OVERSCAN));
+    const colEnd = Math.min(cols - 1, colAt(right) + COL_OVERSCAN);
     return {
-      virtualized: true,
+      virtualized: true, frozenRows, frozenCols,
       rowStart, rowEnd, colStart, colEnd,
-      topHeight: (rowStart - 1) * rowHeight,
-      bottomHeight: Math.max(0, (rows - rowEnd) * rowHeight),
-      leftWidth,
-      rightWidth: Math.max(0, totalWidth - renderedRight)
+      topHeight: rowTop(rowStart) - frozenBottom,
+      bottomHeight: rowTop(rows + 1) - rowTop(rowEnd + 1),
+      leftWidth: colLeft(colStart) - frozenRight,
+      rightWidth: colLeft(cols) - colLeft(colEnd + 1)
     };
   }
 
   function key(value) {
-    return [value.rowStart, value.rowEnd, value.colStart, value.colEnd].join(':');
+    return [value.rowStart, value.rowEnd, value.colStart, value.colEnd, value.frozenRows, value.frozenCols].join(':');
   }
 
   function schedule() {
@@ -108,34 +171,51 @@ const TablesGridViewport = (() => {
     lastKey = '';
   }
 
+  // Прокрутити так, щоб клітинку не закривали ні край вікна, ні закріплена частина.
   function ensureCellVisible(row, col) {
-    if (!container || !isVirtualized()) return false;
-    const rowHeight = Number(metrics?.rowH) || 30;
-    const top = (row - 1) * rowHeight;
-    const bottom = top + rowHeight;
-    const left = ROW_HEADER_WIDTH + columnOffset(col);
-    const right = left + columnWidth(col);
-    if (top < container.scrollTop) container.scrollTop = top;
-    else if (bottom > container.scrollTop + container.clientHeight) {
-      container.scrollTop = Math.max(0, bottom - container.clientHeight);
+    if (!container) return false;
+    const pinned = frozen();
+    if (row > pinned.rows) {
+      const top = rowTop(row);
+      const viewHeight = container.clientHeight - metrics.headerH;
+      if (top - rowTop(pinned.rows + 1) < container.scrollTop) container.scrollTop = top - rowTop(pinned.rows + 1);
+      else if (top + rowHeight(row) > container.scrollTop + viewHeight) {
+        container.scrollTop = Math.min(top + rowHeight(row) - viewHeight, top - rowTop(pinned.rows + 1));
+      }
     }
-    if (left < container.scrollLeft + ROW_HEADER_WIDTH) container.scrollLeft = Math.max(0, left - ROW_HEADER_WIDTH);
-    else if (right > container.scrollLeft + container.clientWidth) {
-      container.scrollLeft = Math.max(0, right - container.clientWidth);
+    if (col >= pinned.cols) {
+      const left = colLeft(col);
+      const width = colLeft(col + 1) - left;
+      const viewWidth = container.clientWidth - ROW_HEADER_WIDTH;
+      if (left - colLeft(pinned.cols) < container.scrollLeft) container.scrollLeft = left - colLeft(pinned.cols);
+      else if (left + width > container.scrollLeft + viewWidth) {
+        container.scrollLeft = Math.min(left + width - viewWidth, left - colLeft(pinned.cols));
+      }
     }
     return true;
   }
 
   return {
     FULL_RENDER_THRESHOLD,
+    ROW_HEADER_WIDTH,
     ROW_OVERSCAN,
     COL_OVERSCAN,
+    colAt,
+    colLeft,
     configure,
     ensureCellVisible,
+    frozen,
+    isColHidden,
+    isRowHidden,
     isVirtualized,
     markRendered,
     range,
-    reset
+    refresh,
+    reset,
+    rowAt,
+    rowHeight,
+    rowTop,
+    schedule
   };
 })();
 

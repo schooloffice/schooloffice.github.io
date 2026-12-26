@@ -43,19 +43,32 @@ function filterCellValue(col, row) {
   return raw;
 }
 
-function applyRowFilter() {
-  for (let r = 1; r <= ROWS; r++) {
-    // Рядок беремо напряму: td об'єднання зареєстрований за якорем, а стоїть в іншому рядку.
-    const tr = rowEls[r];
-    if (!tr) continue;
-    if (!rowFilter) { tr.style.display = ''; continue; }
-    tr.style.display = filterMatches(rowFilter, filterCellValue(rowFilter.col, r)) ? '' : 'none';
+let filteredRows = new Set(); // рядки, які ховає фільтр
+
+function isRowFiltered(row) {
+  return filteredRows.has(row);
+}
+
+// Закріплені рядки — це шапка, тож фільтр їх не ховає.
+function updateFilteredRows() {
+  filteredRows = new Set();
+  if (!rowFilter) return;
+  for (let r = freezePanes.rows + 1; r <= ROWS; r++) {
+    if (!filterMatches(rowFilter, filterCellValue(rowFilter.col, r))) filteredRows.add(r);
   }
+}
+
+function applyRowFilter() {
+  if (!rowFilter && !filteredRows.size) return;
+  updateFilteredRows();
+  // Рядок беремо напряму: td об'єднання зареєстрований за якорем, а стоїть в іншому рядку.
+  rowEls.forEach((tr, r) => { tr.style.display = filteredRows.has(r) ? 'none' : ''; });
 }
 
 function clearRowFilter() {
   rowFilter = null;
   applyRowFilter();
+  syncGridLayout();
   announce('Фільтр знято');
 }
 
@@ -91,6 +104,7 @@ function onApplyFilter() {
 
   rowFilter = { col: active.c, op, v1, v2 };
   applyRowFilter();
+  syncGridLayout();
   showFilterError('');
   closeModal('filterModal');
   announce('Фільтр застосовано до стовпця ' + COLS[active.c]);

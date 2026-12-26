@@ -3,8 +3,6 @@
 // ---- Діаграми на аркуші ----
 // Модель — sheetCharts активного аркуша (chart-model.js). Тут: створення з виділення, малювання
 // Chart.js у плаваючих рамках над сіткою, переміщення, розмір, тип, назва й видалення.
-// Позицію рамки рахуємо від будь-якої намальованої клітинки за ширинами колонок і кроком рядків:
-// велика сітка рендериться вікном, і клітинки якоря може не бути в DOM.
 
 const CHART_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0f766e', '#db2777', '#4f46e5', '#92400e', '#334155', '#0891b2', '#65a30d'];
 const CHART_TYPE_TOOLS = [
@@ -31,76 +29,26 @@ function focusedChartId() {
   return document.activeElement?.closest?.('.sheet-chart')?.dataset.chartId || sheetCharts[sheetCharts.length - 1]?.id || '';
 }
 
-function chartColumnWidth(col) {
-  return Number(colWidths[col]) || 80;
+// Позиції — з геометрії сітки: клітинок якоря у великому аркуші може не бути в DOM.
+function chartLeftAt(col) {
+  return TablesGridViewport.ROW_HEADER_WIDTH + TablesGridViewport.colLeft(col);
 }
 
-// Точка відліку за DOM: заголовки колонок дають реальні межі колонок (min-width заголовка
-// робить колонку ширшою за colWidths), перший видимий заголовок рядка — рядок і крок рядків
-// (клітинка не годиться: об'єднана може займати кілька рядків).
-function chartGridOrigin() {
-  if (!gridWrap) return null;
-  const wrapRect = gridWrap.getBoundingClientRect();
-  const columns = new Map();
-  let minColumnWidth = 0;
-  document.querySelectorAll('#headRow th.col-header').forEach(th => {
-    const rect = th.getBoundingClientRect();
-    if (!rect.width) return;
-    columns.set(Number(th.dataset.col), rect.left - wrapRect.left + gridWrap.scrollLeft);
-    minColumnWidth = minColumnWidth || parseFloat(getComputedStyle(th).minWidth) || 0;
-  });
-  const origin = { columns, minColumnWidth, row: 1, top: metrics.headerH || 32, rowHeight: metrics.rowH || 30 };
-  const rowHeaders = document.querySelectorAll('#bodyRows th.row-header');
-  for (let index = 0; index < rowHeaders.length; index++) {
-    const rect = rowHeaders[index].getBoundingClientRect();
-    if (!rect.height) continue; // рядок сховано фільтром
-    const row = Number(rowHeaders[index].dataset.row);
-    const nextHeader = rowHeaders[index + 1];
-    const next = Number(nextHeader?.dataset.row) === row + 1 ? nextHeader.getBoundingClientRect() : null;
-    origin.row = row;
-    origin.top = rect.top - wrapRect.top + gridWrap.scrollTop;
-    origin.rowHeight = (next?.height ? next.top - rect.top : rect.height) || origin.rowHeight;
-    break;
-  }
-  return origin;
-}
-
-function chartGridColumnWidth(col, origin) {
-  return Math.max(chartColumnWidth(col), origin.minColumnWidth);
-}
-
-// Ліва межа колонки: з DOM, якщо колонка намальована, інакше від найближчої намальованої.
-function chartLeftAt(col, origin) {
-  if (origin.columns.has(col)) return origin.columns.get(col);
-  const known = [...origin.columns.keys()];
-  let reference = 0;
-  let left = metrics.rowHeaderW || 50;
-  if (known.length) {
-    reference = known.reduce((best, c) => (Math.abs(c - col) < Math.abs(best - col) ? c : best), known[0]);
-    left = origin.columns.get(reference);
-  }
-  for (let c = reference; c < col; c++) left += chartGridColumnWidth(c, origin);
-  for (let c = col; c < reference; c++) left -= chartGridColumnWidth(c, origin);
-  return left;
-}
-
-function chartTopAt(row, origin) {
-  return origin.top + (row - origin.row) * origin.rowHeight;
+function chartTopAt(row) {
+  return metrics.headerH + TablesGridViewport.rowTop(row);
 }
 
 // Найближча до точки межа клітинок — новий якір після перетягування.
-function chartCellAt(x, y, origin) {
-  let col = 0;
-  let distance = Infinity;
-  for (let c = 0; c < COL_COUNT; c++) {
-    const next = Math.abs(chartLeftAt(c, origin) - x);
-    if (next < distance) {
-      distance = next;
-      col = c;
-    }
-  }
-  const row = clamp(origin.row + Math.round((y - origin.top) / origin.rowHeight), 1, ROWS);
-  return [col, row];
+function chartCellAt(x, y) {
+  const { colAt, colLeft, rowAt, rowTop } = TablesGridViewport;
+  const left = x - chartLeftAt(0);
+  const top = y - chartTopAt(1);
+  const col = colAt(left);
+  const row = rowAt(top);
+  return [
+    left - colLeft(col) > colLeft(col + 1) - left ? Math.min(COL_COUNT - 1, col + 1) : col,
+    top - rowTop(row) > rowTop(row + 1) - top ? Math.min(ROWS, row + 1) : row
+  ];
 }
 
 function chartConfig(chart, data) {
@@ -199,17 +147,17 @@ function syncChartTitle(view, chart) {
   }
 }
 
-function positionChartView(view, chart, origin) {
-  view.frame.style.left = `${Math.round(chartLeftAt(chart.anchor[0], origin))}px`;
-  view.frame.style.top = `${Math.round(chartTopAt(chart.anchor[1], origin))}px`;
+function positionChartView(view, chart) {
+  view.frame.style.left = `${Math.round(chartLeftAt(chart.anchor[0]))}px`;
+  view.frame.style.top = `${Math.round(chartTopAt(chart.anchor[1]))}px`;
   view.frame.style.width = `${chart.size[0]}px`;
   view.frame.style.height = `${chart.size[1]}px`;
 }
 
-function updateChartView(view, chart, origin) {
+function updateChartView(view, chart) {
   const { frame } = view;
   frame.dataset.chartId = chart.id;
-  positionChartView(view, chart, origin);
+  positionChartView(view, chart);
   const typeLabel = CHART_TYPE_TOOLS.find(tool => tool.type === chart.type)?.label || chart.type;
   frame.setAttribute('aria-label', `Діаграма «${chart.title || 'без назви'}», ${typeLabel.toLowerCase()}. Стрілки — перемістити, Shift+стрілки — змінити розмір, Delete — видалити.`);
   frame.querySelectorAll('[data-chart-command^="type-"]').forEach(button => {
@@ -255,7 +203,6 @@ function ensureChartLayer() {
 function renderSheetCharts() {
   const layer = ensureChartLayer();
   if (!layer) return;
-  const origin = chartGridOrigin();
   const alive = new Set();
   for (const chart of sheetCharts) {
     alive.add(chart.id);
@@ -265,7 +212,7 @@ function renderSheetCharts() {
       chartViews.set(chart.id, view);
       layer.appendChild(view.frame);
     }
-    updateChartView(view, chart, origin);
+    updateChartView(view, chart);
   }
   for (const [id, view] of chartViews) {
     if (alive.has(id)) continue;
@@ -278,11 +225,9 @@ function renderSheetCharts() {
 // Лише позиції (зміна ширини колонки, масштаб) — без перерахунку даних.
 function layoutSheetCharts() {
   if (!chartViews.size) return;
-  const origin = chartGridOrigin();
-  if (!origin) return;
   for (const chart of sheetCharts) {
     const view = chartViews.get(chart.id);
-    if (view) positionChartView(view, chart, origin);
+    if (view) positionChartView(view, chart);
   }
 }
 
@@ -483,7 +428,7 @@ function endChartPointer(event) {
   const dx = event.clientX - pointer.startX;
   const dy = event.clientY - pointer.startY;
   if (pointer.mode === 'move') {
-    const [col, row] = chartCellAt(pointer.left + dx, pointer.top + dy, chartGridOrigin());
+    const [col, row] = chartCellAt(pointer.left + dx, pointer.top + dy);
     moveChart(pointer.id, col, row);
   } else {
     resizeChart(pointer.id, pointer.width + dx, pointer.height + dy);

@@ -63,6 +63,9 @@ function initHeaderContextMenus() {
       const th = event.target.closest?.(type === 'row' ? '#bodyRows .row-header[data-row]' : 'th.col-header[data-col]');
       if (th && surface.contains(th)) {
         const index = Number(type === 'row' ? th.dataset.row : th.dataset.col);
+        // Правий клік по одному з кількох виділених заголовків: дія стосується їх усіх.
+        const range = type === 'row' ? TablesStructure.getWholeRowSelectionRange() : TablesStructure.getWholeColSelectionRange();
+        if (range && range.end > range.start && index >= range.start && index <= range.end) return { type, index: null };
         if (type === 'row') { selStart = { c: 0, r: index }; selEnd = { c: COL_COUNT - 1, r: index }; setActive(active.c, index, getCellId(active.c, index), { keepSelection: true }); }
         else { selStart = { c: index, r: 1 }; selEnd = { c: index, r: ROWS }; setActive(index, active.r, getCellId(index, active.r), { keepSelection: true }); }
         renderSel();
@@ -367,6 +370,18 @@ function dispatchUiAction(action) {
     case 'align-left': applyAlignmentClass('style-align-left'); break;
     case 'align-center': applyAlignmentClass('style-align-center'); break;
     case 'align-right': applyAlignmentClass('style-align-right'); break;
+    case 'valign-top': applyVerticalAlign('style-valign-top'); break;
+    case 'valign-middle': applyVerticalAlign('style-valign-middle'); break;
+    case 'valign-bottom': applyVerticalAlign('style-valign-bottom'); break;
+    case 'wrap-text': toggleWrapText(); break;
+    case 'hide-rows': TablesStructure.hideSelectedLines('row'); break;
+    case 'show-rows': TablesStructure.showHiddenLines('row'); break;
+    case 'hide-cols': TablesStructure.hideSelectedLines('col'); break;
+    case 'show-cols': TablesStructure.showHiddenLines('col'); break;
+    case 'freeze-at-cell': TablesStructure.freezeAtActiveCell(); break;
+    case 'freeze-row': TablesStructure.setFreezePanes(1, freezePanes.cols); break;
+    case 'freeze-col': TablesStructure.setFreezePanes(freezePanes.rows, 1); break;
+    case 'unfreeze': TablesStructure.setFreezePanes(0, 0); break;
     case 'toggle-border': toggleStyle('style-border-all'); break;
     case 'merge-toggle': toggleMergeSelection(); break;
     case 'unmerge-cells': unmergeSelection(); break;

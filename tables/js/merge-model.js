@@ -107,21 +107,37 @@ function shiftSheetMerges(merges, opts, limits = {}) {
 
 // Розкладка для вікна рендеру. Об'єднання, що виходить за вікно віртуалізованої сітки, малюється
 // обрізаним до вікна: spans — видимий лівий верхній кут → якір і розміри, skip — решта клітинок.
+// Межа закріплення ділить об'єднання на частини: перша показує якір (main), решта продовжують її.
 function mergeRenderLayout(merges, view) {
   const spans = new Map();
   const skip = new Set();
+  const { frozenRows = 0, frozenCols = 0, isRowHidden = () => false, isColHidden = () => false } = view;
+  const rowPanes = [[1, frozenRows], [Math.max(view.rowStart, frozenRows + 1), view.rowEnd]];
+  const colPanes = [[0, frozenCols - 1], [Math.max(view.colStart, frozenCols), view.colEnd]];
+  const visible = (from, to, isHidden) => {
+    const out = [];
+    for (let index = from; index <= to; index++) if (!isHidden(index)) out.push(index);
+    return out;
+  };
   for (const [cMin, rMin, cMax, rMax] of merges || []) {
-    const top = Math.max(rMin, view.rowStart);
-    const bottom = Math.min(rMax, view.rowEnd);
-    const left = Math.max(cMin, view.colStart);
-    const right = Math.min(cMax, view.colEnd);
-    if (top > bottom || left > right) continue;
-    spans.set(`${top}:${left}`, { col: cMin, row: rMin, colSpan: right - left + 1, rowSpan: bottom - top + 1 });
-    for (let r = top; r <= bottom; r++) {
-      for (let c = left; c <= right; c++) {
-        if (r !== top || c !== left) skip.add(`${r}:${c}`);
+    const pieces = [];
+    for (const [rowFrom, rowTo] of rowPanes) {
+      const rows = visible(Math.max(rMin, rowFrom), Math.min(rMax, rowTo), isRowHidden);
+      if (!rows.length) continue;
+      for (const [colFrom, colTo] of colPanes) {
+        const cols = visible(Math.max(cMin, colFrom), Math.min(cMax, colTo), isColHidden);
+        if (cols.length) pieces.push({ rows, cols });
       }
     }
+    pieces.forEach(({ rows, cols }, index) => {
+      spans.set(`${rows[0]}:${cols[0]}`, {
+        col: cMin, row: rMin, colSpan: cols.length, rowSpan: rows.length,
+        main: index === 0, split: pieces.length > 1, left: cols[0], top: rows[0], merge: [cMin, rMin, cMax, rMax]
+      });
+      for (const r of rows) {
+        for (const c of cols) if (r !== rows[0] || c !== cols[0]) skip.add(`${r}:${c}`);
+      }
+    });
   }
   return { spans, skip };
 }

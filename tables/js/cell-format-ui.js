@@ -14,6 +14,60 @@ function applyFillColorClass(cls) { replaceStyleGroup(FILL_COLOR_CLASSES, cls); 
 function clearFillStyles() { replaceStyleGroup(FILL_COLOR_CLASSES, ''); }
 function applyAlignmentClass(cls) { replaceStyleGroup(ALIGN_CLASSES, cls); }
 
+function applyVerticalAlign(cls) { replaceStyleGroup(TablesLayoutModel.CELL_VALIGN_CLASSES, cls); }
+function toggleWrapText() { applyToggleClass(TablesLayoutModel.CELL_WRAP_CLASS); }
+
+// Шрифт і розмір: порожнє значення — стандартні, класу в клітинки немає.
+function applyLayoutToken(isGroupToken, token) {
+  applyStyleToSelection(td => {
+    td.classList.remove(...Array.from(td.classList).filter(isGroupToken));
+    if (token) td.classList.add(token);
+  });
+  updateToolbarState();
+}
+
+function applyCellFont(key) {
+  applyLayoutToken(cls => cls.startsWith('style-font-'), Object.hasOwn(TablesLayoutModel.CELL_FONTS, key) ? `style-font-${key}` : '');
+}
+
+function applyCellSize(value) {
+  const size = Math.round(Number(value) * 2) / 2;
+  const { CELL_DEFAULT_SIZE, CELL_SIZE_MIN, CELL_SIZE_MAX } = TablesLayoutModel;
+  if (!(size >= CELL_SIZE_MIN && size <= CELL_SIZE_MAX)) return;
+  applyLayoutToken(cls => cls.startsWith('style-size-'), size === CELL_DEFAULT_SIZE ? '' : `style-size-${size}`);
+}
+
+function buildFontControls() {
+  const addOption = (select, value, label) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+    return option;
+  };
+  const font = document.getElementById('cellFontSelect');
+  const size = document.getElementById('cellSizeSelect');
+  if (!font || !size) return;
+  addOption(font, '', 'Стандартний');
+  Object.entries(TablesLayoutModel.CELL_FONTS).forEach(([key, item]) => { addOption(font, key, item.label).style.fontFamily = item.css; });
+  TablesLayoutModel.CELL_SIZES.forEach(value => addOption(size, String(value), String(value)));
+  font.addEventListener('change', () => applyCellFont(font.value));
+  size.addEventListener('change', () => applyCellSize(size.value));
+}
+
+function syncFontControls(layout) {
+  const font = document.getElementById('cellFontSelect');
+  const size = document.getElementById('cellSizeSelect');
+  if (!font || !size) return;
+  font.value = layout.font;
+  const value = String(layout.size || TablesLayoutModel.CELL_DEFAULT_SIZE);
+  // Розмір поза списком (з XLSX) показуємо окремим рядком.
+  const extra = size.querySelector('[data-extra]') || size.appendChild(Object.assign(document.createElement('option'), { hidden: true }));
+  extra.dataset.extra = '';
+  extra.value = extra.textContent = TablesLayoutModel.CELL_SIZES.includes(Number(value)) ? '' : value;
+  size.value = value;
+}
+
 // Формат числа лише змінює показ: cellData і формули не чіпаємо. Усе виділення — один крок історії.
 function applyNumberFormatToken(token) {
   const nf = window.TablesNumberFormat;
@@ -144,6 +198,11 @@ function updateToolbarState() {
   setPressed('align-left', td.classList.contains('style-align-left'));
   setPressed('align-center', !td.classList.contains('style-align-left') && !td.classList.contains('style-align-right') || td.classList.contains('style-align-center'));
   setPressed('align-right', td.classList.contains('style-align-right'));
+  const layout = describeCellLayout(cellStyles[activeId]);
+  const valign = layout.valign || (td.classList.contains('merged-cell') ? 'middle' : 'bottom');
+  ['top', 'middle', 'bottom'].forEach(value => setPressed(`valign-${value}`, valign === value));
+  setPressed('wrap-text', layout.wrap);
+  syncFontControls(layout);
   setPressed('merge-toggle', !!mergeAt(sheetMerges, active.c, active.r));
   const fmt = document.getElementById('numberFormatSelect');
   if (fmt) {
@@ -283,9 +342,14 @@ function initCellFormatDialog() {
 }
 
 initCellFormatDialog();
+buildFontControls();
 
 window.TablesCellFormatUi = {
   applyAlignmentClass,
+  applyCellFont,
+  applyCellSize,
+  applyVerticalAlign,
+  toggleWrapText,
   applyFillColorClass,
   applyCellFormatDialog,
   applyNumberFormat,
