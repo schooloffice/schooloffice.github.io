@@ -34,7 +34,8 @@ function computeReferenceCycle(value, pos) {
   if (!src.startsWith('=')) return null;
 
   const caret = Number.isFinite(pos) ? pos : src.length;
-  const re = /\$?[A-Za-z]+\$?\d+/g;
+  // Не чіпаємо «E3» усередині числа 1.5E3.
+  const re = /(?<![\w.$])\$?[A-Za-z]+\$?\d+/g;
   let m;
   let target = null;
   while ((m = re.exec(src)) !== null) {

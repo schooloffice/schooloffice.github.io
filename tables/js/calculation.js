@@ -9,19 +9,48 @@ function applyCellType(td, value) {
   td.classList.add(isNumber ? 'cell-type-number' : 'cell-type-text');
 }
 
+// A1 → { col, row }: де стоїть формула (для ROW() і COLUMN() без аргументів).
+function cellCoordinates(id) {
+  const match = /^([A-Z]+)(\d+)$/i.exec(String(id));
+  return match ? { col: colToIndex(match[1]), row: Number(match[2]) } : null;
+}
+
 function getCalculatedCellValue(id) {
   const raw = cellData[id];
   if (raw === undefined || raw === null || raw === '') return '';
   if (!String(raw).startsWith('=')) return raw;
   try {
     calcDepth = 0;
-    return evaluateFormula(String(raw).substring(1));
+    return evaluateFormula(String(raw).substring(1), cellCoordinates(id));
   } catch (error) {
     return error?.message || '#VALUE!';
   }
 }
 
+// Клітинка з HYPERLINK: підкреслений напис і підказка, як відкрити адресу.
+function markHyperlinkCell(td, input, raw, origin) {
+  const link = window.TablesFormulaEngine.hyperlinkOfFormula(raw, origin);
+  if (!link) return;
+  input.style.textDecoration = 'underline';
+  td.title = link.safe
+    ? `${link.safe}\nCtrl+клацання або контекстне меню — відкрити посилання`
+    : 'Це посилання не відкривається: дозволено лише адреси http, https і mailto.';
+}
+
+function hyperlinkOfCell(id) {
+  return window.TablesFormulaEngine.hyperlinkOfFormula(cellData[id], cellCoordinates(id))?.safe || '';
+}
+
+// Відкриває адресу HYPERLINK у новій вкладці. Повертає false, якщо безпечної адреси немає.
+function openCellHyperlink(id) {
+  const address = hyperlinkOfCell(id);
+  if (!address) return false;
+  window.open(address, '_blank', 'noopener,noreferrer');
+  return true;
+}
+
 function recalculateAll() {
+  if (typeof refreshFilteredOutRows === 'function') refreshFilteredOutRows();
   for (let r = 1; r <= ROWS; r++) {
     for (let c = 0; c < COL_COUNT; c++) {
       const id = getCellId(c, r);
@@ -31,6 +60,8 @@ function recalculateAll() {
       if (!input || !td) continue;
 
       td.classList.remove('error-cell');
+      input.style.textDecoration = '';
+      td.removeAttribute('title');
 
       const isEditingThisCell = (document.activeElement === input);
 
@@ -44,10 +75,10 @@ function recalculateAll() {
         if (isEditingThisCell) continue;
         try {
           calcDepth = 0;
-          const val = evaluateFormula(String(raw).substring(1));
+          const val = evaluateFormula(String(raw).substring(1), { col: c, row: r });
           input.value = formatDisplayValue(val, td);
           input.removeAttribute('aria-invalid');
-          td.removeAttribute('title');
+          markHyperlinkCell(td, input, raw, { col: c, row: r });
           applyCellType(td, val);
         } catch (e) {
           const code = e?.message || '#VALUE!';
@@ -78,5 +109,7 @@ function recalculateAll() {
 
 window.TablesCalculation = {
   getCalculatedCellValue,
+  hyperlinkOfCell,
+  openCellHyperlink,
   recalculateAll
 };

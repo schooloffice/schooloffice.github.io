@@ -473,14 +473,18 @@
 
   // Функції, які Excel зберігає у файлі з префіксом _xlfn. (додані після Excel 2007).
   // Без префікса Excel показує #NAME? до повторного введення формули.
-  const XLFN_FUNCTIONS = /(^|[^A-Za-z0-9_.])(IFNA|CONCAT|TEXTJOIN|MAXIFS|MINIFS|RANK\.EQ)(?=\s*\()/gi;
+  const XLFN_FUNCTIONS = /(^|[^A-Za-z0-9_.])(IFNA|CONCAT|TEXTJOIN|MAXIFS|MINIFS|RANK\.EQ|STDEV\.S|STDEV\.P|VAR\.S|VAR\.P|MODE\.SNGL|QUARTILE\.INC|PERCENTILE\.INC|DAYS)(?=\s*\()/gi;
 
   function mapOutsideStrings(formula, transform) {
     return String(formula).split(/("[^"]*")/).map((part, i) => (i % 2 ? part : transform(part))).join('');
   }
 
+  // У файлі аргументи завжди розділяє кома, а «не дорівнює» — це <>: з «;» чи «!=» Excel вважає
+  // книгу пошкодженою. Назви аркушів у лапках і масиви {1;2} не змінюємо.
   function toFileFormula(formula) {
-    return mapOutsideStrings(formula, part => part.replace(XLFN_FUNCTIONS, (m, before, name) => `${before}_xlfn.${name.toUpperCase()}`));
+    return String(formula).split(/("[^"]*"|'[^']*'|\{[^}]*\})/).map((part, i) => (i % 2 ? part : part
+      .replace(/;/g, ',').replace(/!=/g, '<>')
+      .replace(XLFN_FUNCTIONS, (m, before, name) => `${before}_xlfn.${name.toUpperCase()}`))).join('');
   }
 
   function fromFileFormula(formula) {

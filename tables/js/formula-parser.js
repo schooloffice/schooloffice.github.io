@@ -12,6 +12,7 @@
 //   { type:'unary', op:'-'|'+'|'%post', operand }
 //   { type:'binary', op, left, right }
 //   { type:'call', name, args:[node] }
+//   { type:'empty' }                           // пропущений аргумент функції
 //   { type:'name', name }                      // іменований діапазон (named-ranges.js)
 
 function tokenizeFormula(src) {
@@ -58,6 +59,8 @@ function tokenizeFormula(src) {
       let j = i;
       while (j < n && isDigit(s[j])) j++;
       if (s[j] === '.') { j++; while (j < n && isDigit(s[j])) j++; }
+      const exponent = /^[Ee][+-]?\d+/.exec(s.slice(j, j + 8)); // 1E-3, як записує Excel
+      if (exponent) j += exponent[0].length;
       tokens.push({ type: 'num', value: parseFloat(s.slice(i, j)), text: s.slice(i, j) });
       i = j;
       continue;
@@ -121,7 +124,7 @@ function tokenizeFormula(src) {
     }
 
     // Однознакові оператори / пунктуація
-    if ('+-*/(),;:%<>='.includes(ch)) {
+    if ('+-*/^&(),;:%<>='.includes(ch)) {
       tokens.push({ type: 'op', value: ch });
       i++;
       continue;
@@ -146,11 +149,18 @@ function parseFormula(src) {
   function parseExpr() { return parseComparison(); }
 
   function parseComparison() {
-    let left = parseAdditive();
+    let left = parseConcat();
     while (peek().type === 'op' && ['=', '<>', '<', '>', '<=', '>='].includes(peek().value)) {
       const op = next().value;
-      left = { type: 'binary', op, left, right: parseAdditive() };
+      left = { type: 'binary', op, left, right: parseConcat() };
     }
+    return left;
+  }
+
+  // «&» слабший за + і −, але сильніший за порівняння.
+  function parseConcat() {
+    let left = parseAdditive();
+    while (eatOp('&')) left = { type: 'binary', op: '&', left, right: parseAdditive() };
     return left;
   }
 
@@ -164,11 +174,18 @@ function parseFormula(src) {
   }
 
   function parseMultiplicative() {
-    let left = parseUnary();
+    let left = parsePower();
     while (isOp('*') || isOp('/')) {
       const op = next().value;
-      left = { type: 'binary', op, left, right: parseUnary() };
+      left = { type: 'binary', op, left, right: parsePower() };
     }
+    return left;
+  }
+
+  // Як у Excel: знак сильніший за степінь (-2^2 = 4), а 2^3^2 рахується зліва направо (64).
+  function parsePower() {
+    let left = parseUnary();
+    while (eatOp('^')) left = { type: 'binary', op: '^', left, right: parseUnary() };
     return left;
   }
 
@@ -184,6 +201,11 @@ function parseFormula(src) {
     let node = parsePrimary();
     while (isOp('%')) { next(); node = { type: 'unary', op: '%post', operand: node }; }
     return node;
+  }
+
+  // Пропущений аргумент, як у PMT(A1;B1;C1;;1): рахується як порожня клітинка.
+  function parseArgument() {
+    return isOp(',') || isOp(';') || isOp(')') ? { type: 'empty' } : parseExpr();
   }
 
   function parsePrimary() {
@@ -216,8 +238,8 @@ function parseFormula(src) {
         next();
         const args = [];
         if (!isOp(')')) {
-          args.push(parseExpr());
-          while (eatOp(',') || eatOp(';')) args.push(parseExpr());
+          args.push(parseArgument());
+          while (eatOp(',') || eatOp(';')) args.push(parseArgument());
         }
         expectOp(')');
         return { type: 'call', name: t.value, args };

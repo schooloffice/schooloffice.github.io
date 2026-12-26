@@ -6,6 +6,9 @@
 //   toNumber(value)       — привести до числа (текст → #VALUE!)
 //   isTruthy(value)       — істинність умови
 //   num(node)             — toNumber(evalScalar(node))
+//   matrix(node)          — значення діапазону рядками [рядок][стовпець]
+//   deref(node)           — ім'я, OFFSET, INDIRECT, CHOOSE → посилання або звичайний вузол
+//   origin()              — { col, row } клітинки з формулою або null
 //   collectValues(nodes)  — плоский масив значень (діапазони розгорнуто)
 // Лінива природа IF/AND/OR/NOT збережена: гілки обчислюються лише за потреби.
 
@@ -13,8 +16,30 @@ function isFormulaNumber(v) {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
+// Остання дія «+» або «-», як у Excel: коли від більшого доданка лишилося менше ніж 8 останніх
+// двійкових одиниць, це залишок заокруглення, а не результат (0,1+0,2-0,3 = 0).
+function addLikeExcel(a, b) {
+  const sum = a + b;
+  const larger = Math.max(Math.abs(a), Math.abs(b));
+  if (sum === 0 || Math.abs(sum) > larger * 2e-15) return sum;
+  return Math.abs(sum) < 2 ** (Math.floor(Math.log2(larger)) - 49) ? 0 : sum;
+}
+
+function excelSum(values) {
+  if (!values.length) return 0;
+  const last = values.length - 1;
+  let sum = 0;
+  for (let i = 0; i < last; i++) sum += values[i];
+  return addLikeExcel(sum, values[last]);
+}
+
+// Пропущений аргумент — COUNT(1;;2) — Excel рахує як 0, на відміну від порожньої клітинки.
+function aggregateValues(argNodes, ctx) {
+  return argNodes.flatMap(arg => (arg.type === 'empty' ? [0] : ctx.collectValues([arg])));
+}
+
 function numericValues(argNodes, ctx) {
-  return ctx.collectValues(argNodes).filter(isFormulaNumber);
+  return aggregateValues(argNodes, ctx).filter(isFormulaNumber);
 }
 
 function valueToNumberOrNull(v) {
@@ -168,10 +193,10 @@ function serialToDateString(serial, withTime) {
 
 const FORMULA_FUNCTIONS = {
   // Агрегатні (ігнорують текст і порожні клітинки, як у Excel)
-  SUM: (a, ctx) => numericValues(a, ctx).reduce((x, y) => x + y, 0),
+  SUM: (a, ctx) => excelSum(numericValues(a, ctx)),
   AVERAGE: (a, ctx) => {
     const v = numericValues(a, ctx);
-    return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0;
+    return v.length ? excelSum(v) / v.length : 0;
   },
   AVG: (a, ctx) => FORMULA_FUNCTIONS.AVERAGE(a, ctx), // аліас (deprecated)
   MAX: (a, ctx) => { const v = numericValues(a, ctx); return v.length ? Math.max(...v) : 0; },
@@ -182,8 +207,8 @@ const FORMULA_FUNCTIONS = {
     const m = Math.floor(v.length / 2);
     return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
   },
-  COUNT: (a, ctx) => ctx.collectValues(a).filter(isFormulaNumber).length,
-  COUNTA: (a, ctx) => ctx.collectValues(a)
+  COUNT: (a, ctx) => aggregateValues(a, ctx).filter(isFormulaNumber).length,
+  COUNTA: (a, ctx) => aggregateValues(a, ctx)
     .filter(v => v !== null && !(typeof v === 'string' && v.trim() === '')).length,
 
   // Умовні (для журналів/відомостей)
@@ -249,7 +274,7 @@ const FORMULA_FUNCTIONS = {
     return Math.round(n * factor) / factor;
   },
   POW: (a, ctx) => Math.pow(ctx.num(a[0]), ctx.num(a[1])),
-  POWER: (a, ctx) => Math.pow(ctx.num(a[0]), ctx.num(a[1])),
+  POWER: (a, ctx) => excelPower(ctx.num(a[0]), ctx.num(a[1])),
   MOD: (a, ctx) => {
     const b = ctx.num(a[1]);
     if (b === 0) throw formulaError(FORMULA_ERRORS.DIV0);
@@ -303,6 +328,7 @@ function requireArgs(a, min, max) {
 
 function toText(v) {
   if (v === null || v === undefined) return '';
+  if (typeof v === 'number') return String(Number(v.toPrecision(15))); // 0.3, а не 0.30000000000000004
   return String(v);
 }
 
@@ -606,7 +632,8 @@ Object.assign(FORMULA_FUNCTIONS, {
   TRUNC: (a, ctx) => { requireArgs(a, 1, 2); return roundDirected(ctx.num(a[0]), a.length > 1 ? ctx.num(a[1]) : 0, false); },
   SIGN: (a, ctx) => { requireArgs(a, 1, 1); return Math.sign(ctx.num(a[0])) + 0; },
   PRODUCT: (a, ctx) => {
-    const v = numericValues(a, ctx);
+    // Пропущений аргумент PRODUCT, на відміну від SUM чи MAX, не рахує.
+    const v = numericValues(a.filter(arg => arg.type !== 'empty'), ctx);
     return v.length ? v.reduce((x, y) => x * y, 1) : 0;
   },
   SUMPRODUCT: (a, ctx) => {
@@ -687,7 +714,7 @@ Object.assign(FORMULA_FUNCTIONS, {
   TEXTJOIN: (a, ctx) => {
     requireArgs(a, 3);
     const delimiter = toText(ctx.evalScalar(a[0]));
-    const ignoreEmpty = ctx.isTruthy(ctx.evalScalar(a[1]));
+    const ignoreEmpty = a[1].type === 'empty' || ctx.isTruthy(ctx.evalScalar(a[1]));
     let parts = flattenTexts(a.slice(2), ctx).map(toText);
     if (ignoreEmpty) parts = parts.filter(p => p !== '');
     return parts.join(delimiter);
@@ -797,4 +824,659 @@ Object.assign(FORMULA_FUNCTIONS, {
 
 FORMULA_FUNCTIONS['RANK.EQ'] = FORMULA_FUNCTIONS.RANK;
 
-window.TablesFormulaFunctions = { FORMULA_FUNCTIONS, isFormulaNumber };
+// ---- Пакет Б2: статистика, тригонометрія, посилання, час, фінанси ----
+// Контрольні значення й коди помилок у tests/tables-formula-behavior.html отримано з Excel 16.
+//
+// Кількість аргументів [мін., макс.]. Інакше Excel не приймає формулу, а ПЛЮС показує #VALUE!.
+// Таблиця водночас визначає, які функції цього пакета можна кешувати в XLSX.
+const FORMULA_ARITY = {
+  STDEV: [1, 255], STDEVP: [1, 255], VAR: [1, 255], VARP: [1, 255], MODE: [1, 255],
+  CORREL: [2, 2], QUARTILE: [2, 2], PERCENTILE: [2, 2], SUBTOTAL: [2, 255],
+  SIN: [1, 1], COS: [1, 1], TAN: [1, 1], ASIN: [1, 1], ACOS: [1, 1], ATAN: [1, 1], ATAN2: [2, 2],
+  RADIANS: [1, 1], DEGREES: [1, 1], FACT: [1, 1], GCD: [1, 255], LCM: [1, 255], QUOTIENT: [2, 2],
+  COMBIN: [2, 2], EVEN: [1, 1], ODD: [1, 1], ISEVEN: [1, 1], ISODD: [1, 1], SUMSQ: [1, 255], ROMAN: [1, 2],
+  ROW: [0, 1], COLUMN: [0, 1], ROWS: [1, 1], COLUMNS: [1, 1],
+  CHOOSE: [2, 255], OFFSET: [3, 5], INDIRECT: [1, 2], HYPERLINK: [1, 2],
+  TIME: [3, 3], HOUR: [1, 1], MINUTE: [1, 1], SECOND: [1, 1], EDATE: [2, 2], EOMONTH: [2, 2],
+  DAYS: [2, 2], WEEKNUM: [1, 2], NETWORKDAYS: [2, 3],
+  NPV: [2, 255], IRR: [1, 2], NPER: [3, 5], RATE: [3, 6], CHAR: [1, 1], CODE: [1, 1]
+};
+
+// Межі аркуша Excel: посилання за ними — #REF!.
+const EXCEL_MAX_ROW = 1048576;
+const EXCEL_MAX_COL = 16384;
+// Найбільший аркуш ПЛЮС — 500 × 200. Більший обчислений діапазон лише підвісив би сторінку.
+const MAX_COMPUTED_RANGE_CELLS = 500 * 200;
+const EXCEL_MAX_DATE_SERIAL = 2958465; // 31.12.9999
+const HYPERLINK_SAFE_RE = /^(?:https?:\/\/[^\s/]|mailto:[^\s@]+@[^\s@])/i;
+
+function isReferenceNode(node) {
+  return node.type === 'ref' || node.type === 'range';
+}
+
+// Числа аргументів за правилами Excel: з клітинок і діапазонів беремо лише числа, а значення,
+// записане прямо в дужках, перетворюємо на число (текст «abc» — #VALUE!). Порядок — за рядками.
+function statNumbers(argNodes, ctx) {
+  const out = [];
+  for (const arg of argNodes) {
+    const node = ctx.deref(arg);
+    if (isReferenceNode(node)) {
+      for (const row of ctx.matrix(node)) for (const v of row) if (isFormulaNumber(v)) out.push(v);
+    } else out.push(ctx.num(node));
+  }
+  return out;
+}
+
+function sumOf(values) {
+  return values.reduce((x, y) => x + y, 0);
+}
+
+function varianceOf(values, isSample) {
+  const n = values.length;
+  if (n < (isSample ? 2 : 1)) throw fnError(FORMULA_ERRORS.DIV0);
+  const mean = sumOf(values) / n;
+  return values.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / (isSample ? n - 1 : n);
+}
+
+function percentileOf(values, p) {
+  if (!values.length || p < 0 || p > 1) throw fnError(FORMULA_ERRORS.NUM);
+  const sorted = values.slice().sort((x, y) => x - y);
+  const pos = Number((p * (sorted.length - 1)).toPrecision(15));
+  const low = Math.floor(pos);
+  return low + 1 < sorted.length ? sorted[low] + (pos - low) * (sorted[low + 1] - sorted[low]) : sorted[low];
+}
+
+function integerListOf(argNodes, ctx) {
+  // GCD і LCM, на відміну від SUM, не пропускають текст: він дає #VALUE!.
+  // Порожня клітинка — 0: на GCD це не впливає, а LCM діапазону з нею дорівнює 0, як у Excel.
+  const out = [];
+  for (const arg of argNodes) {
+    const matrix = ctx.matrix(arg);
+    const isRange = matrix.length > 1 || matrix[0].length > 1;
+    for (const row of matrix) for (const v of row) if (v !== null || isRange) out.push(ctx.toNumber(v));
+  }
+  if (out.some(v => v < 0 || v >= 2 ** 53)) throw fnError(FORMULA_ERRORS.NUM);
+  return out.map(Math.trunc);
+}
+
+function gcdOf(a, b) {
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+
+function awayFromZeroToParity(value, odd) {
+  const abs = Number(Math.abs(value).toPrecision(15));
+  const rounded = odd ? Math.ceil((abs - 1) / 2) * 2 + 1 : Math.ceil(abs / 2) * 2;
+  return (value < 0 ? -1 : 1) * Math.max(rounded, odd ? 1 : 0) + 0;
+}
+
+function trigArgument(a, ctx) {
+  const v = ctx.num(a[0]);
+  if (Math.abs(v) >= 2 ** 27) throw fnError(FORMULA_ERRORS.NUM); // межа Excel
+  return v;
+}
+
+// Ціла частина невід'ємного числа. Знак перевіряємо до відкидання дробу: FACT(-0,5) — #NUM!.
+function wholeNonNegative(value) {
+  if (value < 0) throw fnError(FORMULA_ERRORS.NUM);
+  return Math.trunc(value);
+}
+
+// ROMAN: форми 1–4 скорочують запис (499: CDXCIX → LDVLIV → XDIX → VDIV → ID).
+function romanNumeral(number, form) {
+  const symbols = [['M', 1000], ['D', 500], ['C', 100], ['L', 50], ['X', 10], ['V', 5], ['I', 1]];
+  let rest = number;
+  let out = '';
+  for (let i = 0; i < symbols.length; i += 2) {
+    const [symbol, unit] = symbols[i];
+    let digit = Math.floor(rest / unit);
+    rest %= unit;
+    if (i === 0) { out += symbol.repeat(digit); continue; }
+    const [five] = symbols[i - 1];
+    const [ten] = symbols[i - 2];
+    if (digit % 5 !== 4) {
+      out += (digit >= 5 ? five : '') + symbol.repeat(digit % 5);
+      continue;
+    }
+    // Від 4 і 9 віднімаємо щонайменший символ, який дозволяє форма.
+    let small = i;
+    let value = digit * unit + rest;
+    const upper = digit === 9 ? unit * 10 : unit * 5;
+    for (let step = 1; step <= form && i + step < symbols.length; step++) {
+      if (upper - symbols[i + step][1] <= value) small = i + step;
+    }
+    out += symbols[small][0] + (digit === 9 ? ten : five);
+    rest = value - (upper - symbols[small][1]);
+  }
+  return out;
+}
+
+// ---- Час і дата ----
+// Серійний номер із дробом доби: число, дата текстом (див. dateValueToSerial) і/або «год:хв[:с]».
+function dateTimeToSerial(v) {
+  if (typeof v === 'number') {
+    if (v < 0 || v >= EXCEL_MAX_DATE_SERIAL + 1) throw fnError(FORMULA_ERRORS.NUM);
+    return v;
+  }
+  if (v === null || v === undefined) return 0;
+  const s = String(v).trim();
+  const time = /(?:^|[ T])(\d{1,4}):(\d{1,2})(?::(\d{1,2}(?:[.,]\d+)?))?(?:\s*([AP])M)?$/i.exec(s);
+  if (!time) {
+    if (s === '') throw fnError(FORMULA_ERRORS.VALUE);
+    const n = Number(normalizeNumberText(s));
+    return Number.isFinite(n) ? dateTimeToSerial(n) : dateValueToSerial(s);
+  }
+  let hours = Number(time[1]);
+  const minutes = Number(time[2]);
+  const seconds = Number(String(time[3] || 0).replace(',', '.'));
+  if (minutes > 59 || seconds >= 60) throw fnError(FORMULA_ERRORS.VALUE);
+  if (time[4]) {
+    if (hours > 12) throw fnError(FORMULA_ERRORS.VALUE);
+    hours = (hours % 12) + (time[4].toUpperCase() === 'P' ? 12 : 0);
+  }
+  const datePart = s.slice(0, time.index).trim();
+  return (datePart ? dateValueToSerial(datePart) : 0) + (hours * 3600 + minutes * 60 + seconds) / 86400;
+}
+
+// Секунди від початку доби, заокруглені до цілої, як показує Excel.
+function secondsOfDay(ctx, node) {
+  const serial = dateTimeToSerial(ctx.evalScalar(node));
+  return Math.round((serial - Math.floor(serial)) * 86400) % 86400;
+}
+
+function wholeDate(ctx, node) {
+  const serial = Math.floor(dateTimeToSerial(ctx.evalScalar(node)));
+  if (serial > EXCEL_MAX_DATE_SERIAL) throw fnError(FORMULA_ERRORS.NUM);
+  return serial;
+}
+
+// Excel вважає 1900 рік високосним, тож до 01.03.1900 його номери днів на один менші за справжні,
+// а 0 — це «нульове січня 1900». Без цього EOMONTH порожньої клітинки не збігався б з Excel.
+function excelMonthParts(serial) {
+  if (serial === 0) return { y: 1900, m: 1, d: 0 };
+  return serialParts(serial < 60 ? serial + 1 : serial);
+}
+
+// Дата через months місяців: day = null — останній день місяця, інакше не далі за нього.
+function shiftMonths(serial, months, day) {
+  const p = excelMonthParts(serial);
+  const first = new Date(Date.UTC(p.y, p.m - 1 + months, 1));
+  const y = first.getUTCFullYear();
+  const m = first.getUTCMonth() + 1;
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const real = ymdToSerial(y, m, day === null ? last : Math.min(day, last));
+  const out = real <= 60 ? real - 1 : real;
+  if (y < 1900 || !Number.isFinite(out) || out < 0 || out > EXCEL_MAX_DATE_SERIAL) throw fnError(FORMULA_ERRORS.NUM);
+  return out;
+}
+
+function isoWeekNumber(serial) {
+  const monday = serial - (serialParts(serial).dow + 6) % 7;
+  const year = serialParts(monday + 3).y; // тиждень належить року свого четверга
+  const jan4 = ymdToSerial(year, 1, 4);
+  return (monday - (jan4 - (serialParts(jan4).dow + 6) % 7)) / 7 + 1;
+}
+
+// ---- Фінанси: чиста вартість і пошук ставки ----
+function npvOf(rate, values) {
+  if (rate === -1) throw fnError(FORMULA_ERRORS.DIV0);
+  return values.reduce((acc, v, i) => acc + v / Math.pow(1 + rate, i + 1), 0);
+}
+
+// Метод Ньютона з початкової оцінки guess; якщо він розбігся — ділення навпіл на проміжку, де
+// функція змінює знак, найближчому до guess. Кореня немає — #NUM!, як у Excel.
+function solveRate(f, guess) {
+  let rate = guess;
+  for (let i = 0; i < 100; i++) {
+    const [value, slope] = f(rate);
+    const next = rate - value / slope;
+    if (!Number.isFinite(next) || next <= -1) break;
+    if (Math.abs(next - rate) < 1e-13 * Math.max(1, Math.abs(next))) return next;
+    rate = next;
+  }
+  let best = null;
+  for (let low = -0.99; low < 10; low += 0.01) {
+    const high = low + 0.01;
+    if (!(Math.sign(f(low)[0]) * Math.sign(f(high)[0]) < 0)) continue;
+    if (best === null || Math.abs(low - guess) < Math.abs(best - guess)) best = low;
+  }
+  if (best !== null) {
+    let [low, high] = [best, best + 0.01];
+    const sign = Math.sign(f(low)[0]);
+    for (let i = 0; i < 60; i++) {
+      const middle = (low + high) / 2;
+      if (Math.sign(f(middle)[0]) === sign) low = middle; else high = middle;
+    }
+    return (low + high) / 2;
+  }
+  throw fnError(FORMULA_ERRORS.NUM);
+}
+
+// ---- CHAR / CODE: таблиця Windows-1251, як в Excel на українському Windows ----
+let ansiTable = null;
+function ansiCharacters() {
+  if (!ansiTable) ansiTable = Array.from(new TextDecoder('windows-1251').decode(Uint8Array.from({ length: 256 }, (_, i) => i)));
+  return ansiTable;
+}
+
+// ---- Посилання, обчислені формулою ----
+function computedReference(sheet, col, row, height, width) {
+  const col2 = col + width - 1;
+  const row2 = row + height - 1;
+  if (row < 1 || col < 0 || row2 > EXCEL_MAX_ROW || col2 >= EXCEL_MAX_COL || height * width > MAX_COMPUTED_RANGE_CELLS) {
+    throw fnError(FORMULA_ERRORS.REF);
+  }
+  const ref = (c, r) => ({ type: 'ref', sheet, col: c, row: r, colAbs: true, rowAbs: true });
+  if (height === 1 && width === 1) return ref(col, row);
+  return { type: 'range', start: ref(col, row), end: ref(col2, row2) };
+}
+
+// Межі посилання: { sheet, col, row, height, width }.
+function referenceBox(node) {
+  if (node.type === 'ref') return { sheet: node.sheet, col: node.col, row: node.row, height: 1, width: 1 };
+  const { start, end } = node;
+  return {
+    sheet: start.sheet,
+    col: Math.min(start.col, end.col),
+    row: Math.min(start.row, end.row),
+    height: Math.abs(end.row - start.row) + 1,
+    width: Math.abs(end.col - start.col) + 1
+  };
+}
+
+function referenceArgument(node, ctx) {
+  const target = ctx.deref(node);
+  if (target.type === 'err') throw fnError(target.value);
+  if (!isReferenceNode(target)) throw fnError(FORMULA_ERRORS.VALUE);
+  return referenceBox(target);
+}
+
+// Для ROWS і COLUMNS одне значення — це масив 1 × 1.
+function referenceSize(node, ctx) {
+  const target = ctx.deref(node);
+  if (isReferenceNode(target)) return referenceBox(target);
+  ctx.evalScalar(target);
+  return { height: 1, width: 1 };
+}
+
+// Адреса у стилі R1C1: R2C3, R[-1]C, R1C1:R3C2.
+function parseR1C1(text, origin) {
+  const m = /^(?:('(?:[^'])+'|[^'!\s]+)!)?(R[^:]*?)(?::(R.*))?$/i.exec(text);
+  if (!m) return null;
+  const corner = (part) => {
+    const p = /^R(\d+|\[-?\d+\])?C(\d+|\[-?\d+\])?$/i.exec(part);
+    if (!p) return null;
+    const pick = (token, current) => {
+      if (token && token[0] !== '[') return Number(token);
+      if (!origin) throw fnError(FORMULA_ERRORS.VALUE);
+      return current + (token ? Number(token.slice(1, -1)) : 0);
+    };
+    return { row: pick(p[1], origin?.row), col: pick(p[2], origin?.col + 1) - 1 };
+  };
+  const a = corner(m[2]);
+  const b = m[3] ? corner(m[3]) : a;
+  if (!a || !b) return null;
+  const sheet = m[1] ? m[1].replace(/^'|'$/g, '') : undefined;
+  return computedReference(sheet, Math.min(a.col, b.col), Math.min(a.row, b.row), Math.abs(a.row - b.row) + 1, Math.abs(a.col - b.col) + 1);
+}
+
+// Функції, результат яких — посилання: рушій розв'язує їх до читання клітинок, тож вони працюють
+// і як значення, і всередині SUM, ROWS чи VLOOKUP. Повертають вузол AST.
+const REFERENCE_FUNCTIONS = {
+  CHOOSE: (a, ctx) => {
+    const index = Math.trunc(ctx.num(a[0]));
+    if (index < 1 || index >= a.length) throw fnError(FORMULA_ERRORS.VALUE);
+    return a[index];
+  },
+  OFFSET: (a, ctx) => {
+    const box = referenceArgument(a[0], ctx);
+    const whole = (i, fallback) => (a.length > i && a[i].type !== 'empty' ? Math.trunc(ctx.num(a[i])) : fallback);
+    let row = box.row + whole(1, 0);
+    let col = box.col + whole(2, 0);
+    let height = whole(3, box.height);
+    let width = whole(4, box.width);
+    if (height === 0 || width === 0) throw fnError(FORMULA_ERRORS.REF);
+    // Від'ємний розмір відкладає діапазон угору або ліворуч.
+    if (height < 0) { row += height + 1; height = -height; }
+    if (width < 0) { col += width + 1; width = -width; }
+    return computedReference(box.sheet, col, row, height, width);
+  },
+  INDIRECT: (a, ctx) => {
+    const text = toText(ctx.evalScalar(a[0]));
+    if (text !== text.trim()) throw fnError(FORMULA_ERRORS.REF);
+    if (a.length > 1 && !ctx.isTruthy(ctx.evalScalar(a[1]))) {
+      const target = parseR1C1(text, ctx.origin());
+      if (!target) throw fnError(FORMULA_ERRORS.REF);
+      return target;
+    }
+    let ast = null;
+    try { ast = parseFormula(text); } catch { /* нижче — #REF! */ }
+    if (ast?.type === 'name' && ast.name !== 'TRUE' && ast.name !== 'FALSE') {
+      try { return ctx.deref(ast); } catch { throw fnError(FORMULA_ERRORS.REF); }
+    }
+    if (!ast || !isReferenceNode(ast)) throw fnError(FORMULA_ERRORS.REF);
+    const box = referenceBox(ast);
+    return computedReference(box.sheet, box.col, box.row, box.height, box.width);
+  }
+};
+
+// Рядок чи стовпець посилання. Кілька рядків — це масив, якого рушій не має: чесніше #VALUE!,
+// ніж мовчки взяти перший і зіпсувати, наприклад, SUMPRODUCT(ROW(A1:A3)).
+function referenceIndex(a, ctx, byRow) {
+  if (!a.length) {
+    const origin = ctx.origin();
+    if (!origin) throw fnError(FORMULA_ERRORS.VALUE);
+    return byRow ? origin.row : origin.col + 1;
+  }
+  const box = referenceArgument(a[0], ctx);
+  if ((byRow ? box.height : box.width) > 1) throw fnError(FORMULA_ERRORS.VALUE);
+  return byRow ? box.row : box.col + 1;
+}
+
+// Адреса HYPERLINK, яку ПЛЮС дозволяє відкрити, або ''.
+function safeHyperlinkAddress(value) {
+  const text = String(value ?? '').trim();
+  return HYPERLINK_SAFE_RE.test(text) ? text : '';
+}
+
+// Розв’язок біля нуля — це нуль із похибкою наближення.
+function zeroRate(rate) {
+  return Math.abs(rate) < 1e-9 ? 0 : rate;
+}
+
+// Агрегати SUBTOTAL: коди 1–11; 101–111 — те саме (окремо схованих вручну рядків у ПЛЮС немає).
+const SUBTOTAL_AGGREGATES = {
+  1: (v) => { if (!v.length) throw fnError(FORMULA_ERRORS.DIV0); return excelSum(v) / v.length; },
+  2: v => v.length,
+  4: v => (v.length ? Math.max(...v) : 0),
+  5: v => (v.length ? Math.min(...v) : 0),
+  6: v => (v.length ? v.reduce((x, y) => x * y, 1) : 0),
+  7: v => Math.sqrt(varianceOf(v, true)),
+  8: v => Math.sqrt(varianceOf(v, false)),
+  9: excelSum,
+  10: v => varianceOf(v, true),
+  11: v => varianceOf(v, false)
+};
+
+const PACKAGE_B2_FUNCTIONS = {
+  // ---- Статистика ----
+  STDEV: (a, ctx) => Math.sqrt(varianceOf(statNumbers(a, ctx), true)),
+  STDEVP: (a, ctx) => Math.sqrt(varianceOf(statNumbers(a, ctx), false)),
+  VAR: (a, ctx) => varianceOf(statNumbers(a, ctx), true),
+  VARP: (a, ctx) => varianceOf(statNumbers(a, ctx), false),
+  MODE: (a, ctx) => {
+    const counts = new Map();
+    // На відміну від STDEV, текст у дужках MODE пропускає, а окрема порожня клітинка дає #VALUE!.
+    const args = a.filter((arg) => {
+      const node = ctx.deref(arg);
+      if (node.type === 'empty' || (node.type === 'ref' && ctx.evalScalar(node) === null)) throw fnError(FORMULA_ERRORS.VALUE);
+      return node.type !== 'str' && node.type !== 'name';
+    });
+    for (const v of statNumbers(args, ctx)) counts.set(v, (counts.get(v) || 0) + 1);
+    let best = null;
+    let bestCount = 1;
+    // Map тримає порядок появи: за однакової частоти виграє перше значення.
+    for (const [value, count] of counts) if (count > bestCount) { best = value; bestCount = count; }
+    if (best === null) throw fnError(FORMULA_ERRORS.NA);
+    return best;
+  },
+  CORREL: (a, ctx) => {
+    const x = ctx.matrix(a[0]).flat();
+    const y = ctx.matrix(a[1]).flat();
+    if (x.length !== y.length) throw fnError(FORMULA_ERRORS.NA);
+    // Пара з текстом або порожньою клітинкою випадає цілком.
+    const pairs = x.map((v, i) => [v, y[i]]).filter(([p, q]) => isFormulaNumber(p) && isFormulaNumber(q));
+    if (!pairs.length) throw fnError(FORMULA_ERRORS.DIV0);
+    const meanX = sumOf(pairs.map(p => p[0])) / pairs.length;
+    const meanY = sumOf(pairs.map(p => p[1])) / pairs.length;
+    let xy = 0;
+    let xx = 0;
+    let yy = 0;
+    for (const [p, q] of pairs) {
+      xy += (p - meanX) * (q - meanY);
+      xx += (p - meanX) ** 2;
+      yy += (q - meanY) ** 2;
+    }
+    if (xx === 0 || yy === 0) throw fnError(FORMULA_ERRORS.DIV0);
+    return xy / Math.sqrt(xx * yy);
+  },
+  QUARTILE: (a, ctx) => {
+    const values = statNumbers([a[0]], ctx);
+    return percentileOf(values, wholeNonNegative(ctx.num(a[1])) / 4);
+  },
+  PERCENTILE: (a, ctx) => {
+    const values = statNumbers([a[0]], ctx);
+    return percentileOf(values, ctx.num(a[1]));
+  },
+  SUBTOTAL: (a, ctx) => {
+    const code = Math.trunc(ctx.num(a[0]));
+    const kind = code > 100 ? code - 100 : code;
+    if (kind < 1 || kind > 11) throw fnError(FORMULA_ERRORS.VALUE);
+    const values = [];
+    for (const arg of a.slice(1)) {
+      const node = ctx.deref(arg);
+      if (node.type === 'err') throw fnError(node.value);
+      if (!isReferenceNode(node)) throw fnError(FORMULA_ERRORS.VALUE);
+      // COUNT і COUNTA рахують клітинки з помилками самі, решта підсумків помилку повертає.
+      values.push(...ctx.subtotalValues(node, kind === 2 || kind === 3));
+    }
+    if (kind === 3) return values.filter(v => v !== null).length;
+    return SUBTOTAL_AGGREGATES[kind](values.filter(isFormulaNumber));
+  },
+
+  // ---- Тригонометрія (кути — в радіанах) ----
+  SIN: (a, ctx) => Math.sin(trigArgument(a, ctx)),
+  COS: (a, ctx) => Math.cos(trigArgument(a, ctx)),
+  TAN: (a, ctx) => Math.tan(trigArgument(a, ctx)),
+  ASIN: (a, ctx) => Math.asin(ctx.num(a[0])), // поза [−1; 1] — NaN, який рушій показує як #NUM!
+  ACOS: (a, ctx) => Math.acos(ctx.num(a[0])),
+  ATAN: (a, ctx) => Math.atan(ctx.num(a[0])),
+  ATAN2: (a, ctx) => {
+    // Порядок аргументів Excel: спершу x, потім y.
+    const x = ctx.num(a[0]);
+    const y = ctx.num(a[1]);
+    if (x === 0 && y === 0) throw fnError(FORMULA_ERRORS.DIV0);
+    return Math.atan2(y, x);
+  },
+  RADIANS: (a, ctx) => ctx.num(a[0]) * Math.PI / 180,
+  DEGREES: (a, ctx) => ctx.num(a[0]) * 180 / Math.PI,
+
+  // ---- Арифметика ----
+  FACT: (a, ctx) => {
+    const n = wholeNonNegative(ctx.num(a[0]));
+    if (n > 170) throw fnError(FORMULA_ERRORS.NUM);
+    let out = 1;
+    for (let i = 2; i <= n; i++) out *= i;
+    return out;
+  },
+  GCD: (a, ctx) => integerListOf(a, ctx).reduce(gcdOf, 0),
+  LCM: (a, ctx) => {
+    const values = integerListOf(a, ctx);
+    const out = values.reduce((x, y) => (x && y ? x / gcdOf(x, y) * y : 0), values.length ? 1 : 0);
+    if (out >= 2 ** 53) throw fnError(FORMULA_ERRORS.NUM);
+    return out;
+  },
+  QUOTIENT: (a, ctx) => {
+    const numerator = ctx.num(a[0]);
+    const divisor = ctx.num(a[1]);
+    if (divisor === 0) throw fnError(FORMULA_ERRORS.DIV0);
+    return Math.trunc(numerator / divisor) + 0;
+  },
+  COMBIN: (a, ctx) => {
+    const n = wholeNonNegative(ctx.num(a[0]));
+    const k = wholeNonNegative(ctx.num(a[1]));
+    if (k > n || n >= 2 ** 31 - 1) throw fnError(FORMULA_ERRORS.NUM);
+    let out = 1;
+    for (let i = 1; i <= Math.min(k, n - k); i++) {
+      out = out * (n - Math.min(k, n - k) + i) / i;
+      if (!Number.isFinite(out)) throw fnError(FORMULA_ERRORS.NUM);
+    }
+    return out < 2 ** 53 ? Math.round(out) : out;
+  },
+  EVEN: (a, ctx) => awayFromZeroToParity(ctx.num(a[0]), false),
+  ODD: (a, ctx) => awayFromZeroToParity(ctx.num(a[0]), true),
+  ISEVEN: (a, ctx) => (Math.trunc(ctx.num(a[0])) % 2 === 0 ? 1 : 0),
+  ISODD: (a, ctx) => (Math.trunc(ctx.num(a[0])) % 2 === 0 ? 0 : 1),
+  SUMSQ: (a, ctx) => statNumbers(a, ctx).reduce((acc, v) => acc + v * v, 0),
+  ROMAN: (a, ctx) => {
+    const n = Math.trunc(ctx.num(a[0]));
+    let form = 0;
+    if (a.length > 1) {
+      // TRUE — класична форма, FALSE — найкоротша.
+      if (a[1].type === 'name' && a[1].name === 'TRUE') form = 0;
+      else if (a[1].type === 'name' && a[1].name === 'FALSE') form = 4;
+      else form = Math.trunc(ctx.num(a[1]));
+    }
+    if (n < 0 || n > 3999 || form < 0 || form > 4) throw fnError(FORMULA_ERRORS.VALUE);
+    return romanNumeral(n, form);
+  },
+
+  // ---- Посилання (CHOOSE, OFFSET та INDIRECT — у REFERENCE_FUNCTIONS) ----
+  ROW: (a, ctx) => referenceIndex(a, ctx, true),
+  COLUMN: (a, ctx) => referenceIndex(a, ctx, false),
+  ROWS: (a, ctx) => referenceSize(a[0], ctx).height,
+  COLUMNS: (a, ctx) => referenceSize(a[0], ctx).width,
+  // Значення — напис, як у Excel. Чи можна відкрити адресу, вирішує safeHyperlinkAddress.
+  HYPERLINK: (a, ctx) => {
+    const address = toText(ctx.evalScalar(a[0]));
+    return a.length > 1 ? ctx.evalScalar(a[1]) ?? 0 : address;
+  },
+
+  // ---- Час і дата ----
+  TIME: (a, ctx) => {
+    const [h, m, s] = a.map(node => Math.floor(ctx.num(node)));
+    if ([h, m, s].some(v => Math.abs(v) > 32767)) throw fnError(FORMULA_ERRORS.NUM);
+    const total = h * 3600 + m * 60 + s;
+    if (total < 0) throw fnError(FORMULA_ERRORS.NUM);
+    return (total % 86400) / 86400;
+  },
+  HOUR: (a, ctx) => Math.floor(secondsOfDay(ctx, a[0]) / 3600),
+  MINUTE: (a, ctx) => Math.floor(secondsOfDay(ctx, a[0]) / 60) % 60,
+  SECOND: (a, ctx) => secondsOfDay(ctx, a[0]) % 60,
+  EDATE: (a, ctx) => {
+    const serial = wholeDate(ctx, a[0]);
+    return shiftMonths(serial, Math.trunc(ctx.num(a[1])), excelMonthParts(serial).d);
+  },
+  EOMONTH: (a, ctx) => shiftMonths(wholeDate(ctx, a[0]), Math.trunc(ctx.num(a[1])), null),
+  DAYS: (a, ctx) => wholeDate(ctx, a[0]) - wholeDate(ctx, a[1]),
+  WEEKNUM: (a, ctx) => {
+    const serial = wholeDate(ctx, a[0]);
+    const type = a.length > 1 && a[1].type !== 'empty' ? Math.trunc(ctx.num(a[1])) : 1;
+    if (type === 21) return isoWeekNumber(serial);
+    // Перший день тижня: 0 — неділя, 1 — понеділок …
+    const first = type === 1 ? 0 : type === 2 ? 1 : type >= 11 && type <= 17 ? (type - 10) % 7 : -1;
+    if (first < 0) throw fnError(FORMULA_ERRORS.NUM);
+    const jan1 = ymdToSerial(serialParts(serial).y, 1, 1);
+    const lead = (serialParts(jan1).dow - first + 7) % 7;
+    if (serial === 0) return first === 0 ? 0 : 1; // «0 січня 1900» у Excel
+    return Math.floor((serial - jan1 + lead) / 7) + 1;
+  },
+  NETWORKDAYS: (a, ctx) => {
+    const start = wholeDate(ctx, a[0]);
+    const end = wholeDate(ctx, a[1]);
+    const low = Math.min(start, end);
+    const high = Math.max(start, end);
+    const isWorkday = serial => { const dow = serialParts(serial).dow; return dow !== 0 && dow !== 6; };
+    const holidays = new Set();
+    if (a.length > 2) {
+      for (const row of ctx.matrix(a[2])) {
+        for (const v of row) if (v !== null) holidays.add(Math.floor(dateTimeToSerial(v)));
+      }
+    }
+    const span = high - low + 1;
+    let count = Math.floor(span / 7) * 5;
+    for (let day = low + Math.floor(span / 7) * 7; day <= high; day++) if (isWorkday(day)) count++;
+    for (const day of holidays) if (day >= low && day <= high && isWorkday(day)) count--;
+    return (start > end ? -count : count) + 0;
+  },
+
+  // ---- Фінанси ----
+  NPV: (a, ctx) => {
+    const rate = ctx.num(a[0]);
+    return financeResult(npvOf(rate, statNumbers(a.slice(1), ctx)));
+  },
+  IRR: (a, ctx) => {
+    const values = statNumbers([a[0]], ctx);
+    const guess = a.length > 1 ? ctx.num(a[1]) : 0.1;
+    if (guess <= -1) throw fnError(FORMULA_ERRORS.VALUE);
+    if (!values.some(v => v > 0) || !values.some(v => v < 0)) throw fnError(FORMULA_ERRORS.NUM);
+    return zeroRate(solveRate((rate) => {
+      let value = 0;
+      let slope = 0;
+      values.forEach((v, i) => {
+        value += v / Math.pow(1 + rate, i);
+        slope -= i * v / Math.pow(1 + rate, i + 1);
+      });
+      return [value, slope];
+    }, guess));
+  },
+  NPER: (a, ctx) => {
+    const { rate, nper: pmt, third: pv, fourth: fv, type } = financeArgs(a, ctx);
+    if (rate === 0) {
+      if (pmt === 0) throw fnError(FORMULA_ERRORS.DIV0);
+      return -(pv + fv) / pmt + 0;
+    }
+    if (rate <= -1) throw fnError(FORMULA_ERRORS.NUM);
+    const due = pmt * (1 + rate * type) / rate;
+    const ratio = (due - fv) / (due + pv);
+    if (!(ratio > 0) || !Number.isFinite(ratio)) throw fnError(FORMULA_ERRORS.NUM);
+    return financeResult(Math.log(ratio) / Math.log1p(rate));
+  },
+  RATE: (a, ctx) => {
+    const { rate: nper, nper: pmt, third: pv, fourth: fv, type } = financeArgs(a.slice(0, 5), ctx);
+    const guess = a.length > 5 ? ctx.num(a[5]) : 0.1;
+    if (guess === -1) throw fnError(FORMULA_ERRORS.VALUE);
+    if (nper <= 0 || guess < -1) throw fnError(FORMULA_ERRORS.NUM);
+    return zeroRate(solveRate((rate) => {
+      if (Math.abs(rate) < 1e-9) {
+        // Границя при ставці 0: просто сума потоків і її похідна.
+        return [pv + pmt * nper + fv, nper * pv + pmt * (type * nper + nper * (nper - 1) / 2)];
+      }
+      const growth = Math.pow(1 + rate, nper);
+      const growthSlope = nper * Math.pow(1 + rate, nper - 1);
+      const annuity = (growth - 1) / rate;
+      const annuitySlope = (growthSlope * rate - growth + 1) / (rate * rate);
+      return [
+        pv * growth + pmt * (1 + rate * type) * annuity + fv,
+        pv * growthSlope + pmt * (type * annuity + (1 + rate * type) * annuitySlope)
+      ];
+    }, guess));
+  },
+
+  // ---- Коди символів ----
+  CHAR: (a, ctx) => {
+    const code = Math.trunc(ctx.num(a[0]));
+    if (code < 1 || code > 255) throw fnError(FORMULA_ERRORS.VALUE);
+    return ansiCharacters()[code];
+  },
+  CODE: (a, ctx) => {
+    const first = Array.from(toText(ctx.evalScalar(a[0])))[0];
+    if (first === undefined) throw fnError(FORMULA_ERRORS.VALUE);
+    const code = ansiCharacters().indexOf(first);
+    return code < 0 ? 63 : code; // символу немає в таблиці — код «?», як у Excel
+  }
+};
+
+for (const name of Object.keys(REFERENCE_FUNCTIONS)) {
+  PACKAGE_B2_FUNCTIONS[name] = (a, ctx) => ctx.evalScalar(REFERENCE_FUNCTIONS[name](a, ctx));
+}
+
+// Перевірку кількості аргументів додаємо тут, щоб не повторювати її в кожній функції.
+function withArity(name, fn) {
+  const [min, max] = FORMULA_ARITY[name];
+  return (a) => { requireArgs(a, min, max); return fn(a, STRICT_FORMULA_CTX); };
+}
+for (const [name, fn] of Object.entries(PACKAGE_B2_FUNCTIONS)) FORMULA_FUNCTIONS[name] = withArity(name, fn);
+for (const [name, fn] of Object.entries(REFERENCE_FUNCTIONS)) REFERENCE_FUNCTIONS[name] = withArity(name, fn);
+
+// Нові назви Excel 2010+ для тих самих обчислень.
+const FORMULA_ALIASES = {
+  'STDEV.S': 'STDEV', 'STDEV.P': 'STDEVP', 'VAR.S': 'VAR', 'VAR.P': 'VARP', 'MODE.SNGL': 'MODE',
+  'QUARTILE.INC': 'QUARTILE', 'PERCENTILE.INC': 'PERCENTILE'
+};
+for (const [alias, name] of Object.entries(FORMULA_ALIASES)) {
+  FORMULA_ARITY[alias] = FORMULA_ARITY[name];
+  FORMULA_FUNCTIONS[alias] = FORMULA_FUNCTIONS[name];
+}
+
+window.TablesFormulaFunctions = { FORMULA_FUNCTIONS, isFormulaNumber, safeHyperlinkAddress };

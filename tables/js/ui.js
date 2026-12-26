@@ -104,6 +104,12 @@ function initCellContextMenu() {
     const td = e.target.closest?.('td[data-id]');
     if (td && inSelection(Number(td.dataset.c), Number(td.dataset.r))) e.preventDefault();
   }, true);
+  // Ctrl+клацання відкриває адресу HYPERLINK; звичайне, як завжди, лише виділяє клітинку.
+  surface.addEventListener('click', (e) => {
+    if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
+    const td = e.target.closest?.('td[data-id]');
+    if (td && TablesCalculation.openCellHyperlink(td.dataset.id)) e.preventDefault();
+  });
   window.TablesCellContextMenu = window.OfficeUI.bindContextMenu({
     surface,
     menu,
@@ -130,6 +136,7 @@ function initCellContextMenu() {
       const hide = (action, hidden) => { const item = el.querySelector(`[data-context-action="${action}"]`); if (item) item.hidden = hidden; };
       hide('merge-toggle', !multi || exact);
       hide('unmerge-cells', !hasMerge);
+      hide('open-hyperlink', !TablesCalculation.hyperlinkOfCell(getCellId(active.c, active.r)));
       hide('sort-asc', b.rMin === b.rMax);
       hide('sort-desc', b.rMin === b.rMax);
     },
@@ -375,6 +382,8 @@ function dispatchUiAction(action) {
     case 'filter': TablesFilter.openFilterModal(); break;
     case 'clear-filter': TablesFilter.clearRowFilter(); break;
     case 'named-ranges': TablesNamedRanges.openDialog(); break;
+    case 'open-hyperlink': TablesCalculation.openCellHyperlink(getCellId(active.c, active.r)); break;
+    case 'functions': TablesFormulaHelp.openDialog(); break;
     case 'func-sum': applyFunc('SUM'); break;
     case 'func-avg': applyFunc('AVERAGE'); break;
     case 'func-max': applyFunc('MAX'); break;
@@ -410,7 +419,12 @@ F4 — тип посилання у формулі: A1 → $A$1 → A$1 → $A1`
 • рейтинг: RANK, LARGE, SMALL, COUNTBLANK; математика: ROUNDUP, ROUNDDOWN, TRUNC, SIGN, PRODUCT, SUMPRODUCT, RAND, RANDBETWEEN, PI, EXP, LN, LOG, LOG10
 • текст: LEN, LEFT, RIGHT, MID, CONCAT, CONCATENATE, TEXTJOIN, UPPER, LOWER, PROPER, TRIM, SUBSTITUTE, REPLACE, FIND, SEARCH, REPT, EXACT, TEXT ("0", "0.00", "#,##0", "0%", "dd.mm.yyyy")
 • дати: YEAR, MONTH, DAY, WEEKDAY, DATEDIF ("y", "m", "d")
-• фінансові функції PV, FV, PMT: сплачене — від'ємне, ставка — за період
+• статистика: STDEV, VAR, MODE, CORREL, QUARTILE, PERCENTILE, SUBTOTAL
+• тригонометрія й арифметика: SIN, COS, TAN, RADIANS, DEGREES, FACT, GCD, LCM, COMBIN, ROMAN та інші; степінь ^, з'єднання тексту &
+• посилання: ROW, COLUMN, CHOOSE, OFFSET, INDIRECT, HYPERLINK (http, https, mailto)
+• час і дата: TIME, HOUR, MINUTE, SECOND, EDATE, EOMONTH, DAYS, WEEKNUM, NETWORKDAYS
+• фінансові функції PV, FV, PMT, NPV, IRR, NPER, RATE: сплачене — від'ємне, ставка — за період
+• усі функції з описом: «Допомога → Довідка функцій…»
 • дати TODAY, NOW, DATE і формат дати
 • умовне форматування за правилом
 • вирівнювання за типом даних
