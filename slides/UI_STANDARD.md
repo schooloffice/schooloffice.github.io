@@ -41,13 +41,22 @@
 - Тригер доступний з клавіатури: `role="button"`, `tabindex="0"`, Enter і пробіл.
 - PPTX-експорт попереджає, що дії не переносяться.
 
-## Анімація появи
+## Анімація об'єктів
 
-- Модель: `element.animation = { effect: 'appear' | 'fade' | 'fly' | 'zoom', start: 'click' | 'with' | 'after', order }` або `null`; одна поява на об'єкт. Порядок 1…n вирівнює `normalizeSlideAnimations`, яку викликає `normalizeSlideActions`.
-- Послідовність показу будує `buildAnimationTimeline`. Видимість у показі — той самий `presentHiddenOverrides`, що й у дій при кліку; ефект — лише CSS-клас, після перемальовування не повторюється.
-- Клацання по слайду, →, пробіл і «Далі» показують наступний об'єкт, потім наступний слайд. ← повертає крок; попередній слайд відкривається повним.
-- PptxGenJS анімацій не вміє: `createPptxBlob` дописує `<p:timing>` у готовий пакет. Імпорт читає `readAnimations`: незнайомі ефекти входу замінює схожими, а виділення, вихід і рух за траєкторією не переносить і каже про це у звіті.
+- Модель: `element.animations = [{ kind: 'in' | 'emphasis' | 'out', effect, start: 'click' | 'with' | 'after', duration, order }]` — щонайбільше по одній появі, виділенню й виходу на об'єкт. Ефекти — `ANIMATION_EFFECT_LABELS`: 4 появи, 2 виділення, 4 виходи; тривалість — 100–10 000 мс, «Одразу» її не має. Порядок 1…n вирівнює `normalizeSlideAnimations`, яку викликає `normalizeSlideActions`.
+- Старі файли мають лише поле `animation`; `normalizeAnimations` читає його як появу на 500 мс.
+- Послідовність показу будує `buildAnimationTimeline`, видимість після кожного кроку — `hiddenAtStep`. Вузол одразу отримує кінцевий стан кроку (`presentHiddenOverrides`, спільний із діями при кліку), а рух іде поверх нього через Web Animations у `playEffects`, тож перемальовування чи наступне клацання не лишають проміжного стану.
+- Клацання по слайду, →, пробіл і «Далі» виконують наступний крок, потім відкривають наступний слайд. ← повертає видимість до кроку; попередній слайд відкривається після всіх своїх ефектів.
+- `prefers-reduced-motion`: об'єкти з'являються й зникають у свій час, але не рухаються; виділення й переходи не грають.
+- PptxGenJS анімацій і переходів не вміє: `createPptxBlob` дописує `<p:transition>` і `<p:timing>` у готовий пакет. Імпорт читає `readAnimations`: незнайомі ефекти замінює схожими, другий ефект того самого виду й рух за траєкторією не переносить і каже про це у звіті.
 - Друк, PDF і мініатюри показують усі об'єкти.
+
+## Засоби показу
+
+- `present-tools.js`: лазерна вказівка (L), перо (D; кольори — 1–5), гумка (E), стерти все на слайді (Shift+E). Esc спершу вимикає засіб, потім закінчує показ.
+- Малюнок — SVG-шар на слайді показу в координатах 960×540, окремий для кожного слайда. Він живе до кінця показу й не потрапляє в модель, історію, чернетку, друк чи PDF.
+- З пером і гумкою клацання не гортає показ і не відкриває посилань; з вказівкою гортає, якщо її не протягнули.
+- На вертикальному телефоні засоби й гортання стоять рядом під слайдом; на низькому екрані засоби займають ліву смугу, а з панеллю доповідача — рядок під слайдом.
 
 ## Формат тексту
 
@@ -78,7 +87,7 @@
 
 - `slides/index.html` — HTML shell редактора.
 - `slides/style.css` — локальні стилі редактора.
-- `slides/js/animations.js` — модель появи, послідовність показу, розмітка PowerPoint; `slides/js/animation-dialog.js` — її вікно.
+- `slides/js/animations.js` — модель анімацій, послідовність і стан показу, розмітка PowerPoint; `slides/js/animation-dialog.js` — їхнє вікно; `slides/js/present-tools.js` — вказівка, перо й гумка в показі.
 - `slides/js/runtime.js` — стабільний module entrypoint, який лише піднімає застосунок.
 - `slides/js/app.js` — coordinator для `SlidesApp.boot`, shell-adapter, command dispatch, stage UI та взаємодій.
 - `slides/js/chart-controller.js` — вставлення й редагування діаграм через callbacks coordinator-а.
@@ -89,7 +98,7 @@
 - `slides/js/object-commands.js` — чисті правила групування, вирівнювання та розподілу.
 - `slides/js/presentation-design.js` — чисті доменні операції застосування тем і макетів.
 - `slides/js/pptx-export.js` — ізольований adapter для контрольованого PPTX export; не володіє моделлю редактора.
-- `slides/js/pptx-import.js` — пілот PPTX Import Lite: безпечне читання ZIP/XML і обмеженої підмножини PresentationML у нову нормалізовану модель зі звітом втрат; групи розкладаються на окремі об’єкти, перехід слайда зводиться до одного з чотирьох власних; не змінює стан редактора. Контракт, ліміти й результати — `slides/PPTX_IMPORT_PILOT.md`.
+- `slides/js/pptx-import.js` — пілот PPTX Import Lite: безпечне читання ZIP/XML і обмеженої підмножини PresentationML у нову нормалізовану модель зі звітом втрат; групи розкладаються на окремі об’єкти, перехід слайда зводиться до одного із семи власних; не змінює стан редактора. Контракт, ліміти й результати — `slides/PPTX_IMPORT_PILOT.md`.
 - `slides/js/slide-list.js` — список слайдів, thumbnails, reorder, move/duplicate/delete actions.
 - `slides/js/stage-renderer.js` — рендеринг сцени, елементів, handles і selected-state.
 - `slides/js/table-controller.js` — table-specific selection, clipboard, modal і command orchestration через callbacks coordinator-а.

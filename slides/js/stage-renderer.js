@@ -1,3 +1,4 @@
+import { ANIMATION_KIND_LABELS } from './animations.js';
 import { LINE_SHAPE_TYPES, STAGE_HEIGHT, STAGE_WIDTH, TEXT_SHAPE_TYPES } from './constants.js';
 import { appendShapeGraphic, applyTextVisualStyles } from './element-rendering.js';
 import { captureState, commitState } from './history.js';
@@ -172,11 +173,11 @@ function renderElementNode(element, handlers) {
     wrap.appendChild(createBadge('start-hidden-badge', 'oi-eye-off', 'Прихований на початку показу'));
   }
 
-  if (element.animation) {
+  if (element.animations?.length) {
     const badge = document.createElement('span');
     badge.className = 'animation-badge';
-    badge.title = 'Порядок появи в показі';
-    badge.textContent = String(element.animation.order);
+    badge.title = element.animations.map(item => `${item.order} — ${ANIMATION_KIND_LABELS[item.kind].toLowerCase()}`).join(', ');
+    badge.textContent = element.animations.map(item => item.order).join(' · ');
     wrap.appendChild(badge);
   }
 
