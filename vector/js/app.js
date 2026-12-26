@@ -53,6 +53,8 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function restorePayload(payload) {
+    // Незакінчене перетягування тримає копії зі старого стану й записало б їх поверх відновленого.
+    state.interaction = null;
     state.suppressAutosave = true;
     editor.restoreProject(payload);
     state.suppressAutosave = false;
@@ -98,7 +100,7 @@ window.VectorApp = window.VectorApp || {};
     return selection.length === 1 ? selection[0] : null;
   }
 
-  // Прихований або заблокований об'єкт можна вибрати в панелі «Об'єкти»,
+  // Прихований або заблокований об'єкт можна вибрати в панелі «Шари»,
   // але змінювати його з полотна чи панелі параметрів не можна.
   function getEditableSelected() {
     const selected = getSelectedObject();
@@ -109,8 +111,9 @@ window.VectorApp = window.VectorApp || {};
     return editor.getSelection().filter((obj) => editor.isEditable(obj));
   }
 
+  // Об'єкти прихованих і заблокованих шарів не вибираються жодним шляхом.
   function setSelection(ids) {
-    state.selectedIds = ids;
+    state.selectedIds = ids.filter((id) => editor.isSelectable(editor.getObjectById(id)));
     editor.renderAll();
     ui.updateSelectionStatus();
   }
@@ -131,6 +134,112 @@ window.VectorApp = window.VectorApp || {};
 
   function clearSelection() {
     setSelection([]);
+  }
+
+  // === Шари ===
+  // Приховане чи заблоковане не приймає нового: малювання, вставлення, дублювання й імпорт зупиняються
+  // з поясненням, а документ та історія не змінюються.
+  function requireOpenActiveLayer() {
+    const layer = editor.activeLayer();
+    if (editor.isLayerOpen(layer)) return true;
+    const [title, action] = layer.locked ? ['Шар заблоковано', 'Розблокуйте'] : ['Шар приховано', 'Покажіть'];
+    ui.showInfoModal(title, `Активний шар «${layer.name}» зараз не можна змінювати. ${action} його в панелі «Шари» або виберіть інший шар.`, '🗂️');
+    return false;
+  }
+
+  function changeLayers(change) {
+    pushUndo();
+    change();
+    ui.updateSelectionStatus();
+    markDirty();
+  }
+
+  function addLayer() {
+    const max = projectIo.LIMITS.MAX_LAYERS;
+    if (state.layers.length >= max) {
+      ui.showInfoModal('Більше шарів не можна', `У малюнку може бути не більше ${max} шарів.`, '🗂️');
+      return;
+    }
+    ui.showObjectsPanel();
+    changeLayers(() => editor.addLayer());
+  }
+
+  async function deleteLayer() {
+    const { id, name, locked } = editor.activeLayer();
+    if (state.layers.length < 2) {
+      ui.showInfoModal('Останній шар', 'Малюнок не може лишитися зовсім без шарів.', '🗂️');
+      return;
+    }
+    if (locked) {
+      ui.showInfoModal('Шар заблоковано', `Щоб видалити шар «${name}», спершу розблокуйте його.`, '🗂️');
+      return;
+    }
+    const count = editor.objectsOf(editor.getLayer(id)).length;
+    if (count) {
+      const okay = await ui.showConfirmModal('Видалити шар?', `Шар «${name}» і все в ньому (об’єктів: ${count}) буде видалено. Ctrl+Z поверне його.`, '🗑️', 'Видалити');
+      if (!okay) return;
+    }
+    // Поки вікно було відкрите, документ міг змінитися з клавіатури.
+    const layer = editor.getLayer(id);
+    if (!layer || layer.locked || state.layers.length < 2) return;
+    changeLayers(() => editor.deleteLayer(layer));
+  }
+
+  async function renameLayer() {
+    const { id, name } = editor.activeLayer();
+    const value = await ui.showDialog({
+      title: 'Назва шару',
+      text: 'Як назвати цей шар?',
+      icon: '✏️',
+      confirmText: 'Застосувати',
+      inputValue: name,
+      multiline: false
+    });
+    const next = value === false ? '' : projectIo.sanitizeObjectName(value);
+    const layer = editor.getLayer(id);
+    if (!next || !layer || next === layer.name) return;
+    changeLayers(() => {
+      layer.name = next;
+      editor.renderAll();
+    });
+  }
+
+  function moveLayer(delta) {
+    const layer = editor.activeLayer();
+    if (editor.canMoveLayer(layer, delta)) changeLayers(() => editor.moveLayer(layer, delta));
+  }
+
+  // Активний шар — налаштування роботи, як і активний інструмент: кроку undo не додає.
+  function setActiveLayer(id) {
+    if (!editor.getLayer(id) || id === state.activeLayerId) return;
+    state.activeLayerId = id;
+    editor.renderAll();
+    autosaveDraft();
+  }
+
+  function toggleLayerFlag(id, flag) {
+    const layer = editor.getLayer(id);
+    if (!layer) return;
+    changeLayers(() => {
+      layer[flag] = !layer[flag];
+      editor.syncLayers();
+    });
+  }
+
+  function moveSelectionToLayer(id) {
+    const layer = editor.getLayer(id);
+    const objects = editor.movableTo(layer);
+    if (objects.length) changeLayers(() => editor.moveToLayer(objects, layer));
+    else ui.renderObjectsList({ force: true });
+  }
+
+  function moveSelectionToActiveLayer() {
+    if (!requireOpenActiveLayer()) return;
+    if (!editor.getSelection().length) {
+      ui.showInfoModal('Перенести в активний шар', 'Спершу виберіть об’єкти, які треба перенести.', '🗂️');
+      return;
+    }
+    moveSelectionToLayer(state.activeLayerId);
   }
 
   function applySnap(value) {
@@ -272,6 +381,8 @@ window.VectorApp = window.VectorApp || {};
     }
     state.fileName = constants.DEFAULT_FILE_NAME;
     state.objects = [];
+    editor.resetLayers();
+    ui.collapsedLayers.clear();
     state.selectedObjectId = null;
     state.draftObject = null;
     state.undoStack.length = 0;
@@ -366,6 +477,7 @@ window.VectorApp = window.VectorApp || {};
       showImportError(parsed.reason);
       return;
     }
+    ui.collapsedLayers.clear();
     restorePayload(parsed.payload);
     state.undoStack.length = 0;
     state.redoStack.length = 0;
@@ -376,6 +488,7 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function importSvg() {
+    if (!requireOpenActiveLayer()) return;
     window.OfficeShell?.openFilePicker?.(ui.elements.svgFileInput) || ui.elements.svgFileInput.click();
   }
 
@@ -403,7 +516,7 @@ window.VectorApp = window.VectorApp || {};
   // SVG — недовірений файл: адаптер будує окрему модель (vector/js/svg-import.js), а поточний
   // малюнок замінюється лише після успіху й підтвердження зі списком втрат; Ctrl+Z повертає його.
   async function handleSvgFile(file) {
-    if (!file || svgImportInProgress) return;
+    if (!file || svgImportInProgress || !requireOpenActiveLayer()) return;
     svgImportInProgress = true;
     try {
       if (file.size > svgImport.LIMITS.MAX_FILE_BYTES) {
@@ -433,13 +546,18 @@ window.VectorApp = window.VectorApp || {};
         return;
       }
       const { report } = parsed;
+      const layer = editor.activeLayer();
+      const wholeDrawing = state.objects.every((obj) => editor.layerOf(obj) === layer);
       const lines = [
         `Об’єктів: ${report.objects}. Полотно: ${report.canvasWidth} × ${report.canvasHeight}.`,
-        'Поточний малюнок буде замінено; Ctrl+Z поверне його.'
+        wholeDrawing
+          ? 'Поточний малюнок буде замінено; Ctrl+Z поверне його.'
+          : `Вміст активного шару «${layer.name}» буде замінено, інші шари лишаться; Ctrl+Z поверне його.`
       ];
       if (report.warnings.length) lines.push('', 'Не перенесено або спрощено:', ...report.warnings.map((text) => `• ${text}`));
-      const okay = await ui.showConfirmModal('Імпорт SVG', lines.join('\n'), '🧩', 'Замінити малюнок');
-      if (!okay) return;
+      const okay = await ui.showConfirmModal('Імпорт SVG', lines.join('\n'), '🧩', wholeDrawing ? 'Замінити малюнок' : 'Замінити шар');
+      // parsed.payload містить і решту шарів, тож придатний лише для незміненого документа.
+      if (!okay || editor.activeLayer() !== layer || !editor.isLayerOpen(layer)) return;
       pushUndo();
       restorePayload(parsed.payload);
       markDirty();
@@ -505,7 +623,7 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function addCopies(objects) {
-    if (!objects?.length) return;
+    if (!objects?.length || !requireOpenActiveLayer()) return;
     if (!editor.fitsLimits(objects)) {
       showLimitError();
       return;
@@ -527,6 +645,7 @@ window.VectorApp = window.VectorApp || {};
 
   // Порядок і назва — не зміна вмісту, тож доступні й для заблокованого об'єкта.
   function reorderSelected(mode) {
+    // Рухає лише в межах шару кожного об'єкта: інший шар — окрема команда.
     const next = editor.reordered(state.selectedIds, mode);
     if (!next) return;
     pushUndo();
@@ -621,7 +740,7 @@ window.VectorApp = window.VectorApp || {};
 
   function toggleObjectFlag(id, flag) {
     const obj = editor.getObjectById(id);
-    if (!obj) return;
+    if (!editor.isSelectable(obj)) return;
     pushUndo();
     obj[flag] = !obj[flag];
     editor.renderAll();
@@ -707,9 +826,10 @@ window.VectorApp = window.VectorApp || {};
   }
 
   async function createTextAt(point) {
+    if (!requireOpenActiveLayer()) return;
     const initial = 'Текст';
     const value = await ui.showPromptModal('Додати текст', 'Введіть напис для полотна.', initial);
-    if (value === false) return;
+    if (value === false || !requireOpenActiveLayer()) return;
     pushUndo();
     const snapped = applySnapPoint(point);
     const obj = {
@@ -771,7 +891,7 @@ window.VectorApp = window.VectorApp || {};
 
   function startDrawing(point) {
     const draft = createObjectFromTool(state.currentTool, point);
-    if (!draft) return;
+    if (!draft || !requireOpenActiveLayer()) return;
     pushUndo();
     state.interaction = {
       mode: 'draw',
@@ -1101,18 +1221,26 @@ window.VectorApp = window.VectorApp || {};
       case 'object-up': reorderSelected('up'); break;
       case 'object-down': reorderSelected('down'); break;
       case 'object-rename': renameSelected(); break;
+      case 'layer-add': addLayer(); break;
+      case 'layer-delete': deleteLayer(); break;
+      case 'layer-rename': renameLayer(); break;
+      case 'layer-up': moveLayer(1); break;
+      case 'layer-down': moveLayer(-1); break;
+      case 'move-to-active-layer': moveSelectionToActiveLayer(); break;
       case 'show-help':
         ui.showInfoModal('Довідка та поради', `Що вміє редактор
 • Редаговані векторні фігури, лінії та стрілки
 • Текстові підписи для схем, діаграм і плакатів
 • Прив'язка до сітки для акуратної побудови
 • Групування: кілька фігур рухаються, повертаються й змінюють розмір як одна
+• Шари: нове малюється в активному шарі; шар можна сховати, заблокувати, пересунути
 • Експорт у SVG, PNG та друк
 • Імпорт простих SVG: фігури, лінії, ламані, контури з прямих відрізків і текст (Файл → Імпортувати SVG…)
 • Збереження проєкту у JSON без реєстрації
 
 Поради для уроків
 • Щоб вибрати кілька фігур, обведіть їх рамкою або клацайте, утримуючи Shift, а тоді натисніть Ctrl+G
+• Намалюйте тло в окремому шарі й заблокуйте його — воно не зсунеться під час роботи
 • Для молодших учнів зазвичай достатньо інструментів: Вибір, Лінія, Прямокутник, Еліпс і Текст
 • Якщо потрібно акуратно вирівнювати елементи, увімкніть Прив'язку
 • Експорт SVG підходить для подальшого редагування, PNG — для вставки в презентації та документи`, '💡');
@@ -1186,7 +1314,19 @@ window.VectorApp = window.VectorApp || {};
       });
     });
 
+    ui.elements.moveToLayerSelect?.addEventListener('change', (event) => moveSelectionToLayer(event.target.value));
+
     ui.elements.objectsList?.addEventListener('click', (event) => {
+      const layerControl = event.target.closest('[data-layer-action]');
+      if (layerControl) {
+        const layerId = layerControl.closest('[data-layer-id]').dataset.layerId;
+        const layerAction = layerControl.dataset.layerAction;
+        if (layerAction === 'select') setActiveLayer(layerId);
+        else if (layerAction === 'expand') ui.toggleLayerExpanded(layerId);
+        else if (layerAction === 'toggle-hidden') toggleLayerFlag(layerId, 'hidden');
+        else if (layerAction === 'toggle-lock') toggleLayerFlag(layerId, 'locked');
+        return;
+      }
       const control = event.target.closest('[data-object-action]');
       const id = control?.closest('[data-object-id]')?.dataset.objectId;
       if (!control || !id) return;
@@ -1281,7 +1421,7 @@ window.VectorApp = window.VectorApp || {};
       resolve(event) {
         const hitNode = hitObjectNode(event.target);
         const obj = hitNode ? editor.getObjectById(hitNode.dataset.id) : null;
-        if (obj) {
+        if (editor.isSelectable(obj)) {
           if (!state.selectedIds.includes(obj.id)) selectObject(obj.id);
           return { kind: 'object' };
         }
@@ -1296,7 +1436,8 @@ window.VectorApp = window.VectorApp || {};
         const irrelevant = {
           'edit-text': getSelectedObject()?.type !== 'text',
           'group-objects': editableSelection.length < 2,
-          'ungroup-objects': !editableSelection.some(geometry.isGroup)
+          'ungroup-objects': !editableSelection.some(geometry.isGroup),
+          'move-to-active-layer': !editor.movableTo(editor.activeLayer()).length
         };
         menu.querySelectorAll('[data-context-action]').forEach((item) => {
           const action = item.dataset.contextAction;
@@ -1325,8 +1466,15 @@ window.VectorApp = window.VectorApp || {};
   function bindKeyboard() {
     document.addEventListener('keydown', (event) => {
       const target = event.target;
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
+        // Список шарів сам обробляє літери й стрілки, але Ctrl+Z після перенесення має діяти.
+        || (target.tagName === 'SELECT' && !event.ctrlKey));
       if (typing) return;
+      // Під відкритим вікном документ не змінюється: дія у вікні стосується того, що було видно.
+      if (ui.isDialogOpen()) {
+        if (event.ctrlKey && ['s', 'o', 'n', 'd', 'g'].includes(window.OfficeUI.shortcutKey(event))) event.preventDefault();
+        return;
+      }
 
       if ((event.key === 'Delete' || event.key === 'Backspace') && state.selectedIds.length) {
         event.preventDefault();

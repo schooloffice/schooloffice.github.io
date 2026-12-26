@@ -10,6 +10,8 @@ window.ArtVector = window.ArtVector || {};
     openMenuName: null,
     panelMode: 'properties',
     objectsListKey: '',
+    // Згорнуті в панелі шари: лише вигляд списку, у файл не потрапляє.
+    collapsedLayers: new Set(),
 
     init() {
       this.cacheElements();
@@ -85,7 +87,13 @@ window.ArtVector = window.ArtVector || {};
         objectsPanel: utils.$('objectsPanel'),
         objectsList: utils.$('objectsList'),
         objectsEmpty: utils.$('objectsEmpty'),
-        objectsCount: utils.$('objectsCount'),
+        objectActionsSection: utils.$('objectActionsSection'),
+        moveToLayerField: utils.$('moveToLayerField'),
+        moveToLayerSelect: utils.$('moveToLayerSelect'),
+        layerAddBtn: utils.$('layerAddBtn'),
+        layerUpBtn: utils.$('layerUpBtn'),
+        layerDownBtn: utils.$('layerDownBtn'),
+        layerDeleteBtn: utils.$('layerDeleteBtn'),
         objectsToggleBtn: utils.$('objectsToggleBtn'),
         objectUpBtn: document.querySelector('.objects-actions [data-action="object-up"]'),
         objectDownBtn: document.querySelector('.objects-actions [data-action="object-down"]'),
@@ -124,6 +132,8 @@ window.ArtVector = window.ArtVector || {};
 
       document.addEventListener('office:overlayclose', (event) => {
         if (event.detail?.type === 'menu') this.openMenuName = null;
+        // Escape і клік повз вікно закривають його через OfficeUI: це теж «Скасувати».
+        if (event.detail?.modal === this.elements.modalOverlay) this.settleDialog?.(false);
       });
     },
 
@@ -182,14 +192,14 @@ window.ArtVector = window.ArtVector || {};
       return collapsed;
     },
 
-    // Панель має два режими: параметри інструмента й «Об'єкти». Список живе в тій
+    // Панель має два режими: параметри інструмента й «Шари» з об'єктами. Список живе в тій
     // самій панелі, тож на вузькому екрані він так само відкривається як drawer.
     setPanelMode(mode) {
       this.panelMode = mode === 'objects' ? 'objects' : 'properties';
       const objects = this.panelMode === 'objects';
       document.body.classList.toggle('panel-objects', objects);
       if (this.elements.objectsPanel) this.elements.objectsPanel.hidden = !objects;
-      this.elements.propertiesPanel?.setAttribute('aria-label', objects ? 'Об’єкти' : 'Параметри інструмента');
+      this.elements.propertiesPanel?.setAttribute('aria-label', objects ? 'Шари' : 'Параметри інструмента');
       const button = this.elements.objectsToggleBtn;
       if (button) {
         button.classList.toggle('active', objects);
@@ -198,17 +208,25 @@ window.ArtVector = window.ArtVector || {};
       if (objects) this.renderObjectsList({ force: true });
     },
 
-    toggleObjectsPanel() {
+    showObjectsPanel() {
+      if (this.panelMode !== 'objects') this.setPanelMode('objects');
       if (document.body.classList.contains('panel-collapsed')) {
-        this.setPanelMode('objects');
         this.applyPanelState(false, { persist: !this.panelMedia?.matches });
-      } else {
-        this.setPanelMode(this.panelMode === 'objects' ? 'properties' : 'objects');
       }
+    },
+
+    toggleObjectsPanel() {
+      if (this.panelMode === 'objects' && !document.body.classList.contains('panel-collapsed')) this.setPanelMode('properties');
+      else this.showObjectsPanel();
       return this.panelMode;
     },
 
-    // Список від переднього плану до заднього, як у звичних графічних редакторах.
+    toggleLayerExpanded(id) {
+      if (!this.collapsedLayers.delete(id)) this.collapsedLayers.add(id);
+      this.renderObjectsList({ force: true });
+    },
+
+    // Шари від переднього плану до заднього, під кожним — його об'єкти в тому самому порядку.
     // Вузли будуються DOM API: назва з файла потрапляє лише в textContent/атрибути.
     renderObjectsList({ force = false } = {}) {
       const list = this.elements.objectsList;
@@ -216,41 +234,130 @@ window.ArtVector = window.ArtVector || {};
       const { editor } = window.ArtVector;
       const key = JSON.stringify([
         state.selectedIds,
-        state.objects.map((obj) => [obj.id, obj.type, obj.name || '', !!obj.hidden, !!obj.locked])
+        state.activeLayerId,
+        state.layers,
+        state.objects.map((obj) => [obj.id, obj.type, obj.name || '', !!obj.hidden, !!obj.locked, obj.layerId])
       ]);
       if (!force && key === this.objectsListKey) return;
       this.objectsListKey = key;
 
       // Перебудова не має збивати фокус клавіатури з кнопки рядка.
       const active = document.activeElement;
-      const focusId = list.contains(active) ? active.closest('[data-object-id]')?.dataset.objectId : null;
-      const focusAction = focusId ? active.dataset.objectAction : null;
+      const focusRow = list.contains(active) ? active.closest('li') : null;
+      const focusAction = focusRow ? active.dataset.objectAction || active.dataset.layerAction : null;
 
-      const rows = [];
-      for (let index = state.objects.length - 1; index >= 0; index -= 1) {
-        const obj = state.objects[index];
-        rows.push(this.objectRow(obj, editor.objectLabel(obj)));
-      }
+      const rows = [...state.layers].reverse().flatMap((layer) => {
+        const objects = editor.objectsOf(layer).reverse();
+        const header = this.layerRow(layer, objects.length);
+        return this.collapsedLayers.has(layer.id)
+          ? [header]
+          : [header, ...objects.map((obj) => this.objectRow(obj, editor.objectLabel(obj)))];
+      });
       list.replaceChildren(...rows);
+      const rowOf = (key, id) => rows.find((row) => row.dataset[key] === id);
+      const focusIn = (row, action) => row
+        ?.querySelector(`[data-object-action="${action}"]:enabled, [data-layer-action="${action}"]:enabled`)?.focus();
 
-      const total = state.objects.length;
-      if (this.elements.objectsCount) this.elements.objectsCount.textContent = String(total);
-      if (this.elements.objectsEmpty) this.elements.objectsEmpty.hidden = total > 0;
+      if (this.elements.objectsEmpty) this.elements.objectsEmpty.hidden = state.objects.length > 0;
 
       const { objectUpBtn: up, objectDownBtn: down, objectRenameBtn: rename } = this.elements;
-      const focusedAction = [up, down].includes(document.activeElement) ? document.activeElement : null;
+      const { layerAddBtn, layerUpBtn, layerDownBtn, layerDeleteBtn } = this.elements;
+      const focusedAction = [up, down].includes(active) ? active : null;
+      const focusedLayerAction = [layerAddBtn, layerUpBtn, layerDownBtn, layerDeleteBtn].includes(active) ? active : null;
+      const activeLayer = editor.activeLayer();
+      if (layerAddBtn) layerAddBtn.disabled = state.layers.length >= window.ArtVector.projectIo.LIMITS.MAX_LAYERS;
+      if (layerUpBtn) layerUpBtn.disabled = !editor.canMoveLayer(activeLayer, 1);
+      if (layerDownBtn) layerDownBtn.disabled = !editor.canMoveLayer(activeLayer, -1);
+      if (layerDeleteBtn) layerDeleteBtn.disabled = state.layers.length < 2 || activeLayer.locked;
+      this.renderMoveToLayer();
       if (up) up.disabled = !editor.reordered(state.selectedIds, 'up');
       if (down) down.disabled = !editor.reordered(state.selectedIds, 'down');
       if (rename) rename.disabled = editor.getSelection().length !== 1;
 
-      if (focusId) {
-        rows.find((row) => row.dataset.objectId === focusId)
-          ?.querySelector(`[data-object-action="${focusAction}"]`)?.focus();
+      if (focusRow) {
+        const { objectId, layerId } = focusRow.dataset;
+        focusIn(objectId ? rowOf('objectId', objectId) : rowOf('layerId', layerId), focusAction);
       } else if (focusedAction?.disabled) {
         // Кнопка «Вище» на верхньому об'єкті вимикається — фокус переходить на рядок.
-        rows.find((row) => row.dataset.objectId === state.selectedObjectId)
-          ?.querySelector('[data-object-action="select"]')?.focus();
+        focusIn(rowOf('objectId', state.selectedObjectId), 'select');
+      } else if (focusedLayerAction?.disabled) {
+        focusIn(rowOf('layerId', activeLayer.id), 'select');
       }
+    },
+
+    // Дії з об'єктом видно лише за наявності вибору: на телефоні вони забирали б місце в списку.
+    renderMoveToLayer() {
+      const { editor } = window.ArtVector;
+      const { objectActionsSection: section, moveToLayerField: field, moveToLayerSelect: select } = this.elements;
+      const selection = editor.getSelection();
+      if (section) section.hidden = !selection.length;
+      if (!select || !field) return;
+      field.hidden = state.layers.length < 2;
+      select.replaceChildren(...[...state.layers].reverse().map((layer) => {
+        const option = document.createElement('option');
+        option.value = layer.id;
+        option.disabled = !editor.isLayerOpen(layer);
+        option.textContent = layer.name + (layer.locked ? ' (заблоковано)' : layer.hidden ? ' (приховано)' : '');
+        return option;
+      }));
+      const used = new Set(selection.map((obj) => editor.layerOf(obj).id));
+      if (used.size === 1) select.value = [...used][0];
+      else select.selectedIndex = -1;
+      select.disabled = !selection.some((obj) => !obj.locked);
+    },
+
+    layerRow(layer, count) {
+      const isActive = layer.id === state.activeLayerId;
+      const expanded = !this.collapsedLayers.has(layer.id);
+      const row = document.createElement('li');
+      row.className = 'layer-row';
+      row.dataset.layerId = layer.id;
+      row.classList.toggle('active', isActive);
+      row.classList.toggle('is-hidden', layer.hidden);
+      row.classList.toggle('is-locked', layer.locked);
+
+      const button = (action, className, title) => {
+        const node = document.createElement('button');
+        node.type = 'button';
+        node.className = className;
+        node.dataset.layerAction = action;
+        node.title = title;
+        return node;
+      };
+      const icon = (className) => {
+        const node = document.createElement('i');
+        node.className = className;
+        node.setAttribute('aria-hidden', 'true');
+        return node;
+      };
+
+      const expand = button('expand', 'object-toggle layer-expand', expanded ? 'Згорнути список об’єктів' : 'Розгорнути список об’єктів');
+      expand.setAttribute('aria-expanded', String(expanded));
+      expand.setAttribute('aria-label', `Об’єкти шару «${layer.name}»`);
+      expand.appendChild(icon(expanded ? 'oi oi-chevron-down' : 'oi oi-chevron-right'));
+
+      const select = button('select', 'layer-name', isActive ? `${layer.name} — активний шар` : `Малювати в «${layer.name}»`);
+      select.setAttribute('aria-pressed', String(isActive));
+      const name = document.createElement('span');
+      name.textContent = layer.name;
+      const total = document.createElement('span');
+      total.className = 'layer-count';
+      total.textContent = String(count);
+      total.setAttribute('aria-label', `об’єктів: ${count}`);
+      select.append(name, total);
+
+      const visibility = button('toggle-hidden', 'object-toggle', layer.hidden ? 'Показати шар' : 'Сховати шар');
+      visibility.setAttribute('aria-pressed', String(!layer.hidden));
+      visibility.setAttribute('aria-label', `Показувати шар «${layer.name}»`);
+      visibility.appendChild(icon(layer.hidden ? 'oi oi-eye-off' : 'oi oi-eye'));
+
+      const lock = button('toggle-lock', 'object-toggle', layer.locked ? 'Розблокувати шар' : 'Заблокувати шар');
+      lock.setAttribute('aria-pressed', String(layer.locked));
+      lock.setAttribute('aria-label', `Заблокувати шар «${layer.name}»`);
+      lock.appendChild(icon(layer.locked ? 'oi oi-lock' : 'oi oi-lock-open'));
+
+      row.append(expand, select, visibility, lock);
+      return row;
     },
 
     objectRow(obj, label) {
@@ -282,6 +389,11 @@ window.ArtVector = window.ArtVector || {};
         this.objectToggle('toggle-lock', !!obj.locked, `Заблокувати «${label}»`,
           obj.locked ? 'Розблокувати' : 'Заблокувати', obj.locked ? 'oi oi-lock' : 'oi oi-lock-open')
       );
+      // Об'єкт прихованого чи заблокованого шару лишається в списку, але недоступний.
+      if (!window.ArtVector.editor.isSelectable(obj)) {
+        row.classList.add('in-closed-layer');
+        row.querySelectorAll('button').forEach((control) => { control.disabled = true; });
+      }
       return row;
     },
 
@@ -475,7 +587,16 @@ window.ArtVector = window.ArtVector || {};
       window.OfficeUI?.setSaveState(false, { saved: true });
     },
 
+    // Завершує відкрите вікно; null, коли вікна немає.
+    settleDialog: null,
+
+    isDialogOpen() {
+      return this.elements.modalOverlay.classList.contains('active');
+    },
+
     showDialog({ title, text, icon = '✏️', withCancel = true, confirmText = 'Гаразд', inputValue = null, multiline = true }) {
+      // Нове вікно скасовує попереднє: інакше його «Гаразд» виконав би й стару дію.
+      this.settleDialog?.(false);
       this.elements.modalIcon.textContent = icon;
       this.elements.modalTitle.textContent = title;
       this.elements.modalText.textContent = text;
@@ -491,15 +612,21 @@ window.ArtVector = window.ArtVector || {};
       if (hasInput) setTimeout(() => this.elements.modalInput.focus(), 10);
 
       return new Promise((resolve) => {
+        const confirm = () => cleanup(hasInput ? this.elements.modalInput.value : true);
+        const cancel = () => cleanup(false);
         const cleanup = (result) => {
+          this.settleDialog = null;
+          this.elements.modalConfirm.removeEventListener('click', confirm);
+          this.elements.modalCancel.removeEventListener('click', cancel);
           this.elements.modalOverlay.classList.add('hidden');
           this.elements.modalOverlay.classList.remove('active');
           this.elements.modalOverlay.setAttribute('aria-hidden', 'true');
           resolve(result);
         };
 
-        this.elements.modalConfirm.addEventListener('click', () => cleanup(hasInput ? this.elements.modalInput.value : true), { once: true });
-        this.elements.modalCancel.addEventListener('click', () => cleanup(false), { once: true });
+        this.settleDialog = cleanup;
+        this.elements.modalConfirm.addEventListener('click', confirm);
+        this.elements.modalCancel.addEventListener('click', cancel);
       });
     },
 

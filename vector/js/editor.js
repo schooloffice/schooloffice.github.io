@@ -27,7 +27,7 @@ window.ArtVector = window.ArtVector || {};
 
   const editor = {
     elements: {},
-    // Викликається після кожного рендеру: панель «Об'єкти» звіряє свій список зі сценою.
+    // Викликається після кожного рендеру: панель «Шари» звіряє свій список зі сценою.
     onRender: null,
 
     init(elements) {
@@ -43,7 +43,111 @@ window.ArtVector = window.ArtVector || {};
     },
 
     getSelection() {
-      return state.objects.filter((obj) => state.selectedIds.includes(obj.id));
+      return state.objects.filter((obj) => state.selectedIds.includes(obj.id) && this.isSelectable(obj));
+    },
+
+    // === Шари ===
+    getLayer(id) {
+      return state.layers.find((layer) => layer.id === id) || null;
+    },
+
+    activeLayer() {
+      return this.getLayer(state.activeLayerId) || state.layers[state.layers.length - 1];
+    },
+
+    // Об'єкт без шару належить найнижчому — так само, як у project-io.js.
+    layerOf(obj) {
+      return this.getLayer(obj.layerId) || state.layers[0];
+    },
+
+    objectsOf(layer) {
+      return state.objects.filter((obj) => this.layerOf(obj) === layer);
+    },
+
+    // У прихованому чи заблокованому шарі нічого не вибирається й не змінюється.
+    isLayerOpen(layer) {
+      return !!layer && !layer.hidden && !layer.locked;
+    },
+
+    isSelectable(obj) {
+      return !!obj && this.isLayerOpen(this.layerOf(obj));
+    },
+
+    isHidden(obj) {
+      return !!obj.hidden || this.layerOf(obj).hidden;
+    },
+
+    isLocked(obj) {
+      return !!obj.locked || this.layerOf(obj).locked;
+    },
+
+    // Скільки об'єктів зі списку лежить у цьому шарі й під ним: місце для нового зверху шару.
+    countUpTo(objects, layer) {
+      const rank = state.layers.indexOf(layer);
+      return objects.filter((obj) => state.layers.indexOf(this.layerOf(obj)) <= rank).length;
+    },
+
+    // Кладе об'єкти на верх шару, не порушуючи порядку шарів у state.objects.
+    placeOnLayer(objects, layer) {
+      objects.forEach((obj) => { obj.layerId = layer.id; });
+      state.objects.splice(this.countUpTo(state.objects, layer), 0, ...objects);
+    },
+
+    // Після зміни шарів: порядок об'єктів — за шарами, недоступне знімається з вибору.
+    syncLayers() {
+      const known = state.objects;
+      state.objects = state.layers.flatMap((layer) => known.filter((obj) => this.layerOf(obj) === layer));
+      state.selectedIds = this.getSelection().map((obj) => obj.id);
+      this.renderAll();
+    },
+
+    nextLayerName() {
+      const prefix = `${constants.LAYER_LABEL} `;
+      const used = state.layers.map(({ name }) => (name.startsWith(prefix) ? Number(name.slice(prefix.length)) || 0 : 0));
+      return `${prefix}${Math.max(state.layers.length, ...used) + 1}`;
+    },
+
+    // Новий шар стає над активним і сам стає активним.
+    addLayer() {
+      const layer = { id: utils.uid('layer'), name: this.nextLayerName(), hidden: false, locked: false };
+      state.layers.splice(state.layers.indexOf(this.activeLayer()) + 1, 0, layer);
+      state.activeLayerId = layer.id;
+      this.syncLayers();
+      return layer;
+    },
+
+    // Видаляє шар разом з об'єктами; активним стає сусід знизу, а для найнижчого — зверху.
+    deleteLayer(layer) {
+      if (state.layers.length < 2) return;
+      const index = state.layers.indexOf(layer);
+      const content = this.objectsOf(layer);
+      state.objects = state.objects.filter((obj) => !content.includes(obj));
+      state.layers.splice(index, 1);
+      if (!this.getLayer(state.activeLayerId)) state.activeLayerId = state.layers[Math.max(0, index - 1)].id;
+      this.syncLayers();
+    },
+
+    canMoveLayer(layer, delta) {
+      return !!state.layers[state.layers.indexOf(layer) + delta];
+    },
+
+    moveLayer(layer, delta) {
+      const index = state.layers.indexOf(layer);
+      state.layers.splice(index, 1);
+      state.layers.splice(index + delta, 0, layer);
+      this.syncLayers();
+    },
+
+    // Об'єкти вибору, які можна перенести в інший шар: заблоковані лишаються на місці.
+    movableTo(layer) {
+      if (!this.isLayerOpen(layer)) return [];
+      return this.getSelection().filter((obj) => !obj.locked && this.layerOf(obj) !== layer);
+    },
+
+    moveToLayer(objects, layer) {
+      state.objects = state.objects.filter((obj) => !objects.includes(obj));
+      this.placeOnLayer(objects, layer);
+      this.renderAll();
     },
 
     // Рамка тексту відносно його точки (x, y), без повороту.
@@ -67,6 +171,11 @@ window.ArtVector = window.ArtVector || {};
       state.selectedObjectId = null;
       state.draftObject = null;
       this.renderAll();
+    },
+
+    resetLayers() {
+      state.layers = [constants.defaultLayer()];
+      state.activeLayerId = constants.DEFAULT_LAYER_ID;
     },
 
     // Нові об'єкти отримують назву на кшталт «Прямокутник 3»; старі файли без
@@ -94,9 +203,9 @@ window.ArtVector = window.ArtVector || {};
     },
 
     // Прихований об'єкт не видно, заблокований — захищений: обидва не змінюються
-    // з полотна чи панелі параметрів, лише з панелі «Об'єкти».
+    // з полотна чи панелі параметрів, лише з панелі «Шари».
     isEditable(obj) {
-      return !!obj && !obj.hidden && !obj.locked;
+      return this.isSelectable(obj) && !obj.hidden && !obj.locked;
     },
 
     // Копія (дублювання, вставлення) — окремий новий об'єкт: видимий і незаблокований.
@@ -112,7 +221,7 @@ window.ArtVector = window.ArtVector || {};
     addObject(obj) {
       const next = utils.deepClone(obj);
       if (!next.name) next.name = this.nextObjectName(next.type);
-      state.objects.push(next);
+      this.placeOnLayer([next], this.activeLayer());
       this.renderAll();
     },
 
@@ -148,11 +257,11 @@ window.ArtVector = window.ArtVector || {};
       return all.length <= LIMITS.MAX_OBJECTS && points <= LIMITS.MAX_TOTAL_PEN_POINTS;
     },
 
-    // Незалежні копії зі зсувом (дублювання, вставлення) стають новим вибором.
+    // Незалежні копії зі зсувом (дублювання, вставлення) лягають в активний шар і стають новим вибором.
     addCopies(objects) {
       const copies = objects.map((obj) => {
         const copy = geometry.translate(this.withFreshIdentity(obj), 20, 20);
-        state.objects.push(copy);
+        this.placeOnLayer([copy], this.activeLayer());
         return copy;
       });
       state.selectedIds = copies.map((copy) => copy.id);
@@ -161,14 +270,19 @@ window.ArtVector = window.ArtVector || {};
     },
 
     // Новий z-порядок для вибраних об'єктів або null, якщо рухати нікуди.
-    // Взаємний порядок вибраних зберігається.
+    // Кожен рухається лише у своєму шарі; взаємний порядок вибраних зберігається.
     reordered(ids, mode) {
-      const picked = (obj) => ids.includes(obj.id);
+      const picked = (obj) => ids.includes(obj.id) && this.isSelectable(obj);
+      const next = state.layers.flatMap((layer) => this.reorderedWithin(this.objectsOf(layer), picked, mode));
+      return next.some((obj, index) => obj !== state.objects[index]) ? next : null;
+    },
+
+    reorderedWithin(objects, picked, mode) {
       let next;
-      if (mode === 'front') next = [...state.objects.filter((obj) => !picked(obj)), ...state.objects.filter(picked)];
-      else if (mode === 'back') next = [...state.objects.filter(picked), ...state.objects.filter((obj) => !picked(obj))];
+      if (mode === 'front') next = [...objects.filter((obj) => !picked(obj)), ...objects.filter(picked)];
+      else if (mode === 'back') next = [...objects.filter(picked), ...objects.filter((obj) => !picked(obj))];
       else {
-        next = mode === 'up' ? [...state.objects].reverse() : [...state.objects];
+        next = mode === 'up' ? [...objects].reverse() : [...objects];
         for (let index = 1; index < next.length; index += 1) {
           if (picked(next[index]) && !picked(next[index - 1])) {
             [next[index - 1], next[index]] = [next[index], next[index - 1]];
@@ -176,10 +290,10 @@ window.ArtVector = window.ArtVector || {};
         }
         if (mode === 'up') next.reverse();
       }
-      return next.some((obj, index) => obj !== state.objects[index]) ? next : null;
+      return next;
     },
 
-    // Група стає на місце найвищого зі своїх членів.
+    // Група стає на місце найвищого зі своїх членів і живе в його шарі, навіть якщо інші були в нижчих.
     groupObjects(ids) {
       const members = state.objects.filter((obj) => ids.includes(obj.id));
       if (members.length < 2) return null;
@@ -192,6 +306,8 @@ window.ArtVector = window.ArtVector || {};
         objects: members
       };
       const top = members[members.length - 1];
+      group.layerId = this.layerOf(top).id;
+      members.forEach((member) => { delete member.layerId; });
       state.objects = state.objects
         .map((obj) => (obj === top ? group : obj))
         .filter((obj) => obj === group || !members.includes(obj));
@@ -205,7 +321,7 @@ window.ArtVector = window.ArtVector || {};
       const released = [];
       state.objects = state.objects.flatMap((obj) => {
         if (!ids.includes(obj.id) || !geometry.isGroup(obj)) return [obj];
-        const members = geometry.releaseMembers(obj);
+        const members = geometry.releaseMembers(obj).map((member) => ({ ...member, layerId: this.layerOf(obj).id }));
         released.push(...members.map((member) => member.id));
         return members;
       });
@@ -228,7 +344,7 @@ window.ArtVector = window.ArtVector || {};
       if (!state.draftObject) return null;
       const obj = utils.deepClone(state.draftObject);
       if (!obj.name) obj.name = this.nextObjectName(obj.type);
-      state.objects.push(obj);
+      this.placeOnLayer([obj], this.activeLayer());
       state.selectedObjectId = obj.id;
       state.draftObject = null;
       this.renderAll();
@@ -273,8 +389,12 @@ window.ArtVector = window.ArtVector || {};
 
     renderContent() {
       // Прихований об'єкт не малюється, тож і не ловить кліків на полотні.
-      const all = state.objects.filter((obj) => !obj.hidden);
-      if (state.draftObject) all.push(state.draftObject);
+      const all = state.objects.filter((obj) => !this.isHidden(obj));
+      if (state.draftObject) {
+        // Незакінчена фігура вже видна на своєму місці: зверху активного шару, під вищими.
+        const layer = this.activeLayer();
+        all.splice(this.countUpTo(all, layer), 0, { ...state.draftObject, layerId: layer.id });
+      }
       this.elements.contentLayer.replaceChildren(fragmentOf(all.map((obj) => this.objectNode(obj))));
     },
 
@@ -369,10 +489,10 @@ window.ArtVector = window.ArtVector || {};
         ? svgEl('g', { 'data-vector-group': forExport && isGroup ? '1' : undefined })
         : svgEl('g', {
           'data-id': obj.id,
-          class: ['vector-object', state.selectedIds.includes(obj.id) ? 'selected' : '', obj.locked ? 'locked' : '']
+          class: ['vector-object', state.selectedIds.includes(obj.id) ? 'selected' : '', this.isLocked(obj) ? 'locked' : '']
             .filter(Boolean).join(' '),
           // Заблокований об'єкт пропускає клік до того, що лежить під ним.
-          'pointer-events': obj.locked ? 'none' : undefined
+          'pointer-events': this.isLocked(obj) ? 'none' : undefined
         });
       group.appendChild(content);
       return group;
@@ -533,6 +653,8 @@ window.ArtVector = window.ArtVector || {};
         currentStrokeWidth: state.currentStrokeWidth,
         currentOpacity: state.currentOpacity,
         currentFontSize: state.currentFontSize,
+        layers: utils.deepClone(state.layers),
+        activeLayerId: this.activeLayer().id,
         objects: utils.deepClone(state.objects)
       };
     },
@@ -549,6 +671,9 @@ window.ArtVector = window.ArtVector || {};
       state.currentStrokeWidth = Number(payload.currentStrokeWidth) || 3;
       state.currentOpacity = Number(payload.currentOpacity) || 100;
       state.currentFontSize = Number(payload.currentFontSize) || 32;
+      state.layers = payload.layers?.length ? utils.deepClone(payload.layers) : [constants.defaultLayer()];
+      state.activeLayerId = payload.activeLayerId;
+      state.activeLayerId = this.activeLayer().id;
       state.objects = utils.deepClone(payload.objects || []);
       state.selectedObjectId = null;
       state.draftObject = null;
@@ -589,9 +714,10 @@ window.ArtVector = window.ArtVector || {};
 
       svg.appendChild(defs);
       svg.appendChild(svgEl('rect', { width: '100%', height: '100%', fill: '#ffffff' }));
-      // Експорт відповідає видимому результату: приховане не потрапляє, заблоковане — так.
+      // Експорт відповідає видимому результату: приховане (саме чи разом із шаром) не потрапляє,
+      // заблоковане — так. Шари в SVG не записуються, лишається тільки порядок об'єктів.
       svg.appendChild(fragmentOf(state.objects
-        .filter((obj) => !obj.hidden)
+        .filter((obj) => !this.isHidden(obj))
         .map((obj) => this.objectNode(obj, { forExport: true }))));
       return svg;
     },

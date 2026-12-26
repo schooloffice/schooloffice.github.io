@@ -1,6 +1,6 @@
 // Кінець версії — відбиток усіх файлів прекешу й цього файлу. Після їх зміни запустіть
 // tests/update-cache-version.ps1: без нової версії учні лишилися б на старих файлах.
-const CACHE_VERSION = 'office-plus-v87-38cb5376';
+const CACHE_VERSION = 'office-plus-v87-09de5028';
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_STATUS_CACHE = `${CACHE_VERSION}-offline-status`;
 const OFFLINE_STATUS_URL = new URL('./__offline_status__', self.registration.scope).href;

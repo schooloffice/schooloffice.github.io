@@ -9,6 +9,12 @@ window.ArtVector.constants = {
   DEFAULT_FILE_NAME: 'векторний_малюнок',
   DEFAULT_CANVAS_WIDTH: 1200,
   DEFAULT_CANVAS_HEIGHT: 700,
+  DEFAULT_LAYER_ID: 'layer_1',
+  LAYER_LABEL: 'Шар',
+  // Єдиний шар нового малюнка й файлів, збережених до появи шарів.
+  defaultLayer() {
+    return { id: 'layer_1', name: 'Шар 1', hidden: false, locked: false };
+  },
   GRID_SIZE: 20,
   MIN_SHAPE_SIZE: 12,
   // Крок повороту (градуси), коли ввімкнено прив'язку або натиснуто Shift.
@@ -55,7 +61,7 @@ window.ArtVector.constants = {
   // Дозволений діапазон розміру тексту: спільний для валідатора й масштабування груп.
   MIN_FONT_SIZE: 4,
   MAX_FONT_SIZE: 400,
-  // Типові назви в панелі «Об'єкти».
+  // Типові назви в панелі «Шари».
   OBJECT_LABELS: {
     rect: 'Прямокутник',
     ellipse: 'Еліпс',
@@ -69,7 +75,7 @@ window.ArtVector.constants = {
     text: 'Текст',
     group: 'Група'
   },
-  // Іконки панелі «Об'єкти» для типів, яких немає серед інструментів.
+  // Іконки панелі «Шари» для типів, яких немає серед інструментів.
   OBJECT_ICONS: {
     polygon: 'oi oi-vector-polygon',
     group: 'oi oi-group'

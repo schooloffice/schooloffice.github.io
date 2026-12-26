@@ -604,6 +604,7 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-behavior.html" 'data-vector-behavior="passed"' 'Vector behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-svg-import-behavior.html" 'data-vector-svg-import="passed"' 'Vector SVG import smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-grouping-behavior.html" 'data-vector-grouping="passed"' 'Vector grouping smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-layers-behavior.html" 'data-vector-layers="passed"' 'Vector layers smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/responsive-smoke.html" 'data-responsive="passed"' 'Responsive layout smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/accessibility-smoke.html" 'data-accessibility="passed"' 'Contrast and zoom 200% smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/shortcuts-behavior.html" 'data-shortcuts="passed"' 'Keyboard layout smoke'

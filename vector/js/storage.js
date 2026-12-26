@@ -9,7 +9,8 @@ window.ArtVector = window.ArtVector || {};
     key: 'vector',
     legacyKeys: [storageKey],
     describe: payload => payload?.fileName,
-    isEmpty: payload => Array.isArray(payload?.objects) && !payload.objects.length
+    // Підготовлені шари — теж робота, навіть коли на них ще нічого не намальовано.
+    isEmpty: payload => Array.isArray(payload?.objects) && !payload.objects.length && !(payload.layers?.length > 1)
   });
 
   function chooseNewerDraftRecord(idbRecord, localRecord) {
