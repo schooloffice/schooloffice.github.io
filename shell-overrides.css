@@ -1375,6 +1375,43 @@ body[data-office-service="tables"] .office-toolbar .tb-chip {
     display: none;
   }
 
+  /* Засоби показу займають ліву смугу довкола «назад», щоб не закривати слайд. */
+  body[data-office-service="slides"] .present-overlay:not(.presenter-mode) .present-tools {
+    top: 6px;
+    bottom: 6px;
+    left: 6px;
+    flex-direction: column;
+    pointer-events: none;
+  }
+
+  body[data-office-service="slides"] .present-overlay .present-tools > * {
+    pointer-events: auto;
+  }
+
+  body[data-office-service="slides"] .present-overlay:not(.presenter-mode) .present-tool[data-present-tool="eraser"] {
+    margin-top: auto;
+  }
+
+  body[data-office-service="slides"] .present-overlay:not(.presenter-mode) .present-colors {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 6px);
+  }
+
+  /* З панеллю доповідача смуги ліворуч немає: слайд угорі, засоби під ним. */
+  body[data-office-service="slides"] .present-overlay.presenter-mode .present-stage-wrap {
+    align-items: start;
+  }
+
+  body[data-office-service="slides"] .present-overlay.presenter-mode .present-stage {
+    transform-origin: top;
+  }
+
+  body[data-office-service="slides"] .present-overlay.presenter-mode .present-tools {
+    left: 6px;
+    bottom: 6px;
+  }
+
   body[data-office-service="slides"] .presenter-panel {
     box-sizing: border-box;
     padding: 10px;

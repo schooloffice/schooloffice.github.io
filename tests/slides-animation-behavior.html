@@ -27,6 +27,9 @@
 
     async function runModel() {
       const { buildAnimationTimeline, normalizeSlideAnimations } = await import('../slides/js/animations.js');
+      const { hiddenAtStep } = await import('../slides/js/animations.js');
+      const { createSlideSnapshot } = await import('../slides/js/export.js');
+      const { TRANSITION_TYPES } = await import('../slides/js/constants.js');
       const { parsePresentationText } = await import('../slides/js/project.js');
       const { buildPptxPresentation, loadPptxLibrary, createPptxBlob } = await import('../slides/js/pptx-export.js');
       const { importPptxArrayBuffer } = await import('../slides/js/pptx-import.js');
@@ -44,10 +47,14 @@
           ]
         }, { id: 's2', background: '#ffffff', elements: [box('auto', { effect: 'fade', start: 'after', order: 1 })] }]
       }));
-      const look = slide => slide.elements.filter(item => item.animation).sort((a, b) => a.animation.order - b.animation.order)
-        .map(item => `${item.animation.order}:${item.content}:${item.animation.effect}:${item.animation.start}`);
+      // Об'єкти вище мають старе поле animation: так записано всі презентації до появи виділення й виходу.
+      const effects = slide => slide.elements.flatMap(item => item.animations.map(animation => ({ item, animation })))
+        .sort((a, b) => a.animation.order - b.animation.order);
+      const look = slide => effects(slide).map(({ item, animation }) => `${animation.order}:${item.content}:${animation.effect}:${animation.start}`);
+      const lookFull = slide => effects(slide).map(({ item, animation }) => `${item.content}:${animation.kind}:${animation.effect}:${animation.start}:${animation.duration}`);
       const wanted = ['1:first:fade:click', '2:second:fly:with', '3:third:zoom:after', '4:fourth:appear:click'];
-      check('project keeps valid animations in a clean order', look(project.slides[0]), wanted);
+      check('an old project keeps valid animations in a clean order', look(project.slides[0]), wanted);
+      check('old animations become entrances of the same length', [...new Set(effects(project.slides[0]).map(({ animation }) => `${animation.kind}:${animation.duration}`))], ['in:500']);
       const timeline = buildAnimationTimeline(project.slides[0]);
       check('timeline groups objects by click', [timeline.auto.length, timeline.clicks.map(step => step.map(item => `${item.id}@${item.delay}`))],
         [0, [['first@0', 'second@0', 'third@500'], ['fourth@0']]]);
@@ -62,7 +69,7 @@
         ...parsePresentationText(JSON.stringify({ slides: [{ id: 'x', elements: [
           { id: 'table', type: 'table', x: 10, y: 200, w: 300, h: 100, table: { rows: 2, cols: 2 }, animation: { effect: 'fade', start: 'click', order: 1 } },
           { id: 'shape', type: 'shape', shape: 'rect', x: 400, y: 200, w: 100, h: 100, animation: { effect: 'zoom', start: 'click', order: 2 } }
-        ] }] })).slides[0].elements.map((item, index) => ({ ...item, animation: { ...item.animation, order: 50 + index } }))
+        ] }] })).slides[0].elements.map((item, index) => ({ ...item, animations: item.animations.map(animation => ({ ...animation, order: 50 + index })) }))
       );
       normalizeSlideAnimations(project.slides[0]);
       await loadPptxLibrary();
@@ -80,19 +87,73 @@
       check('PPTX round trip keeps effects, starts and order', look(imported.presentation.slides[0]), [...wanted, '5::zoom:click']);
       check('PPTX round trip keeps automatic start', look(imported.presentation.slides[1]), ['1:auto:fade:after']);
 
-      // PowerPoint: поява по абзацах, вихід, невідомий ефект і група.
+      // PowerPoint: поява по абзацах, рух за траєкторією, невідомий ефект, два виділення одного об'єкта.
       const rewrite = await window.JSZip.loadAsync(blob);
       const p = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
       const effect = (preset, cls, node, spid, inner = '') => `<p:par><p:cTn id="9" presetID="${preset}" presetClass="${cls}" nodeType="${node}"><p:childTnLst><p:set><p:cBhvr><p:cTn id="10" dur="1"/><p:tgtEl><p:spTgt spid="${spid}">${inner}</p:spTgt></p:tgtEl></p:cBhvr></p:set></p:childTnLst></p:cTn></p:par>`;
       const par = `<p:txEl><p:pRg st="0" end="0"/></p:txEl>`;
       const timing = `<p:timing ${p}><p:tnLst><p:par><p:cTn id="1" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2" nodeType="mainSeq"><p:childTnLst>${
-        effect(26, 'entr', 'clickEffect', ids[1])}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'exit', 'clickEffect', ids[4])
+        effect(26, 'entr', 'clickEffect', ids[1])}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'path', 'clickEffect', ids[4])}${effect(27, 'emph', 'clickEffect', ids[1])}${effect(8, 'emph', 'clickEffect', ids[1])
       }</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
       const slideXml = await rewrite.file('ppt/slides/slide1.xml').async('string');
       rewrite.file('ppt/slides/slide1.xml', slideXml.replace(/<p:timing[\s\S]*<\/p:timing>/, timing));
       const foreign = await importPptxArrayBuffer(await rewrite.generateAsync({ type: 'arraybuffer' }), { fileName: 'b.pptx' });
-      check('foreign effects become the nearest own ones', look(foreign.presentation.slides[0]).map(row => row.split(':').slice(2).join(':')), ['fade:click', 'fade:click']);
-      check('foreign losses are reported', foreign.report.warnings.filter(text => /німац|абзац/.test(text)).length, 3);
+      check('foreign effects become the nearest own ones', look(foreign.presentation.slides[0]).map(row => row.split(':').slice(2).join(':')), ['fade:click', 'fade:click', 'pulse:click']);
+      check('foreign losses are reported', foreign.report.warnings.filter(text => /німац|абзац/.test(text)), [
+        'Анімації не перенесено: 2', 'Ефекти анімації замінено схожими: 2', 'Текст, що з’являвся за абзацами, з’явиться цілим: 1'
+      ]);
+
+      // Поява, виділення й вихід одного об'єкта; усі десять ефектів і всі переходи.
+      const all = [['in', 'appear'], ['in', 'fade'], ['in', 'fly'], ['in', 'zoom'], ['emphasis', 'pulse'], ['emphasis', 'spin'],
+        ['out', 'appear'], ['out', 'fade'], ['out', 'fly'], ['out', 'zoom']];
+      const rich = parsePresentationText(JSON.stringify({ slides: [
+        { id: 'r0', elements: [
+          { ...box('life'), animations: [
+            { kind: 'out', effect: 'fly', start: 'click', duration: 700, order: 5 },
+            { kind: 'in', effect: 'zoom', start: 'click', duration: 1000, order: 1 },
+            { kind: 'emphasis', effect: 'spin', start: 'after', duration: 2000, order: 2 },
+            { kind: 'in', effect: 'fade', start: 'click', order: 3 },
+            { kind: 'move', effect: 'fade', start: 'click', order: 3 },
+            { kind: 'out', effect: 'toString', start: 'click', order: 3 }
+          ] },
+          { ...box('leaver'), animations: [{ kind: 'out', effect: 'fade', start: 'with', duration: 1e9, order: 6 }] },
+          { ...box('trigger'), action: { kind: 'show', targetId: 'secret' } },
+          { ...box('secret'), startHidden: true, animations: [{ kind: 'out', effect: 'fade', start: 'click', order: 7 }] }
+        ] },
+        { id: 'r1', elements: all.map(([kind, effect], index) => ({ ...box(`e${index}`), type: 'shape', shape: 'rect',
+          animations: [{ kind, effect, start: 'click', duration: 750, order: index + 1 }] })) },
+        ...TRANSITION_TYPES.map(type => ({ id: `t-${type}`, transition: { type, duration: 'slow' }, elements: [box(`b-${type}`)] }))
+      ] }));
+      const life = rich.slides[0];
+      check('one object keeps one effect of each kind, unknown ones are dropped', lookFull(life), [
+        'life:in:zoom:click:1000', 'life:emphasis:spin:after:2000', 'life:out:fly:click:700', 'leaver:out:fade:with:10000', 'secret:out:fade:click:500'
+      ]);
+      const plan = buildAnimationTimeline(life);
+      check('own durations move the next effect', plan.clicks.map(step => step.map(item => `${item.id}@${item.delay}+${item.duration}`)),
+        [['life@0+1000', 'life@1000+2000'], ['life@0+700', 'leaver@0+10000'], ['secret@0+500']]);
+      const state = step => Object.fromEntries(hiddenAtStep(life, plan, step));
+      check('visibility follows the steps', [-1, 0, 1, 2].map(state), [
+        { life: true, leaver: false, secret: true }, { life: true, leaver: false, secret: true },
+        { life: false, leaver: false, secret: true }, { life: true, leaver: true, secret: true }
+      ]);
+      const paper = createSlideSnapshot(life);
+      check('print and PDF show every object', [paper.childElementCount, [...paper.children].some(node => node.style.visibility)], [4, false]);
+
+      const richBuild = buildPptxPresentation('Усі', rich.slides, window.PptxGenJS);
+      check('PPTX export of transitions gives no warning', richBuild.report.warnings.filter(text => /рех/.test(text)), []);
+      const richBlob = await createPptxBlob(richBuild.presentation, richBuild.report.animations);
+      window.richPptx = richBlob;
+      const back = await importPptxArrayBuffer(await richBlob.arrayBuffer(), { fileName: 'c.pptx' });
+      check('PPTX round trip keeps every effect and duration', lookFull(back.presentation.slides[1]), all.map(([kind, effect], index) => `e${index}:${kind}:${effect}:click:${effect === 'appear' ? 500 : 750}`));
+      check('PPTX round trip keeps several effects of one object', lookFull(back.presentation.slides[0]).slice(0, 3), lookFull(life).slice(0, 3));
+      check('PPTX round trip keeps every transition', back.presentation.slides.slice(2).map(slide => `${slide.transition.type}:${slide.transition.duration}`),
+        TRANSITION_TYPES.map(type => (type === 'none' ? 'none:normal' : `${type}:slow`)));
+      check('own effects and transitions are not reported as changed', back.report.warnings.filter(text => /схож|не перенесено/.test(text)), []);
+      const other = await window.JSZip.loadAsync(richBlob);
+      const transitionPart = 'ppt/slides/slide4.xml';
+      other.file(transitionPart, (await other.file(transitionPart).async('string')).replace('<p:fade/>', '<p:comb dir="vert"/>'));
+      const comb = await importPptxArrayBuffer(await other.generateAsync({ type: 'arraybuffer' }), { fileName: 'd.pptx' });
+      check('a foreign transition becomes a similar one and is reported', [comb.presentation.slides[3].transition.type, comb.report.warnings.filter(text => /рех/.test(text))], ['wipe', ['Переходи замінено схожими: 1']]);
     }
 
     async function runEditor() {
@@ -113,6 +174,18 @@
       const rows = () => [...doc.querySelectorAll('.animation-row')];
       const confirm = () => $('#modalConfirm').click();
       const shown = () => [...doc.querySelectorAll('#presentStageWrap [data-element-id]')].filter(node => node.style.visibility !== 'hidden').map(node => node.dataset.elementId);
+
+      // Що саме рухається: ефект видно з властивості, яку змінює анімація.
+      const shownNode = id => [...doc.querySelectorAll('#presentStageWrap [data-element-id]')].find(node => node.dataset.elementId === id);
+      const frameNames = { opacity: 'fade', translate: 'fly', scale: 'scale', rotate: 'spin', visibility: 'visibility' };
+      const moving = id => shownNode(id).getAnimations().flatMap(animation => Object.keys(frameNames).filter(name => animation.effect.getKeyframes().some(item => name in item)).map(name => frameNames[name]));
+      // Стан вузла в заданий момент кроку, без очікування: час анімацій переставляємо самі.
+      const at = (id, time) => {
+        const node = shownNode(id);
+        node.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = time; });
+        const style = win.getComputedStyle(node);
+        return [style.visibility, Number(Number(style.opacity).toFixed(1))];
+      };
 
       click('new-slide');
       await wait(80);
@@ -144,11 +217,11 @@
       check('animated objects start hidden, others are visible', [base.includes(back), base.includes(a), base.includes(b)], [true, false, false]);
       const stage = $('#presentStageWrap .present-stage');
       stage.click();
-      check('a click shows the first object with its effect', [shown().includes(b), shown().includes(a), !!$('#presentStageWrap .present-effect-fade')], [true, false, true]);
+      check('a click shows the first object with its effect', [shown().includes(b), shown().includes(a), moving(b)], [true, false, ['fade']]);
       key('n');
-      check('redrawing keeps the shown object without replaying it', [shown().includes(b), !!$('#presentStageWrap [class*="present-effect"]')], [true, false]);
+      check('redrawing keeps the shown object without replaying it', [shown().includes(b), moving(b)], [true, []]);
       key('ArrowRight');
-      check('the arrow key shows the next object on the same slide', [shown().includes(a), !!$('#presentStageWrap .present-effect-fly'), $('#presentSlideCounter').textContent.startsWith(`Слайд ${total} `)], [true, true, true]);
+      check('the arrow key shows the next object on the same slide', [shown().includes(a), moving(a), $('#presentSlideCounter').textContent.startsWith(`Слайд ${total} `)], [true, ['fly'], true]);
       key('ArrowLeft');
       check('the left arrow takes the last object back', [shown().includes(b), shown().includes(a)], [true, false]);
       key('ArrowLeft');
@@ -171,6 +244,107 @@
       confirm();
       await waitFor(() => !ids().length, 'animations removed');
       check('animations can be removed', ids(), []);
+
+      // Поява, виділення й вихід одного об'єкта, зокрема вихід і поява в одному кроці.
+      click('new-slide');
+      await wait(80);
+      const c = await insert();
+      const d = await insert();
+      const field = (index, name) => rows()[index].querySelector(`[data-animation-${name}]`);
+      const pick = (node, value) => { node.value = value; node.dispatchEvent(new win.Event('change', { bubbles: true })); };
+      const addEffect = (id, kind) => { pick($('[data-animation-object]'), id); pick($('[data-animation-kind]'), kind); $('[data-animation-add]').click(); };
+      click('edit-animations');
+      await waitFor(() => rows().length === 1, 'dialog for the second object');
+      rows()[0].querySelector('[data-animation-remove]').click();
+      addEffect(c, 'in');
+      check('an added kind is not offered twice', [...$('[data-animation-kind]').options].map(option => option.value), ['emphasis', 'out']);
+      addEffect(c, 'emphasis');
+      addEffect(c, 'out');
+      check('an object with all three kinds leaves the list', [...$('[data-animation-object]').options].map(option => option.value).filter(id => id === c || id === d), [d]);
+      addEffect(d, 'out');
+      addEffect(d, 'in');
+      check('rows of equal objects are told apart', new Set([...doc.querySelectorAll('.animation-object')].map(node => node.textContent)).size, 2);
+      pick(field(0, 'effect'), 'appear');
+      check('an instant effect has no duration', [field(0, 'duration').disabled, field(1, 'duration').disabled], [true, false]);
+      pick(field(1, 'effect'), 'spin');
+      pick(field(1, 'duration'), '2000');
+      pick(field(2, 'start'), 'after');
+      field(4, 'start').value = 'after';
+      field(3, 'up').click();
+      field(2, 'down').click();
+      confirm();
+      await waitFor(() => badge(c) === '1 · 2 · 3', 'badge lists every effect of an object');
+      check('the badge shows the whole order', [badge(c), badge(d)], ['1 · 2 · 3', '4 · 5']);
+      click('undo');
+      await waitFor(() => !badge(c), 'undo of three kinds');
+      check('several effects are one undo step', [badge(c), badge(d)], [undefined, undefined]);
+      click('redo');
+      await waitFor(() => badge(c) === '1 · 2 · 3', 'redo of three kinds');
+
+      // Кроки: 1 — поява c; 2 — обертання c, після нього вихід; 3 — вихід d, після нього поява d.
+      const visible = () => [shown().includes(c), shown().includes(d)];
+      click('present');
+      await waitFor(() => !$('#presentOverlay').classList.contains('hidden'), 'show with exits');
+      check('before the first step only the leaving object is visible', visible(), [false, true]);
+      key('ArrowRight');
+      check('an instant entrance does not move', [visible(), moving(c)], [[true, true], []]);
+      key('ArrowRight');
+      check('emphasis and exit play one after another', [visible(), at(c, 1000), at(c, 2100), at(c, 2499)[0]], [[false, true], ['visible', 1], ['visible', 0.9], 'visible']);
+      key('ArrowRight');
+      check('the next step ends the unfinished one', [visible(), win.getComputedStyle(shownNode(c)).visibility], [[false, true], 'hidden']);
+      check('an object can leave and come back in one step', [at(d, 0), at(d, 490)[0], at(d, 500), at(d, 990)], [['visible', 1], 'visible', ['visible', 0], ['visible', 1]]);
+      key('ArrowLeft');
+      check('back from the last step', visible(), [false, true]);
+      key('ArrowLeft');
+      check('back over an exit returns the object', visible(), [true, true]);
+      key('ArrowLeft');
+      check('back over an entrance hides it', visible(), [false, true]);
+      key('ArrowRight');
+      key('ArrowRight');
+      key('p');
+      check('presenter mode keeps the state after an exit', [visible(), moving(c)], [[false, true], []]);
+      key('p');
+      const lastNumber = $('#presentSlideCounter').textContent.split(' ')[1];
+      key('ArrowLeft');
+      key('ArrowLeft');
+      key('ArrowLeft');
+      check('back leaves to the previous slide', $('#presentSlideCounter').textContent.split(' ')[1] === lastNumber, false);
+      key('Escape');
+
+      // Системне «зменшити рух»: об'єкти з'являються й зникають у свій час, але не рухаються.
+      const matchMedia = win.matchMedia;
+      win.matchMedia = query => (/reduced-motion/.test(query) ? { matches: true } : matchMedia.call(win, query));
+      click('present');
+      key('ArrowRight');
+      key('ArrowRight');
+      check('reduced motion leaves only the change of visibility', [visible(), moving(c), at(c, 1999)[0]], [[false, true], ['visibility'], 'visible']);
+      key('Escape');
+      win.matchMedia = matchMedia;
+
+      // Переходи: кожен має власну анімацію й один крок Undo.
+      const { TRANSITION_TYPES } = await import('../slides/js/constants.js');
+      const played = [];
+      for (const type of TRANSITION_TYPES.slice(1)) {
+        click('slide-transition');
+        await waitFor(() => $('#transitionType'), 'transition dialog');
+        $('#transitionType').value = type;
+        confirm();
+        click('present');
+        const name = win.getComputedStyle($('#presentStageWrap .present-stage')).animationName;
+        const rule = [...doc.styleSheets].some(sheet => { try { return [...sheet.cssRules].some(item => item.type === win.CSSRule.KEYFRAMES_RULE && item.name === name); } catch { return false; } });
+        played.push(rule && $('#presentStageWrap .present-stage').classList.contains(`present-transition-${type}`));
+        if (type === 'circle') {
+          key('n');
+          check('notes do not replay the transition', $('#presentStageWrap .present-stage').className.includes('present-transition'), false);
+        }
+        key('Escape');
+      }
+      check('every transition plays', played, TRANSITION_TYPES.slice(1).map(() => true));
+      click('undo');
+      click('slide-transition');
+      await waitFor(() => $('#transitionType'), 'transition dialog after undo');
+      check('transition is one undo step', $('#transitionType').value, TRANSITION_TYPES.at(-2));
+      $('#modalCancel').click();
     }
 
     (async () => { await runModel(); await runEditor(); })().then(() => {

@@ -319,6 +319,7 @@ const WARNING_TEXT = {
   elementLimit: entry => `Об’єкти понад ліміт слайда пропущено: ${entry.count}`,
   layoutDecor: entry => `Декоративні об’єкти макета чи зразка слайдів не перенесено: ${entry.count}`,
   transitions: entry => `Переходи інших типів не перенесено: ${entry.count}`,
+  transitionEffects: entry => `Переходи замінено схожими: ${entry.count}`,
   animations: entry => `Анімації не перенесено: ${entry.count}`,
   animationEffects: entry => `Ефекти анімації замінено схожими: ${entry.count}`,
   animationText: entry => `Текст, що з’являвся за абзацами, з’явиться цілим: ${entry.count}`,
@@ -870,25 +871,38 @@ function groupContext(node, ctx, report) {
   };
 }
 
-// Переходи PPTX різноманітніші за власні; беремо найближчий із чотирьох і чесно
-// повідомляємо про ті, для яких близького немає.
+// Переходи PPTX різноманітніші за власні; беремо найближчий і чесно повідомляємо
+// і про заміну, і про ті, для яких близького немає.
 const TRANSITION_KINDS = {
   fade: 'fade', dissolve: 'fade', fadeThroughBlack: 'fade',
-  push: 'slide-left', pull: 'slide-left', cover: 'slide-left', wipe: 'slide-left',
-  strips: 'slide-left', comb: 'slide-left', split: 'slide-left',
+  push: 'slide-left', pull: 'slide-left', cover: 'slide-left',
+  wipe: 'wipe', strips: 'wipe', comb: 'wipe',
+  split: 'split', circle: 'circle',
   zoom: 'zoom', newsflash: 'zoom', warp: 'zoom'
+};
+// Чи збігається перехід із власним разом із напрямком (dir без значення в файлі — ліворуч, для split — out).
+const EXACT_TRANSITIONS = {
+  fade: () => true,
+  push: node => ['l', 'u', ''].includes(node.getAttribute('dir') || ''),
+  wipe: node => node.getAttribute('dir') === 'r',
+  split: node => node.getAttribute('orient') === 'vert' && node.getAttribute('dir') !== 'in',
+  circle: () => true,
+  zoom: node => node.getAttribute('dir') !== 'in'
 };
 const TRANSITION_SPEEDS = { slow: 'slow', med: 'normal', fast: 'fast' };
 
 function readTransition(doc, report) {
   const node = doc.getElementsByTagNameNS(NS.p, 'transition')[0];
   if (!node) return { type: 'none', duration: 'normal' };
-  const kind = [...node.children].map(item => item.localName).find(name => name !== 'sndAc');
-  const type = TRANSITION_KINDS[kind] || 'none';
+  const effect = [...node.children].find(item => item.localName !== 'sndAc');
+  const kind = effect?.localName;
+  const upward = ['push', 'pull', 'cover'].includes(kind) && effect.getAttribute('dir') === 'u';
+  const type = upward ? 'slide-up' : TRANSITION_KINDS[kind] || 'none';
   if (type === 'none') {
     report.add('transitions');
     return { type: 'none', duration: 'normal' };
   }
+  if (!EXACT_TRANSITIONS[kind]?.(effect)) report.add('transitionEffects');
   return { type, duration: TRANSITION_SPEEDS[node.getAttribute('spd')] || 'normal' };
 }
 
@@ -1013,7 +1027,7 @@ async function convertSlide(ctx, slidePart, defaultTextStyle, report) {
   reportLayoutDecor(ctx, scope, doc, report);
   const transition = readTransition(doc, report);
   const { animations, lost, changed, paragraphs } = readAnimations(doc, scope.shapeIds);
-  elements.forEach(element => { element.animation = animations.get(element.id) || null; });
+  elements.forEach(element => { element.animations = animations.get(element.id) || []; });
   if (lost) report.add('animations', { amount: lost });
   if (changed) report.add('animationEffects', { amount: changed });
   if (paragraphs) report.add('animationText', { amount: paragraphs });

@@ -2,6 +2,18 @@ import { STAGE_HEIGHT, STAGE_WIDTH } from './constants.js';
 import { normalizeChart } from './chart-element.js';
 import { normalizeTable } from './table-element.js';
 import { buildAnimationTimeline, timingXml } from './animations.js';
+
+const TRANSITION_XML = {
+  fade: '<p:fade/>',
+  'slide-left': '<p:push dir="l"/>',
+  'slide-up': '<p:push dir="u"/>',
+  wipe: '<p:wipe dir="r"/>',
+  split: '<p:split orient="vert" dir="out"/>',
+  circle: '<p:circle/>',
+  zoom: '<p:zoom dir="out"/>'
+};
+const P_NS = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+const TRANSITION_SPEEDS = { fast: 'fast', normal: 'med', slow: 'slow' };
 import { scriptRuns } from './text-scripts.js';
 
 const PPTX_WIDTH = 13.333;
@@ -333,7 +345,7 @@ export function buildPptxPresentation(fileName, slides, PptxCtor = globalThis.Pp
     exportedElements: 0,
     skippedPlaceholders: 0,
     skippedUnsupported: 0,
-    // Для кожного слайда: послідовність появи й місце об'єктів у файлі. Бібліотека анімацій не вміє.
+    // Для кожного слайда: перехід, послідовність анімацій і місце об'єктів у файлі. Бібліотека цього не вміє.
     animations: [],
     warnings: new Set()
   };
@@ -350,11 +362,9 @@ export function buildPptxPresentation(fileName, slides, PptxCtor = globalThis.Pp
         if (report.exportedElements > before) placed.push(element.id);
       });
     const timeline = buildAnimationTimeline(source);
-    report.animations.push(timeline.auto.length || timeline.clicks.length ? { timeline, placed } : null);
+    const transition = Object.hasOwn(TRANSITION_XML, source.transition?.type) ? source.transition : null;
+    report.animations.push(timeline.auto.length || timeline.clicks.length || transition ? { timeline, placed, transition } : null);
     if (source.notes && typeof slide.addNotes === 'function') slide.addNotes(source.notes);
-    if (source.transition?.type && source.transition.type !== 'none') {
-      report.warnings.add('Переходи між слайдами не переносяться у PPTX.');
-    }
   });
 
   return { presentation: pptx, report: { ...report, warnings: [...report.warnings] } };
@@ -385,7 +395,7 @@ export async function preparePptxExport(fileName, slides, PptxCtor = null) {
   return buildPptxPresentation(fileName, slides, Ctor);
 }
 
-// PptxGenJS не пише анімацій, тож дописуємо їх у готовий пакет. Номери фігур на такому слайді
+// PptxGenJS не пише переходів і анімацій, тож дописуємо їх у готовий пакет. Номери фігур на такому слайді
 // роздаємо заново: бібліотека дає таблицям номери, що можуть збігтися з іншими об'єктами.
 export async function createPptxBlob(presentation, animations = []) {
   const zip = await globalThis.JSZip.loadAsync(await presentation.write({ outputType: 'arraybuffer', compression: true }));
@@ -401,10 +411,13 @@ export async function createPptxBlob(presentation, animations = []) {
       node.getElementsByTagName('p:cNvPr')[0].setAttribute('id', String(spid));
       shapeIds.set(entry.placed[position], { spid, shape: node.nodeName === 'p:sp' });
     });
-    const xml = timingXml(entry.timeline, shapeIds);
-    if (!xml) continue;
-    const timing = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
-    doc.documentElement.appendChild(doc.importNode(timing, true));
+    // Схема вимагає порядку cSld, clrMapOvr, transition, timing.
+    const append = xml => doc.documentElement.appendChild(doc.importNode(new DOMParser().parseFromString(xml, 'application/xml').documentElement, true));
+    if (entry.transition) {
+      append(`<p:transition xmlns:p="${P_NS}" spd="${TRANSITION_SPEEDS[entry.transition.duration] || 'med'}">${TRANSITION_XML[entry.transition.type]}</p:transition>`);
+    }
+    const timing = timingXml(entry.timeline, shapeIds);
+    if (timing) append(timing);
     zip.file(part, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^>]*\?>\s*/, '')}`);
   }
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });

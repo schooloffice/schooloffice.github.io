@@ -176,7 +176,17 @@ export const LAYOUTS = [
 ];
 export const LAYOUT_KEYS = LAYOUTS.map(layout => layout.key);
 export const DEFAULT_LAYOUT = 'blank';
-export const TRANSITION_TYPES = ['none', 'fade', 'slide-left', 'zoom'];
+export const TRANSITION_LABELS = {
+  none: 'Без переходу',
+  fade: 'Поява',
+  'slide-left': 'Зсув ліворуч',
+  'slide-up': 'Зсув угору',
+  wipe: 'Витирання',
+  split: 'Розкриття від центра',
+  circle: 'Коло',
+  zoom: 'Наближення'
+};
+export const TRANSITION_TYPES = Object.keys(TRANSITION_LABELS);
 export const TRANSITION_DURATIONS = ['fast', 'normal', 'slow'];
 export const DEFAULT_TRANSITION = { type: 'none', duration: 'normal' };
 // Дії при кліку в показі (allowlist): показати, сховати чи перемкнути інший об'єкт слайда.

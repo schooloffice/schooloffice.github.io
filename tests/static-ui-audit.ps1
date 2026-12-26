@@ -705,6 +705,7 @@ $runtimeFiles = @(
   'slides/js/modal-ui.js',
   'slides/js/object-commands.js',
   'slides/js/presentation-design.js',
+  'slides/js/present-tools.js',
   'slides/js/pptx-export.js',
   'slides/js/pptx-import.js',
   'slides/js/project.js',

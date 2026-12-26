@@ -1357,6 +1357,10 @@ ol.shape-text-element {
 .animation-badge {
   top: 12px;
   left: -10px;
+  width: auto;
+  min-width: 20px;
+  padding: 0 4px;
+  white-space: nowrap;
   background: #6d28d9;
   font-size: .72rem;
   font-weight: 600;
@@ -1563,6 +1567,31 @@ ol.shape-text-element {
 .present-transition-fade { animation-name: present-fade; }
 .present-transition-slide-left { animation-name: present-slide-left; }
 .present-transition-zoom { animation-name: present-zoom; }
+.present-transition-slide-up { animation-name: present-slide-up; }
+.present-transition-wipe { animation-name: present-wipe; }
+.present-transition-split { animation-name: present-split; }
+.present-transition-circle { animation-name: present-circle; }
+
+@keyframes present-slide-up {
+  from { opacity: .4; transform: translateY(12%) scale(var(--present-stage-scale)); }
+  to { opacity: 1; transform: translateY(0) scale(var(--present-stage-scale)); }
+}
+
+@keyframes present-wipe {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@keyframes present-split {
+  from { clip-path: inset(0 50%); }
+  to { clip-path: inset(0); }
+}
+
+/* 71% — половина діагоналі слайда у відсотках, які бере circle(). */
+@keyframes present-circle {
+  from { clip-path: circle(0% at center); }
+  to { clip-path: circle(71% at center); }
+}
 
 @keyframes present-fade {
   from { opacity: 0; }
@@ -1578,26 +1607,6 @@ ol.shape-text-element {
   from { opacity: .4; transform: scale(calc(var(--present-stage-scale) * .9)); }
   to { opacity: 1; transform: scale(var(--present-stage-scale)); }
 }
-
-/* Поява об'єктів. translate і scale не зачіпають transform, у якому лежить поворот об'єкта. */
-.present-effect-appear,
-.present-effect-fade,
-.present-effect-fly,
-.present-effect-zoom {
-  animation-duration: 500ms;
-  animation-timing-function: ease-out;
-  animation-fill-mode: backwards;
-}
-
-.present-effect-appear { animation-name: present-effect-appear; animation-duration: 1ms; }
-.present-effect-fade { animation-name: present-effect-fade; }
-.present-effect-fly { animation-name: present-effect-fly; }
-.present-effect-zoom { animation-name: present-effect-zoom; }
-
-@keyframes present-effect-appear { from { opacity: 0; } }
-@keyframes present-effect-fade { from { opacity: 0; } }
-@keyframes present-effect-fly { from { translate: 0 540px; } }
-@keyframes present-effect-zoom { from { scale: 0; } }
 
 .animation-form {
   display: grid;
@@ -1616,9 +1625,9 @@ ol.shape-text-element {
 
 .animation-row {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1.4fr 7.5rem;
   gap: 6px 8px;
-  align-items: center;
+  align-items: end;
   padding: 8px;
   border: 1px solid var(--border, #cbd5e1);
   border-radius: var(--office-radius-sm);
@@ -1629,11 +1638,46 @@ ol.shape-text-element {
 }
 
 .animation-name {
-  grid-column: 1 / -1;
+  grid-column: 1 / span 2;
+  display: flex;
+  align-self: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: .9rem;
+}
+
+.animation-object {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: .9rem;
+}
+
+.animation-kind {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #5b21b6;
+  font-size: .78rem;
+}
+
+.animation-kind.is-emphasis {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.animation-kind.is-out {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.animation-field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--slate-2, #475569);
+  font-size: .78rem;
 }
 
 .animation-form select {
@@ -1644,6 +1688,7 @@ ol.shape-text-element {
 }
 
 .animation-buttons {
+  justify-self: end;
   display: flex;
   gap: 4px;
 }
@@ -1673,7 +1718,7 @@ ol.shape-text-element {
 
 .animation-add {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr minmax(7rem, auto) auto;
   gap: 8px;
 }
 
@@ -1684,11 +1729,19 @@ ol.shape-text-element {
 
 @media (max-width: 820px), (pointer: coarse) {
   .animation-row {
-    grid-template-columns: 2fr 3fr;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .animation-add {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .animation-add > :first-child {
+    grid-column: 1 / -1;
   }
 
   .animation-buttons {
-    grid-column: 1 / -1;
+    grid-area: 3 / 2;
   }
 
   .animation-btn {
@@ -1698,13 +1751,7 @@ ol.shape-text-element {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [class*="present-effect-"] {
-    animation: none;
-  }
-
-  .present-transition-fade,
-  .present-transition-slide-left,
-  .present-transition-zoom {
+  .present-stage {
     animation: none;
   }
 }
@@ -1778,6 +1825,108 @@ ol.shape-text-element {
   right: 298px;
 }
 
+/* Засоби показу: вказівка, перо, гумка. */
+.present-tools {
+  position: fixed;
+  left: 18px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.present-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: #334155;
+  color: #fff;
+  cursor: pointer;
+}
+
+.present-tool[aria-pressed="true"] {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.present-tool:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.present-colors {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #334155;
+}
+
+.present-colors[hidden],
+.present-laser[hidden] {
+  display: none;
+}
+
+.present-color {
+  width: 36px;
+  height: 36px;
+  border: 6px solid #334155;
+  border-radius: 999px;
+  background: var(--pen-color);
+  cursor: pointer;
+}
+
+.present-color[aria-pressed="true"] {
+  border-width: 3px;
+  box-shadow: inset 0 0 0 2px #334155, 0 0 0 2px #f8fafc;
+}
+
+:is(.present-tool, .present-color):focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+.present-ink {
+  position: absolute;
+  inset: 0;
+  z-index: 100000;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.present-overlay[data-active-tool] .present-stage-wrap {
+  touch-action: none;
+  user-select: none;
+}
+
+.present-overlay[data-active-tool="laser"] .present-stage,
+.present-overlay[data-active-tool="laser"] .present-stage * {
+  cursor: none !important;
+}
+
+.present-overlay:is([data-active-tool="pen"], [data-active-tool="eraser"]) .present-stage,
+.present-overlay:is([data-active-tool="pen"], [data-active-tool="eraser"]) .present-stage * {
+  cursor: crosshair !important;
+}
+
+.present-laser {
+  position: fixed;
+  z-index: 3;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px #fff, 0 0 14px 6px rgba(239, 68, 68, .75);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
 .presenter-panel {
   min-width: 0;
   height: 100%;
@@ -1845,12 +1994,26 @@ ol.shape-text-element {
 
 .present-hint {
   position: fixed;
-  left: 50%;
+  right: 18px;
   bottom: 18px;
-  transform: translateX(-50%);
+  max-width: calc(100% - 440px);
   color: rgba(255, 255, 255, 0.85);
   font-size: .78rem;
   font-weight: 400;
+  text-align: right;
+}
+
+.present-overlay.presenter-mode .present-hint {
+  right: 298px;
+  max-width: calc(100% - 720px);
+}
+
+/* Поруч із засобами показу підказка вже не вміщується. */
+@media (max-width: 1100px) {
+  .present-hint,
+  .present-overlay.presenter-mode .present-hint {
+    display: none;
+  }
 }
 
 .statusbar {
@@ -1974,6 +2137,49 @@ ol.shape-text-element {
   .presenter-panel {
     border-top: 1px solid #334155;
     border-left: 0;
+  }
+}
+
+/* Вертикальний телефон: засоби й гортання — в одному ряду під слайдом, бо збоку місця немає, а на білому
+   слайді кнопок не видно. Кольори стають рядком над кнопками. */
+@media (max-width: 760px) and (min-height: 421px) {
+  .present-overlay {
+    --present-bar-bottom: 10px;
+  }
+
+  .present-overlay.presenter-mode {
+    --present-bar-bottom: calc(max(180px, 34vh) + 10px);
+  }
+
+  .present-tools {
+    left: 8px;
+    bottom: var(--present-bar-bottom);
+    gap: 4px;
+  }
+
+  .present-colors {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+  }
+
+  .present-overlay .present-nav:is(.left, .right),
+  .present-overlay.presenter-mode .present-nav.right {
+    top: auto;
+    right: 8px;
+    bottom: var(--present-bar-bottom);
+    left: auto;
+    transform: none;
+  }
+
+  .present-overlay .present-nav.left {
+    right: 58px;
+  }
+
+  .present-overlay .present-mode-toggle,
+  .present-overlay.presenter-mode .present-mode-toggle {
+    top: 18px;
+    right: 78px;
   }
 }
 

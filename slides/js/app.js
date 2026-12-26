@@ -1,4 +1,4 @@
-﻿import { DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, FONT_FAMILIES, FONT_SIZES, LAYOUTS, LAYOUT_KEYS, LIMITS, LINE_SHAPE_TYPES, STAGE_HEIGHT, STAGE_WIDTH, TEXT_SHAPE_TYPES, THEMES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_TYPES } from './constants.js';
+﻿import { DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, FONT_FAMILIES, FONT_SIZES, LAYOUTS, LAYOUT_KEYS, LIMITS, LINE_SHAPE_TYPES, STAGE_HEIGHT, STAGE_WIDTH, TEXT_SHAPE_TYPES, THEMES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_LABELS, TRANSITION_TYPES } from './constants.js';
 import { bindBrowserPrint, printPresentation, createSlideSnapshot, createThumbSnapshot, setSnapshotElementHidden } from './export.js';
 import { preparePptxExport, writePptxPresentation } from './pptx-export.js';
 import { captureState, commitState, pushHistory, redo, resetHistory, undo } from './history.js';
@@ -10,8 +10,9 @@ import {
 } from './modal-ui.js';
 import { alignSelectionUnits, createSelectionUnits, distributeSelectionUnits, groupElements, remapActionTargets, remapGroupIds, ungroupElements } from './object-commands.js';
 import { normalizeAction, normalizeElement, normalizeLink, normalizePresentation, normalizeSlideActions, parsePresentationText, savePresentationFile } from './project.js';
-import { animatedElements, buildAnimationTimeline } from './animations.js';
+import { buildAnimationTimeline, hiddenAtStep, playEffects } from './animations.js';
 import { createAnimationForm } from './animation-dialog.js';
+import { createPresentTools } from './present-tools.js';
 import { createFindDialog } from './find-dialog.js';
 import { applyLayoutToSlide, applyThemeToPresentation, getTheme } from './presentation-design.js';
 import { activeScript, applyImageCropToNode, getActiveTextEditor, renderStage as renderStageView, syncSelectionUi as syncStageSelectionUi, toggleEditorScript } from './stage-renderer.js';
@@ -562,10 +563,7 @@ function applySlideTransition(type, duration, applyToAll = false) {
 function showSlideTransitionModal() {
   const transition = getCurrentSlide()?.transition || { type: 'none', duration: 'normal' };
   const typeField = createNode('select', { id: 'transitionType' },
-    createNode('option', { text: 'Без переходу', properties: { value: 'none' } }),
-    createNode('option', { text: 'Поява', properties: { value: 'fade' } }),
-    createNode('option', { text: 'Зсув ліворуч', properties: { value: 'slide-left' } }),
-    createNode('option', { text: 'Наближення', properties: { value: 'zoom' } })
+    ...Object.entries(TRANSITION_LABELS).map(([value, text]) => createNode('option', { text, properties: { value } }))
   );
   const durationField = createNode('select', { id: 'transitionDuration' },
     createNode('option', { text: 'Швидко', properties: { value: 'fast' } }),
@@ -729,12 +727,12 @@ function describeActionTarget(element, index) {
   return `${index + 1}. ${describeElementContent(element)}`;
 }
 
-// Порядок і ефекти появи всіх об'єктів слайда — один крок Undo.
+// Порядок і ефекти всіх об'єктів слайда — один крок Undo. animations: ID об'єкта → список ефектів.
 function setSlideAnimations(slide, animations) {
-  const next = element => animations.get(element.id) || null;
-  if (slide.elements.every(element => JSON.stringify(element.animation || null) === JSON.stringify(next(element)))) return;
+  const next = element => animations.get(element.id) || [];
+  if (slide.elements.every(element => JSON.stringify(element.animations || []) === JSON.stringify(next(element)))) return;
   pushHistory();
-  slide.elements.forEach(element => { element.animation = next(element); });
+  slide.elements.forEach(element => { element.animations = next(element); });
   normalizeSlideActions(slide);
   renderStage();
   renderToolbarState();
@@ -744,13 +742,13 @@ function setSlideAnimations(slide, animations) {
 function showAnimationModal() {
   const slide = getCurrentSlide();
   if (!slide?.elements.length) {
-    showInfoModal('Анімація об’єктів', 'Додайте на слайд об’єкт, який має з’явитися в показі.');
+    showInfoModal('Анімація об’єктів', 'Додайте на слайд об’єкт, який потрібно анімувати в показі.');
     return;
   }
   const form = createAnimationForm(slide, getSelectedElements(), describeElementContent);
   showModal({
     title: 'Анімація об’єктів',
-    text: 'Об’єкти зі списку з’являються в показі по черзі. На друк і PDF це не впливає.',
+    text: 'Ефекти виконуються в показі в порядку списку. Один об’єкт може мати появу, виділення й вихід. На друк і PDF це не впливає.',
     bodyNode: form.node,
     confirmText: 'Застосувати',
     onConfirm: () => setSlideAnimations(slide, form.read())
@@ -1303,9 +1301,11 @@ function bindPresentation() {
   dom.presentPrev.addEventListener('click', showPreviousPresentationSlide);
   dom.presentNext.addEventListener('click', showNextPresentationSlide);
   dom.presentModeToggle.addEventListener('click', togglePresenterMode);
+  presentTools = createPresentTools({ overlay: dom.presentOverlay, wrap: dom.presentStageWrap });
   // Клік по об'єкту з посиланням у режимі показу: https — нова вкладка; слайд — перехід.
   // Клік по тригеру дії показує чи ховає інший об'єкт слайда (лише в DOM показу).
   dom.presentStageWrap.addEventListener('click', event => {
+    if (presentTools.ownsClick()) return;
     const trigger = event.target.closest('[data-action-kind]');
     if (trigger) {
       event.stopPropagation();
@@ -1472,6 +1472,12 @@ function handleKeyboardShortcuts(event) {
     if ((event.key === 'Enter' || event.key === ' ') && dom.presentStageWrap.contains(activeElement) && activeElement.matches('[data-action-kind]')) {
       event.preventDefault();
       runPresentationAction(activeElement);
+      return;
+    }
+    // Пробіл на кнопці засобу, до якої дійшли клавішею Tab, натискає її, а не гортає показ.
+    if (event.key === ' ' && activeElement?.closest('.present-tools')) return;
+    if (presentTools.handleKey(event)) {
+      event.preventDefault();
       return;
     }
     if (event.key === 'Escape') stopPresentation();
@@ -2650,7 +2656,8 @@ function handlePrint() {
 // показу, скидається при зміні слайда й новому запуску; модель не змінюється.
 let presentHiddenSlideId = null;
 let presentHiddenOverrides = new Map();
-// Анімація появи: послідовність поточного слайда й кількість уже виконаних клацань.
+let presentTools = null;
+// Анімація об'єктів: послідовність поточного слайда й кількість уже виконаних клацань.
 let presentTimeline = { auto: [], clicks: [] };
 let presentStep = 0;
 
@@ -2659,6 +2666,7 @@ function startPresentation({ presenter = false } = {}) {
   presentNotesVisible = false;
   presenterModeActive = presenter;
   presentHiddenSlideId = null;
+  presentTools.reset();
   presentationStartedAt = Date.now();
   clearInterval(presentationTimerId);
   presentationTimerId = window.setInterval(renderPresentationTimer, 1000);
@@ -2700,15 +2708,17 @@ function stopPresentation() {
   dom.presentOverlay.classList.remove('presenter-mode');
   dom.presentOverlay.setAttribute('aria-hidden', 'true');
   dom.presenterPanel.classList.add('hidden');
+  presentTools.reset();
   dom.presentStageWrap.replaceChildren();
   dom.presentNextPreview.replaceChildren();
 }
 
-// Назад: спершу ховаємо те, що показало останнє клацання; попередній слайд відкриваємо вже повним.
+// Назад: спершу повертаємо видимість до останнього клацання; попередній слайд відкриваємо вже після всіх ефектів.
 function showPreviousPresentationSlide() {
   if (presentStep > 0) {
     presentStep -= 1;
-    presentTimeline.clicks[presentStep].forEach(item => presentHiddenOverrides.set(item.id, true));
+    const before = hiddenAtStep(state.slides[state.presentationIndex], presentTimeline, presentStep);
+    presentTimeline.clicks[presentStep].filter(item => before.has(item.id)).forEach(item => presentHiddenOverrides.set(item.id, before.get(item.id)));
     renderPresentationSlide();
   } else if (state.presentationIndex > 0) {
     state.presentationIndex -= 1;
@@ -2731,22 +2741,30 @@ function showNextPresentationSlide() {
   }
 }
 
-// Ефект — лише клас на DOM показу; після перемальовування слайда він не повторюється.
+// Вузол одразу отримує кінцевий стан кроку, а рух іде поверх нього й лише в DOM показу:
+// після перемальовування слайда він не повторюється, а наступне клацання обриває недограний.
 function playPresentationStep(items) {
-  const nodes = [...dom.presentStageWrap.querySelectorAll('[data-element-id]')];
-  items.forEach(item => {
-    presentHiddenOverrides.set(item.id, false);
-    const node = nodes.find(candidate => candidate.dataset.elementId === item.id);
-    if (!node) return;
-    setSnapshotElementHidden(node, false);
-    node.classList.add(`present-effect-${item.effect}`);
-    node.style.animationDelay = `${item.delay}ms`;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  dom.presentStageWrap.querySelectorAll('[data-element-id]').forEach(node => {
+    const id = node.dataset.elementId;
+    const own = items.filter(item => item.id === id);
+    if (!own.length) {
+      node.getAnimations().forEach(animation => animation.cancel());
+      return;
+    }
+    const wasHidden = node.style.visibility === 'hidden';
+    const last = own.filter(item => item.kind !== 'emphasis').at(-1);
+    if (last) {
+      presentHiddenOverrides.set(id, last.kind === 'out');
+      setSnapshotElementHidden(node, last.kind === 'out');
+    }
+    playEffects(node, own, { wasHidden, reduced });
   });
 }
 
 function renderPresentationCounter() {
   const left = presentTimeline.clicks.length - presentStep;
-  dom.presentSlideCounter.textContent = `Слайд ${state.presentationIndex + 1} із ${state.slides.length}${left ? ` · ще об’єктів за клацанням: ${left}` : ''}`;
+  dom.presentSlideCounter.textContent = `Слайд ${state.presentationIndex + 1} із ${state.slides.length}${left ? ` · ще клацань: ${left}` : ''}`;
 }
 
 // Знімок слайда має сталі 960×540: на вузькому чи низькому екрані зменшуємо його, щоб не обрізало.
@@ -2765,11 +2783,12 @@ function renderPresentationSlide({ complete = false } = {}) {
   const slide = state.slides[state.presentationIndex];
   if (!slide) return;
   let entered = false;
-  if (presentHiddenSlideId !== slide.id) {
+  const changed = presentHiddenSlideId !== slide.id;
+  if (changed) {
     presentHiddenSlideId = slide.id;
     presentTimeline = buildAnimationTimeline(slide);
     presentStep = complete ? presentTimeline.clicks.length : 0;
-    presentHiddenOverrides = new Map(animatedElements(slide).map(element => [element.id, !complete]));
+    presentHiddenOverrides = hiddenAtStep(slide, presentTimeline, complete ? presentStep : -1);
     entered = !complete;
   }
   const snapshot = createSlideSnapshot(slide, { presentation: true });
@@ -2778,11 +2797,13 @@ function renderPresentationSlide({ complete = false } = {}) {
     if (presentHiddenOverrides.has(node.dataset.elementId)) setSnapshotElementHidden(node, presentHiddenOverrides.get(node.dataset.elementId));
   });
   snapshot.classList.add('present-stage');
-  if (slide.transition?.type && slide.transition.type !== 'none') {
+  // Перехід грає лише на вході до слайда, а не після ввімкнення нотаток чи режиму доповідача.
+  if (changed && slide.transition?.type && slide.transition.type !== 'none') {
     snapshot.classList.add(`present-transition-${slide.transition.type}`, `present-transition-${slide.transition.duration || 'normal'}`);
   }
   dom.presentStageWrap.appendChild(snapshot);
   fitPresentationSlide();
+  presentTools.attach(snapshot, slide.id);
   if (entered) playPresentationStep(presentTimeline.auto);
   // Нотатки доповідача — нижня смуга, вмикається клавішею N (за наявності тексту).
   const notes = slide.notes || '';
@@ -2807,6 +2828,7 @@ function runPresentationAction(trigger) {
   const target = [...stageNode.querySelectorAll('[data-element-id]')].find(node => node.dataset.elementId === action.targetId);
   if (!target || target === trigger) return false;
   const hidden = action.kind === 'toggle' ? target.style.visibility !== 'hidden' : action.kind === 'hide';
+  target.getAnimations().forEach(animation => animation.cancel());
   setSnapshotElementHidden(target, hidden);
   presentHiddenOverrides.set(action.targetId, hidden);
   return true;
@@ -2849,7 +2871,7 @@ function showAbout() {
 }
 
 function showShortcuts() {
-  showInfoModal('Клавіатурні скорочення', 'Ctrl+N — нова презентація\nCtrl+O — відкрити\nCtrl+S — зберегти файл\nCtrl+Shift+S — зберегти як…\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+C / Ctrl+V — копіювати / вставити об’єкт\nCtrl+D — дублювати\nCtrl+F / Ctrl+H — знайти / замінити\nCtrl+B / Ctrl+I / Ctrl+U — жирний / курсив / підкреслення\nCtrl+. / Ctrl+, — верхній / нижній індекс\nDelete — видалити\nСтрілки — рух об’єкта\nF5 — показ');
+  showInfoModal('Клавіатурні скорочення', 'Ctrl+N — нова презентація\nCtrl+O — відкрити\nCtrl+S — зберегти файл\nCtrl+Shift+S — зберегти як…\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+C / Ctrl+V — копіювати / вставити об’єкт\nCtrl+D — дублювати\nCtrl+F / Ctrl+H — знайти / замінити\nCtrl+B / Ctrl+I / Ctrl+U — жирний / курсив / підкреслення\nCtrl+. / Ctrl+, — верхній / нижній індекс\nDelete — видалити\nСтрілки — рух об’єкта\nF5 / Shift+F5 — показ / показ із панеллю доповідача\n\nУ показі:\n← / → або пробіл — назад / далі\nL — лазерна вказівка\nD — перо, 1–5 — його колір\nE — гумка, Shift+E — стерти все на слайді\nP — режим доповідача, N — нотатки\nEsc — вимкнути засіб або закінчити показ');
 }
 
 function showModal({ title, text = '', bodyNode = null, confirmText = 'Гаразд', cancelText = 'Скасувати', icon = 'oi oi-info', onConfirm = null, onMount = null, onClose = null, showCancel = true }) {

@@ -1,6 +1,6 @@
 import { DEFAULT_IMAGE_STYLE, DEFAULT_LAYOUT, DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, DEFAULT_THEME, DEFAULT_TRANSITION, ELEMENT_ACTION_KINDS, FONT_FAMILY_KEYS, IMAGE_FIT_MODES, LAYOUT_KEYS, LIMITS, LIST_TYPES, SCHEMA_VERSION, SHAPE_TYPES, TEXT_ALIGNMENTS, TEXT_MODEL_VERSION, TEXT_SHAPE_TYPES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_TYPES } from './constants.js';
 import { clamp } from './utils.js';
-import { normalizeAnimation, normalizeSlideAnimations } from './animations.js';
+import { normalizeAnimations, normalizeSlideAnimations } from './animations.js';
 import { normalizeChart } from './chart-element.js';
 import { normalizeTable, TABLE_LIMITS } from './table-element.js';
 import { normalizeScripts } from './text-scripts.js';
@@ -179,7 +179,7 @@ export function normalizeElement(element, index, { trusted = false } = {}) {
     link: normalizeLink(element?.link),
     action: normalizeAction(element?.action),
     startHidden: element?.startHidden === true,
-    animation: normalizeAnimation(element?.animation),
+    animations: normalizeAnimations(element),
     groupId: typeof element?.groupId === 'string' && element.groupId ? element.groupId.slice(0, 64) : null,
     alt: type === 'image' && typeof element?.alt === 'string' ? clampText(element.alt) : '',
     crop: type === 'image' ? normalizeCrop(element?.crop) : null,
