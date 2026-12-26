@@ -523,6 +523,19 @@ ol.text-element {
   white-space: pre-wrap;
 }
 
+/* Індекс не розсуває рядки: висоту рядка задає лише основний текст. vertical-align лишаємо
+   штатним: за ним queryCommandState розпізнає індекс біля каретки. */
+:is(.text-element, .shape-text-element, .slide-text-snapshot) :is(sup, sub) {
+  font-size: .65em;
+  line-height: 0;
+}
+
+.tb-glyph {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
 .image-element {
   width: 100%;
   height: 100%;
@@ -605,7 +618,9 @@ ol.text-element {
   width: 76%;
   height: 76%;
   display: flex;
-  align-items: center;
+  /* Стовпець на всю ширину: інакше короткий напис стояв би посередині за будь-якого вирівнювання. */
+  flex-direction: column;
+  align-items: stretch;
   justify-content: center;
   overflow: hidden;
 }
@@ -1086,6 +1101,189 @@ ol.shape-text-element {
   color: #dc2626;
 }
 
+/* Пошук і заміна. Вікно не затемнює слайд: підсвітка збігів має лишатися видимою. */
+.modal-overlay.find-overlay {
+  background: transparent;
+  place-items: start end;
+  justify-content: end;
+  padding: 4.5rem 1rem 1rem;
+}
+
+.modal-overlay.find-overlay.find-away {
+  justify-content: start;
+}
+
+.find-box {
+  max-width: 380px;
+  padding: 1.5rem;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+}
+
+.find-box .modal-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .9rem;
+  font-size: 1.1rem;
+}
+
+.find-box .modal-title i {
+  color: var(--accent);
+}
+
+.find-fields {
+  display: grid;
+  gap: .6rem;
+  margin-bottom: .35rem;
+}
+
+.find-field {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.find-field input {
+  width: 100%;
+  min-width: 0;
+  padding: .48rem .65rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--office-radius-sm);
+  font-size: .9rem;
+  font-weight: 400;
+}
+
+.find-field input:focus {
+  border-color: var(--accent);
+}
+
+.find-option {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .85rem;
+}
+
+.find-status {
+  min-height: 1.3em;
+  margin: .2rem 0 .4rem;
+  font-size: .85rem;
+}
+
+.find-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .55rem;
+  padding-top: 0;
+}
+
+.find-actions button {
+  padding: .48rem 1.15rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--office-radius-sm);
+  background: #f1f5f9;
+  color: var(--slate-2);
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.find-actions button:hover {
+  background: var(--border);
+}
+
+.find-actions .btn-primary,
+.find-actions .btn-primary:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.find-actions .btn-primary:hover {
+  filter: brightness(1.07);
+}
+
+.notes-field.find-notes-current {
+  outline: 2px solid #f59e0b;
+  outline-offset: -1px;
+}
+
+::highlight(art-find) {
+  background-color: #fde68a;
+  color: #111827;
+}
+
+::highlight(art-find-current) {
+  background-color: #f59e0b;
+  color: #111827;
+}
+
+/* На малих екранах вікно стискається до краю, щоб слайд лишався видимим. */
+@media (max-width: 640px), (max-height: 420px) {
+  #modalFind {
+    place-items: end center;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  #modalFind .find-box {
+    padding: 10px 12px;
+  }
+
+  #modalFind .modal-title {
+    margin-bottom: .4rem;
+    font-size: .95rem;
+  }
+
+  #modalFind .find-fields {
+    grid-template-columns: 1fr 1fr;
+    gap: .2rem .5rem;
+    margin-bottom: 0;
+  }
+
+  #modalFind .find-option {
+    grid-column: 1 / -1;
+  }
+
+  #modalFind.find-away {
+    place-items: start center;
+  }
+
+  #modalFind .find-actions {
+    gap: .4rem;
+  }
+
+  #modalFind .find-actions button {
+    padding-inline: .5rem;
+  }
+}
+
+@media (max-height: 420px) {
+  #modalFind {
+    place-items: center end;
+    justify-content: end;
+  }
+
+  #modalFind.find-away {
+    place-items: center start;
+    justify-content: start;
+  }
+
+  #modalFind .find-box {
+    width: min(300px, 100%);
+  }
+}
+
+@media (pointer: coarse) {
+  .find-field input,
+  .find-option,
+  .find-actions button {
+    min-height: 40px;
+  }
+}
+
 /* Список втрат перед заміною презентації імпортом PPTX. */
 .import-loss-list {
   display: grid;
@@ -1338,6 +1536,7 @@ ol.shape-text-element {
   width: 100%;
   height: 100%;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: 2rem 4rem;
 }
@@ -1700,12 +1899,6 @@ ol.shape-text-element {
   display: block;
   font-size: .76rem;
   color: var(--slate-3);
-}
-
-@media (max-width: 1240px) {
-  .present-overlay.presenter-mode .present-stage {
-    --present-stage-scale: .72;
-  }
 }
 
 @media (max-width: 980px) {
@@ -2351,5 +2544,12 @@ ol.shape-text-element {
 
   .print-slide + .print-slide {
     break-before: page;
+  }
+}
+
+/* На ноутбуці ряд має вміститися без прокручування: ці команди є в меню, а поворот — ще й на рамці. */
+@media (min-width: 1200px) and (max-width: 1500px) {
+  .toolbar :is([data-action="insert-triangle"], [data-action="rotate-left"], [data-action="rotate-right"], [data-action="duplicate-element"]) {
+    display: none;
   }
 }

@@ -4,6 +4,7 @@ import { state } from './state.js';
 import { $$ } from './utils.js';
 
 let draggedSlideId = null;
+let revealedSlide = '';
 
 export function renderSlideList({
   host,
@@ -15,7 +16,7 @@ export function renderSlideList({
   renderWorkspace,
   setStatusRight
 }) {
-  const scrollLeft = host.scrollLeft;
+  const { scrollLeft, scrollTop } = host;
   host.innerHTML = '';
   state.slides.forEach((slide, index) => {
     const card = document.createElement('div');
@@ -103,6 +104,22 @@ export function renderSlideList({
     host.appendChild(card);
   });
   revealActiveInStrip(host, scrollLeft);
+  revealActiveInColumn(host, scrollTop);
+}
+
+// У стовпці прокручуємо лише після переходу чи переміщення, щоб не смикати список під час редагування.
+function revealActiveInColumn(host, scrollTop) {
+  if (host.scrollHeight <= host.clientHeight) return;
+  host.scrollTop = scrollTop;
+  const current = `${state.slides.findIndex(slide => slide.id === state.currentSlideId)}:${state.currentSlideId}`;
+  if (current === revealedSlide) return;
+  const card = host.querySelector('.slide-card.active');
+  if (!card) return;
+  revealedSlide = current;
+  const area = host.getBoundingClientRect();
+  const box = card.getBoundingClientRect();
+  if (box.bottom > area.bottom) host.scrollTop += box.bottom - area.bottom + 6;
+  else if (box.top < area.top) host.scrollTop += box.top - area.top - 6;
 }
 
 // На телефоні список — горизонтальна смуга: вибраний слайд разом із кнопками має бути видно.

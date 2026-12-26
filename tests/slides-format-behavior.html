@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Slides text format and layouts smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="slidesFrame" src="../slides/index.html" title="ПЛЮС Слайди"></iframe>
+  <script type="module">
+    const result = document.getElementById('result');
+    const frame = document.getElementById('slidesFrame');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await wait(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+
+    async function runModel() {
+      const { parsePresentationText } = await import('../slides/js/project.js');
+      const { spliceElementText, scriptRuns, normalizeScripts } = await import('../slides/js/text-scripts.js');
+      const { createTextContainer, readTextContainer, setTextContainerContent } = await import('../slides/js/text-list.js');
+      const { createSlideSnapshot, createThumbSnapshot } = await import('../slides/js/export.js');
+      const { applyLayoutToSlide } = await import('../slides/js/presentation-design.js');
+      const { LAYOUTS } = await import('../slides/js/constants.js');
+      const { buildPptxPresentation, loadPptxLibrary, createPptxBlob } = await import('../slides/js/pptx-export.js');
+      const { importPptxArrayBuffer } = await import('../slides/js/pptx-import.js');
+
+      const water = [{ start: 1, end: 2, type: 'sub' }];
+      check('scripts reject bad, overlapping and out-of-range items', normalizeScripts([
+        { start: 1, end: 2, type: 'sub' }, { start: 1, end: 3, type: 'super' }, { start: 2.5, end: 3, type: 'super' },
+        { start: 0, end: 1, type: 'url(x)' }, null, { start: 9, end: 99, type: 'super' }
+      ], 'H2O'), [{ start: 1, end: 2, type: 'sub' }, { start: 2, end: 3, type: 'super' }]);
+      check('scripts do not cover line breaks', normalizeScripts([{ start: 0, end: 5, type: 'super' }], 'ab\ncd'),
+        [{ start: 0, end: 2, type: 'super' }, { start: 3, end: 5, type: 'super' }]);
+      check('runs cover the whole text', scriptRuns('H2O', water).map(run => `${run.text}:${run.type}`), ['H:null', '2:sub', 'O:null']);
+      const splice = { content: 'x2 + y2', scripts: [{ start: 1, end: 2, type: 'super' }, { start: 6, end: 7, type: 'super' }] };
+      spliceElementText(splice, 1, 2, '10');
+      check('replacing a character keeps its script and moves the next ones', splice,
+        { content: 'x10 + y2', scripts: [{ start: 1, end: 3, type: 'super' }, { start: 7, end: 8, type: 'super' }] });
+
+      const box = (id, content, extra = {}) => ({ id, type: 'text', content, isPlaceholder: false, x: 50, y: 50, w: 400, h: 90, ...extra });
+      const source = { slides: [{ id: 's1', background: '#ffffff', elements: [
+        box('water', 'H2O', { scripts: water, style: { strike: true, underline: true, align: 'justify' } }),
+        box('lines', 'm2\n\nкм2', { y: 160, scripts: [{ start: 1, end: 2, type: 'super' }, { start: 6, end: 7, type: 'super' }] }),
+        box('list', 'CO2\nO2', { y: 260, style: { listType: 'number' }, scripts: [{ start: 2, end: 3, type: 'sub' }, { start: 5, end: 6, type: 'sub' }] }),
+        { id: 'shape', type: 'shape', shape: 'rect', content: 'x2', isPlaceholder: false, x: 500, y: 60, w: 200, h: 150, scripts: [{ start: 1, end: 2, type: 'super' }], style: { strike: true, align: 'justify' } },
+        box('bad', 'звичайний', { y: 400, scripts: 'x', style: { strike: 0, align: 'url(x)' } })
+      ] }] };
+      const project = parsePresentationText(JSON.stringify(source));
+      const reopened = parsePresentationText(JSON.stringify(project));
+      check('project round trip keeps the new formatting', reopened.slides, project.slides);
+      const get = (deck, id) => deck.slides[0].elements.find(item => item.id === id);
+      check('project keeps scripts, strike and justify', [get(reopened, 'water').scripts, get(reopened, 'water').style.strike, get(reopened, 'water').style.align], [water, true, 'justify']);
+      check('project cleans wrong values', [get(project, 'bad').scripts, get(project, 'bad').style.strike, get(project, 'bad').style.align], [[], false, 'left']);
+
+      project.slides[0].elements.forEach(element => {
+        const node = createTextContainer(element.style.listType);
+        if (element.type === 'shape') node.className = 'shape-text-element';
+        setTextContainerContent(node, element.content, element.style.listType, element.scripts);
+        check(`editor DOM reads back the same text: ${element.id}`, readTextContainer(node, element.style.listType), { content: element.content, scripts: element.scripts });
+      });
+      const typed = document.createElement('div');
+      const line = (tag, ...nodes) => { const node = document.createElement(tag); node.append(...nodes); return node; };
+      typed.append('перший', line('div', 'другий'), line('div', document.createElement('br')), line('div', 'x', line('sup', '2')));
+      check('lines typed with Enter are not glued together', readTextContainer(typed), { content: 'перший\nдругий\n\nx2', scripts: [{ start: 16, end: 17, type: 'super' }] });
+
+      for (const [name, snapshot] of [['show, print and PDF', createSlideSnapshot(project.slides[0])], ['thumbnail', createThumbSnapshot(project.slides[0])]]) {
+        document.body.append(snapshot);
+        const text = snapshot.querySelector('.slide-text-snapshot');
+        check(`${name}: scripts, strike and justify are drawn`, [snapshot.querySelectorAll('sub').length, snapshot.querySelectorAll('sup').length,
+          getComputedStyle(text).textDecorationLine, getComputedStyle(text).textAlign], [3, 3, 'underline line-through', 'justify']);
+        const label = snapshot.querySelector('.shape-text-element');
+        check(`${name}: shape text stays on one line`, [label.children.length, label.textContent], [1, 'x2']);
+        snapshot.remove();
+      }
+
+      await loadPptxLibrary();
+      const built = buildPptxPresentation('Формат', project.slides, window.PptxGenJS);
+      check('PPTX warns only about the list', built.report.warnings.length, 1);
+      const blob = await createPptxBlob(built.presentation, built.report.animations);
+      const imported = await importPptxArrayBuffer(await blob.arrayBuffer(), { fileName: 'a.pptx' });
+      const back = imported.presentation.slides[0].elements;
+      check('PPTX round trip keeps the text', back.map(item => item.content), ['H2O', 'm2\n\nкм2', '1. CO2\n2. O2', 'x2', 'звичайний']);
+      check('PPTX round trip keeps scripts', back.map(item => item.scripts), [water, get(project, 'lines').scripts,
+        [{ start: 5, end: 6, type: 'sub' }, { start: 11, end: 12, type: 'sub' }], [{ start: 1, end: 2, type: 'super' }], []]);
+      check('PPTX round trip keeps strike', back.map(item => item.style.strike), [true, false, false, true, false]);
+      check('PPTX round trip keeps underline and justify', [back[0].style.underline, back[0].style.align, back[3].style.align, back[1].style.align], [true, 'justify', 'justify', 'left']);
+      check('scripts are not reported as mixed formatting', imported.report.warnings, []);
+
+      // Посилання разом з індексами: зв'язок без номера робить увесь файл непридатним для PowerPoint.
+      const linked = parsePresentationText(JSON.stringify({ slides: [{ id: 'a', background: '#ffffff', elements: [
+        box('url', 'x2 y', { scripts: water, link: { kind: 'url', href: 'https://example.com/' } }),
+        { ...box('jump', 'x2', { y: 200, scripts: water, link: { kind: 'slide', slideId: 'b' } }), type: 'shape', shape: 'rect' }
+      ] }, { id: 'b', background: '#ffffff', elements: [box('end', 'кінець')] }] }));
+      const linkedBuild = buildPptxPresentation('Посилання', linked.slides, window.PptxGenJS);
+      const linkedBuffer = await (await createPptxBlob(linkedBuild.presentation, linkedBuild.report.animations)).arrayBuffer();
+      const linkedXml = await (await window.JSZip.loadAsync(linkedBuffer)).file('ppt/slides/slide1.xml').async('string');
+      check('links with scripts get real relationships', [/r:id="rId\d+"/.test(linkedXml), linkedXml.includes('undefined')], [true, false]);
+      const linkedBack = (await importPptxArrayBuffer(linkedBuffer, { fileName: 'b.pptx' })).presentation.slides[0].elements;
+      check('a link does not break scripts in the round trip', linkedBack.map(item => [item.content, item.scripts.length]), [['x2 y', 1], ['x2', 1]]);
+
+      const pasted = line('div', 'Z', line('p', 'x'), line('p', 'b'));
+      pasted.childNodes[1].append(Object.assign(document.createElement('span'), { textContent: '2', style: 'vertical-align: super' }));
+      pasted.childNodes[0].after('\n');
+      check('pasted blocks and CSS scripts are read as shown', readTextContainer(pasted), { content: 'Z\nx2\nb', scripts: [{ start: 3, end: 4, type: 'super' }] });
+      const flood = 'я'.repeat(20000);
+      const started = performance.now();
+      normalizeScripts(new Array(20000).fill({ start: 0, end: 20000, type: 'super' }), flood);
+      check('thousands of overlapping ranges do not freeze the editor', performance.now() - started < 300);
+
+      // Макети: заповнене не губиться, поле на своєму місці переходить на нове, пересунуте лишається.
+      check('there are eight layouts with unique keys', new Set(LAYOUTS.map(layout => layout.key)).size, 8);
+      const slide = { id: 'l', layout: 'blank', elements: [] };
+      const fill = (type, index, content) => Object.assign(slide.elements.filter(item => item.placeholderType === type)[index], { content, isPlaceholder: false, scripts: [] });
+      const place = content => { const item = slide.elements.find(element => element.content === content); return item && [item.x, item.y, item.w, item.h]; };
+      const slot = (key, type, index = 0) => { const item = LAYOUTS.find(layout => layout.key === key).slots.filter(entry => entry.type === type)[index]; return [item.x, item.y, item.w, item.h]; };
+      applyLayoutToSlide(slide, 'two-content');
+      fill('title', 0, 'Тема');
+      fill('body', 1, 'Права');
+      applyLayoutToSlide(slide, 'comparison');
+      check('comparison puts filled fields into its places', [place('Тема'), place('Права')], [slot('comparison', 'title'), slot('comparison', 'body', 1)]);
+      check('comparison adds only the missing fields', slide.elements.map(item => `${item.placeholderType}:${item.isPlaceholder}`).sort(), ['body:false', 'body:true', 'subtitle:true', 'subtitle:true', 'title:false']);
+      check('default formatting follows the layout', slide.elements.find(item => item.content === 'Права').style.fontSize, 24);
+      applyLayoutToSlide(slide, 'comparison');
+      check('applying the same layout again changes nothing', [place('Права'), slide.elements.length], [slot('comparison', 'body', 1), 5]);
+      fill('subtitle', 0, 'Моє');
+      slide.elements.find(item => item.content === 'Моє').x += 40;
+      const moved = place('Моє');
+      for (const key of ['section', 'title-only', 'title-image', 'blank', 'comparison']) applyLayoutToSlide(slide, key);
+      check('no layout loses content', ['Тема', 'Права', 'Моє'].every(text => slide.elements.filter(item => item.content === text).length === 1));
+      check('a field moved by hand stays where it is', place('Моє'), moved);
+      const crossing = [];
+      for (const from of LAYOUTS) for (const to of LAYOUTS) {
+        const full = { id: 'f', layout: 'blank', elements: [] };
+        applyLayoutToSlide(full, from.key);
+        full.elements.forEach((item, index) => Object.assign(item, { content: `${index}`, isPlaceholder: false }));
+        applyLayoutToSlide(full, to.key);
+        const items = full.elements.filter(item => !item.isPlaceholder);
+        if (items.some((a, index) => items.slice(index + 1).some(b => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h))) crossing.push(`${from.key} > ${to.key}`);
+      }
+      check('no layout change puts filled fields over each other', crossing, []);
+      const deck = parsePresentationText(JSON.stringify({ slides: ['comparison', 'section', 'title-only'].map(layout => ({ id: layout, layout, elements: [] })) }));
+      check('new layout names survive saving', deck.slides.map(item => item.layout), ['comparison', 'section', 'title-only']);
+    }
+
+    async function runEditor() {
+      await waitFor(() => frame.contentDocument.querySelector('#stage .stage-element'), 'Slides boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const $ = selector => doc.querySelector(selector);
+      const click = action => $(`[data-action="${action}"]`).click();
+      // Стан редактора ззовні не видно, тому читаємо те, що пішло б у файл.
+      const originalSave = win.OfficeShell.saveFile;
+      const model = async () => {
+        let blob = null;
+        win.OfficeShell.saveFile = async options => { blob = options.create(); return 'saved'; };
+        click('save-project');
+        win.OfficeShell.saveFile = originalSave;
+        const deck = JSON.parse(await blob.text());
+        return deck.slides.find(item => item.id === deck.currentSlideId);
+      };
+      const last = async () => (await model()).elements.at(-1);
+      const look = async () => { const item = await last(); return [item.content, item.scripts, item.style.strike, item.style.align]; };
+      const node = () => $('#stage .stage-element.selected') || [...doc.querySelectorAll('#stage .stage-element')].at(-1);
+
+      click('insert-rect');
+      // Під час перетягування браузер віддає dblclick рамці об'єкта, а не напису всередині.
+      node().dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      const label = node().querySelector('.text-element');
+      check('double click on the frame opens the shape text', [doc.activeElement === label, label.isContentEditable], [true, true]);
+      doc.execCommand('insertText', false, 'x2');
+      win.getSelection().modify('extend', 'backward', 'character');
+      const sup = [{ start: 1, end: 2, type: 'super' }];
+      const sub = [{ start: 1, end: 2, type: 'sub' }];
+      click('superscript');
+      check('superscript changes only the selected characters', await look(), ['x2', sup, false, 'center']);
+      check('the toolbar shows the script near the caret', ['superscript', 'subscript'].map(name => $(`[data-action="${name}"]`).classList.contains('active')), [true, false]);
+      click('subscript');
+      check('subscript replaces superscript', await look(), ['x2', sub, false, 'center']);
+      click('undo');
+      check('undo takes back one script command', await look(), ['x2', sup, false, 'center']);
+      click('undo');
+      check('typing and the script command are separate steps', await look(), ['x2', [], false, 'center']);
+      click('undo');
+      check('the next undo returns the text typed before', (await last()).isPlaceholder, true);
+      click('redo');
+
+      click('strike');
+      click('align-justify');
+      check('strike and justify change the model', await look(), ['x2', [], true, 'justify']);
+      check('the toolbar shows strike and justify', ['strike', 'align-justify'].every(name => $(`[data-action="${name}"]`).classList.contains('active')));
+      const drawn = win.getComputedStyle(node().querySelector('.text-element'));
+      check('the stage draws them', [drawn.textDecorationLine, drawn.textAlign], ['line-through', 'justify']);
+      click('undo');
+      check('undo returns the alignment only', await look(), ['x2', [], true, 'center']);
+      click('subscript');
+      const whole = [{ start: 0, end: 2, type: 'sub' }];
+      check('without a caret the script covers the whole text', await look(), ['x2', whole, true, 'center']);
+      click('duplicate-element');
+      check('a copy keeps the formatting', await look(), ['x2', whole, true, 'center']);
+
+      click('new-slide');
+      const state = async () => { const slide = await model(); return [slide.layout, slide.elements.length]; };
+      for (const [key, name, slots] of [['comparison', 'Порівняння', 5], ['section', 'Заголовок розділу', 2], ['title-only', 'Лише заголовок', 1]]) {
+        const previous = await state();
+        const apply = () => { click('show-layouts'); $(`.layout-card[data-layout="${key}"]`).click(); };
+        apply();
+        check(`layout «${name}» is applied`, await state(), [key, slots]);
+        click('undo');
+        check(`layout «${name}» is one undo step`, await state(), previous);
+        click('show-layouts');
+        check(`layout «${name}» is named in the picker`, $(`.layout-card[data-layout="${key}"] .layout-name`).textContent, name);
+        $(`.layout-card[data-layout="${key}"]`).click();
+      }
+
+      // Індекс у порожньому полі макета, набір і Undo: підказка має лишитися підказкою.
+      click('new-slide');
+      const hint = $('#stage .text-element');
+      const hintId = hint.closest('.stage-element').dataset.id;
+      hint.focus();
+      click('superscript');
+      doc.execCommand('insertText', false, '2');
+      check('a script starts an empty field', await (async () => { const item = (await model()).elements.find(entry => entry.id === hintId); return [item.content, item.scripts.length]; })(), ['2', 1]);
+      click('undo');
+      check('undo brings the prompt back', (await model()).elements.find(entry => entry.id === hintId).isPlaceholder, true);
+
+      const shows = [];
+      for (const [width, height] of [[375, 812], [740, 360], [1024, 768]]) {
+        frame.style.width = `${width}px`;
+        frame.style.height = `${height}px`;
+        await waitFor(() => win.innerWidth === width && win.innerHeight === height, 'frame size');
+        click('present');
+        const box = $('#presentStageWrap .present-stage').getBoundingClientRect();
+        shows.push(box.width > width * .6 && box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height);
+        $('#presentClose').click();
+      }
+      check('the show fits the whole slide on narrow and low screens', shows, [true, true, true]);
+    }
+
+    (async () => { await runModel(); await runEditor(); })().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.slidesFormat = 'passed';
+    }).catch(error => {
+      document.body.dataset.slidesFormat = 'failed';
+      result.textContent += `\n${checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}`).join('\n')}\nERROR ${error.message}`;
+    });
+  </script>
+</body>
+</html>

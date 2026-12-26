@@ -2,6 +2,7 @@ import { STAGE_HEIGHT, STAGE_WIDTH } from './constants.js';
 import { normalizeChart } from './chart-element.js';
 import { normalizeTable } from './table-element.js';
 import { buildAnimationTimeline, timingXml } from './animations.js';
+import { scriptRuns } from './text-scripts.js';
 
 const PPTX_WIDTH = 13.333;
 const PPTX_HEIGHT = 7.5;
@@ -93,11 +94,29 @@ function hyperlink(link, slideNumberById) {
 
 function textValue(element, report) {
   const value = element.isPlaceholder ? '' : String(element.content || '');
-  if (!value || element.style?.listType === 'none') return value;
-  report.warnings.add('Маркеровані й нумеровані списки експортовано як звичайний текст із префіксами.');
-  return value.split('\n').map((line, index) =>
-    element.style.listType === 'number' ? `${index + 1}. ${line}` : `• ${line}`
-  ).join('\n');
+  if (!value) return value;
+  const list = element.style?.listType || 'none';
+  if (list !== 'none') report.warnings.add('Маркеровані й нумеровані списки експортовано як звичайний текст із префіксами.');
+  const prefix = index => (list === 'number' ? `${index + 1}. ` : list === 'bullet' ? '• ' : '');
+  const lines = value.split('\n');
+  if (!element.scripts?.length) return lines.map((line, index) => prefix(index) + line).join('\n');
+  // Індекси живуть лише в окремих runs; кінець рядка позначає останній run рядка.
+  let position = 0;
+  return lines.flatMap((line, index) => {
+    const runs = scriptRuns(value, element.scripts, position, position + line.length)
+      .map(run => ({ text: run.text, options: { superscript: run.type === 'super', subscript: run.type === 'sub' } }));
+    position += line.length + 1;
+    if (prefix(index) || !runs.length) runs.unshift({ text: prefix(index), options: {} });
+    runs[runs.length - 1].options.breakLine = index < lines.length - 1;
+    return runs;
+  });
+}
+
+// Для тексту з кількох runs PptxGenJS реєструє посилання лише з їхніх параметрів. Об'єкт спільний,
+// щоб номер зв'язку отримала й рамка: інакше у файлі лишається rIdundefined і PowerPoint його не відкриває.
+function linkRuns(value, options) {
+  if (Array.isArray(value) && options.hyperlink) value.forEach(run => { run.options.hyperlink = options.hyperlink; });
+  return options;
 }
 
 function textOptions(element, slideNumberById, report) {
@@ -111,6 +130,7 @@ function textOptions(element, slideNumberById, report) {
     bold: !!style.bold,
     italic: !!style.italic,
     underline: !!style.underline,
+    strike: !!style.strike,
     align: style.align || 'left',
     valign: 'top',
     margin: 0.08,
@@ -154,7 +174,7 @@ function addText(slide, element, slideNumberById, report) {
     report.skippedPlaceholders += element.isPlaceholder ? 1 : 0;
     return;
   }
-  slide.addText(value, textOptions(element, slideNumberById, report));
+  slide.addText(value, linkRuns(value, textOptions(element, slideNumberById, report)));
   report.exportedElements += 1;
 }
 
@@ -163,7 +183,7 @@ function addShape(slide, element, pptx, slideNumberById, report) {
   const value = textValue(element, report);
   if (value && !['line', 'arrow'].includes(element.shape)) {
     slide.addText(value, {
-      ...textOptions(element, slideNumberById, report),
+      ...linkRuns(value, textOptions(element, slideNumberById, report)),
       shape: shapeType(pptx, element.shape),
       fill: options.fill,
       line: options.line,

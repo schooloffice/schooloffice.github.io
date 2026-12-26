@@ -65,7 +65,3 @@ export function readFileAsDataURL(file) {
     reader.readAsDataURL(file);
   });
 }
-
-export function getTextFromContentEditable(node) {
-  return (node?.textContent || '').replace(/\r/g, '');
-}

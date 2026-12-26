@@ -1,8 +1,9 @@
-import { DEFAULT_IMAGE_STYLE, DEFAULT_LAYOUT, DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, DEFAULT_THEME, DEFAULT_TRANSITION, ELEMENT_ACTION_KINDS, FONT_FAMILY_KEYS, IMAGE_FIT_MODES, LAYOUT_KEYS, LIMITS, LIST_TYPES, SCHEMA_VERSION, SHAPE_TYPES, TEXT_MODEL_VERSION, TEXT_SHAPE_TYPES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_TYPES } from './constants.js';
+import { DEFAULT_IMAGE_STYLE, DEFAULT_LAYOUT, DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, DEFAULT_THEME, DEFAULT_TRANSITION, ELEMENT_ACTION_KINDS, FONT_FAMILY_KEYS, IMAGE_FIT_MODES, LAYOUT_KEYS, LIMITS, LIST_TYPES, SCHEMA_VERSION, SHAPE_TYPES, TEXT_ALIGNMENTS, TEXT_MODEL_VERSION, TEXT_SHAPE_TYPES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_TYPES } from './constants.js';
 import { clamp } from './utils.js';
 import { normalizeAnimation, normalizeSlideAnimations } from './animations.js';
 import { normalizeChart } from './chart-element.js';
 import { normalizeTable, TABLE_LIMITS } from './table-element.js';
+import { normalizeScripts } from './text-scripts.js';
 
 const DEFAULT_PRESENTATION_NAME = 'моя презентація';
 
@@ -52,7 +53,6 @@ const SAFE_NAMED_COLORS = new Set([
   'salmon', 'khaki', 'violet', 'indigo', 'turquoise', 'crimson', 'tomato', 'wheat',
   'aqua', 'fuchsia'
 ]);
-const ALIGNMENTS = ['left', 'center', 'right'];
 
 function sanitizeColor(value, fallback) {
   if (typeof value !== 'string') return fallback;
@@ -172,6 +172,7 @@ export function normalizeElement(element, index, { trusted = false } = {}) {
     z: Number.isFinite(element?.z) ? clamp(element.z, 0, LIMITS.MAX_ELEMENTS_PER_SLIDE + 1) : index + 1,
     rotation: Number.isFinite(element?.rotation) ? ((element.rotation % 360) + 360) % 360 : 0,
     content,
+    scripts: supportsText && !isPlaceholder ? normalizeScripts(element?.scripts, content) : [],
     placeholder,
     isPlaceholder,
     placeholderType: normalizePlaceholderType(element?.placeholderType, type),
@@ -269,10 +270,11 @@ function normalizeStyle(style) {
   merged.fill = sanitizeColor(merged.fill, DEFAULT_SHAPE_STYLE.fill);
   merged.stroke = sanitizeColor(merged.stroke, DEFAULT_SHAPE_STYLE.stroke);
   // align вставляється у CSS-селектор у renderToolbarState — суворий allowlist.
-  merged.align = ALIGNMENTS.includes(merged.align) ? merged.align : 'left';
+  merged.align = TEXT_ALIGNMENTS.includes(merged.align) ? merged.align : 'left';
   merged.bold = !!merged.bold;
   merged.italic = !!merged.italic;
   merged.underline = !!merged.underline;
+  merged.strike = !!merged.strike;
   merged.fontSize = Number.isFinite(merged.fontSize) ? clamp(merged.fontSize, 4, 400) : DEFAULT_TEXT_STYLE.fontSize;
   merged.fontFamily = FONT_FAMILY_KEYS.includes(merged.fontFamily) ? merged.fontFamily : DEFAULT_TEXT_STYLE.fontFamily;
   // Інтервал — будь-яке число у діапазоні поля (0.8–3), не лише старі пресети,

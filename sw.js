@@ -1,6 +1,6 @@
 // Кінець версії — відбиток усіх файлів прекешу й цього файлу. Після їх зміни запустіть
 // tests/update-cache-version.ps1: без нової версії учні лишилися б на старих файлах.
-const CACHE_VERSION = 'office-plus-v87-0f828b53';
+const CACHE_VERSION = 'office-plus-v87-e274ee0a';
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_STATUS_CACHE = `${CACHE_VERSION}-offline-status`;
 const OFFLINE_STATUS_URL = new URL('./__offline_status__', self.registration.scope).href;
@@ -96,7 +96,10 @@ const ALL_LOCAL_ASSETS = [
   './slides/js/slide-list.js',
   './slides/js/stage-interactions.js',
   './slides/js/stage-renderer.js',
+  './slides/js/text-find.js',
+  './slides/js/find-dialog.js',
   './slides/js/text-list.js',
+  './slides/js/text-scripts.js',
   './slides/js/table-controller.js',
   './slides/js/table-element.js',
   './slides/js/state.js',

@@ -584,6 +584,8 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-behavior.html" 'data-slides-behavior="passed"' 'Slides behavior smoke'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/slides-domain-behavior.html" 'data-slides-domain="passed"' 'Slides domain smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-animation-behavior.html" 'data-slides-animation="passed"' 'Slides animation smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-format-behavior.html" 'data-slides-format="passed"' 'Slides text format smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-find-behavior.html" 'data-slides-find="passed"' 'Slides find smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-pptx-import-behavior.html" 'data-slides-pptx-import="passed"' 'Slides PPTX import pilot smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/paint-behavior.html" 'data-paint-behavior="passed"' 'Paint behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/paint-layers-behavior.html" 'data-paint-layers="passed"' 'Paint layers smoke'

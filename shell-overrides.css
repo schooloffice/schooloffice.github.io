@@ -992,3 +992,395 @@ body[data-office-service="tables"] .office-toolbar .tb-chip {
 .properties-panel input[type="range"] {
   accent-color: var(--office-accent);
 }
+
+/* Телефон боком: висоти обмаль, тож шапка й меню діляться рядком, а список слайдів і масштаб стоять
+   збоку. Нижня межа ширини — щоб книжковий телефон із відкритою клавіатурою сюди не потрапив. */
+@media (min-width: 480px) and (max-height: 420px) {
+  body[data-office-service="slides"] {
+    --slides-low-bar: 41px;
+    --slides-low-toolbar: 43px;
+    --slides-low-side: 45px;
+    --slides-low-notes: clamp(140px, 26vw, 240px);
+    display: grid;
+    grid-template-rows: var(--slides-low-bar) var(--slides-low-toolbar) minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) var(--slides-low-side);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  body[data-office-service="slides"] > .office-header {
+    grid-area: 1 / 1;
+    height: 100%;
+    min-height: 0;
+    padding: 0 .35rem;
+  }
+
+  body[data-office-service="slides"] > .office-header :is(.header-left, .file-name-wrap) {
+    gap: .25rem;
+  }
+
+  /* Лишається плитка з іконкою: назва редактора є в заголовку вкладки. */
+  body[data-office-service="slides"] > .office-header .app-logo {
+    gap: 0;
+    font-size: 0;
+  }
+
+  body[data-office-service="slides"] > .office-header :is(#fileName, .filename-input) {
+    min-width: 0;
+    max-width: clamp(84px, 16vw, 150px);
+  }
+
+  body[data-office-service="slides"] > .office-header .office-save-state {
+    display: none;
+  }
+
+  body[data-office-service="slides"] > .office-header .file-name-wrap:has(.office-save-state[data-state="unsaved"]) #dirtyDot {
+    display: inline-block !important;
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #fde68a;
+    opacity: 1 !important;
+  }
+
+  body[data-office-service="slides"] > .office-menubar {
+    grid-area: 1 / 2 / auto / -1;
+    height: 100%;
+    min-height: 0;
+  }
+
+  body[data-office-service="slides"] > .office-toolbar {
+    grid-area: 2 / 1 / auto / -1;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    padding-block: 1px;
+  }
+
+  body[data-office-service="slides"] > .app-shell {
+    grid-area: 3 / 1 / auto / 3;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
+    height: auto;
+    min-height: 0;
+  }
+
+  body[data-office-service="slides"] .slides-sidebar {
+    flex-direction: column;
+    align-items: stretch;
+    width: 102px;
+    max-height: none;
+    border-right: 1px solid var(--border);
+    border-bottom: 0;
+  }
+
+  body[data-office-service="slides"] .sidebar-head {
+    display: none;
+  }
+
+  body[data-office-service="slides"] .slide-list {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 0;
+    padding: 4px;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+
+  body[data-office-service="slides"] .slide-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Кнопки не вміщуються поверх малої мініатюри, тож і з мишею їх має лише вибраний слайд — під нею. */
+  body[data-office-service="slides"] .slide-list .slide-card {
+    display: block;
+    flex: 0 0 auto;
+    padding: 4px;
+  }
+
+  body[data-office-service="slides"] .slide-list .slide-card.active {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 2px;
+  }
+
+  body[data-office-service="slides"] .slide-list .slide-card .slide-thumb-button {
+    flex: none;
+  }
+
+  body[data-office-service="slides"] .slide-list .slide-card .slide-card-head {
+    position: static;
+    display: block;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: none;
+    pointer-events: auto;
+  }
+
+  body[data-office-service="slides"] .slide-list .slide-card-title-wrap {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    z-index: 3;
+    padding: 0 .3rem;
+    border-radius: var(--office-radius-sm);
+    background: rgba(255, 255, 255, .96);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, .25);
+    pointer-events: none;
+  }
+
+  body[data-office-service="slides"] .slide-list :is(.slide-card-title-word, .slide-drag-handle, .slide-card:not(.active) .slide-card-actions) {
+    display: none;
+  }
+
+  body[data-office-service="slides"] .slide-list .slide-card.active .slide-card-actions {
+    display: grid;
+    grid-template-columns: 40px 40px;
+    justify-content: center;
+    gap: 0;
+  }
+
+  body[data-office-service="slides"] .slide-list .slide-card-actions .mini-btn {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+  }
+
+  body[data-office-service="slides"] .slide-list .slide-card-actions .mini-btn i {
+    font-size: .9rem;
+  }
+
+  body[data-office-service="slides"] .slide-list .slide-card-actions :is(.oi-arrow-up, .oi-arrow-down) {
+    transform: none;
+  }
+
+  body[data-office-service="slides"] .sidebar-foot {
+    flex: 0 0 auto;
+    padding: 4px;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+
+  body[data-office-service="slides"] .sidebar-foot-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    height: auto;
+  }
+
+  body[data-office-service="slides"] .sidebar-foot-actions .link-button {
+    justify-content: center;
+    width: auto;
+    min-height: 40px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+
+  body[data-office-service="slides"] .sidebar-foot-actions .oi {
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+  }
+
+  body[data-office-service="slides"] .stage-wrap {
+    box-sizing: border-box;
+    padding: 4px;
+  }
+
+  /* Рядок стану стає стовпчиком масштабу. Номер слайда видно в списку, тож текст ховаємо. */
+  body[data-office-service="slides"] > .office-statusbar {
+    grid-area: 3 / 3;
+    flex-flow: column nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+
+  body[data-office-service="slides"] > .office-statusbar > :is(#statusLeft, #statusRight:not(.fresh)) {
+    display: none;
+  }
+
+  /* Щойно подане повідомлення спливає над полотном, бо може пояснювати відмову. */
+  body[data-office-service="slides"] > .office-statusbar > #statusRight.fresh {
+    position: fixed;
+    z-index: 30;
+    right: calc(var(--slides-low-side) + 8px);
+    bottom: 6px;
+    max-width: 50vw;
+    padding: 2px 8px;
+    border-radius: var(--office-radius-sm);
+    background: rgba(15, 23, 42, .85);
+    color: #fff;
+    pointer-events: none;
+  }
+
+  body[data-office-service="slides"] > .office-statusbar .office-zoom {
+    flex-direction: column;
+    margin: 0;
+  }
+
+  body[data-office-service="slides"] > .office-statusbar .office-zoom button {
+    min-width: 40px;
+    height: 40px;
+  }
+
+  body[data-office-service="slides"] > .office-statusbar [data-office-zoom] {
+    display: none;
+  }
+
+  /* «+» зверху, «−» під відсотком — як у вертикального повзунка. */
+  body[data-office-service="slides"] .office-zoom [data-action="zoom-in"] {
+    order: -2;
+  }
+
+  body[data-office-service="slides"] .office-zoom .office-zoom-value {
+    order: -1;
+  }
+
+  body[data-office-service="slides"] > .office-statusbar > .office-offline-status {
+    order: -1;
+    writing-mode: vertical-rl;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  /* Збій збереження й оновлення у вузький стовпчик не влізуть, а сховати їх не можна. */
+  body[data-office-service="slides"] > .office-statusbar > :is(.office-storage-status, .office-update-button) {
+    position: fixed;
+    z-index: 30;
+    bottom: 6px;
+  }
+
+  body[data-office-service="slides"] > .office-statusbar > .office-update-button {
+    right: calc(var(--slides-low-side) + 8px);
+  }
+
+  body[data-office-service="slides"] > .office-statusbar > .office-storage-status {
+    left: 110px;
+    padding: 2px 8px;
+    border: 1px solid #fdba74;
+    border-radius: var(--office-radius-sm);
+    background: #fff7ed;
+  }
+
+  /* Нотатки стають збоку від слайда: знизу вони закрили б його половину. */
+  body[data-office-service="slides"] .workspace:has(> .notes-panel:not(.hidden)) {
+    margin-right: var(--slides-low-notes);
+  }
+
+  body[data-office-service="slides"] .notes-panel {
+    position: fixed;
+    top: calc(var(--slides-low-bar) + var(--slides-low-toolbar));
+    right: var(--slides-low-side);
+    bottom: 0;
+    left: auto;
+    width: var(--slides-low-notes);
+    height: auto;
+    padding: 6px 8px 8px;
+    border-top: 0;
+    border-left: 1px solid var(--border-strong, #cbd5e1);
+    box-shadow: none;
+  }
+
+  body[data-office-service="slides"] .notes-field {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  body[data-office-service="slides"] .color-popover {
+    box-sizing: border-box;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* З боків лишаємо смуги для кнопок: на білому слайді їх не видно. Масштаб слайда задає app.js. */
+  body[data-office-service="slides"] .present-overlay .present-stage-wrap {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 6px 56px;
+    overflow: hidden;
+  }
+
+  body[data-office-service="slides"] .present-overlay .present-stage {
+    border-radius: 0;
+  }
+
+  body[data-office-service="slides"] .present-overlay :is(.present-nav, .present-close, .present-mode-toggle) {
+    width: 44px;
+    height: 44px;
+  }
+
+  body[data-office-service="slides"] .present-overlay .present-nav.left {
+    left: 6px;
+  }
+
+  body[data-office-service="slides"] .present-overlay :is(.present-nav.right, .present-close, .present-mode-toggle) {
+    right: 6px;
+  }
+
+  body[data-office-service="slides"] .present-overlay .present-close {
+    top: 6px;
+  }
+
+  body[data-office-service="slides"] .present-overlay .present-mode-toggle {
+    top: 56px;
+  }
+
+  body[data-office-service="slides"] .present-overlay.presenter-mode {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--slides-low-notes);
+  }
+
+  body[data-office-service="slides"] .present-overlay.presenter-mode :is(.present-nav.right, .present-close, .present-mode-toggle) {
+    right: calc(var(--slides-low-notes) + 6px);
+  }
+
+  /* Поруч із панеллю доповідача ширини на дві смуги бракує: «назад» стає над «далі». */
+  body[data-office-service="slides"] .present-overlay.presenter-mode .present-stage-wrap {
+    padding-left: 6px;
+  }
+
+  body[data-office-service="slides"] .present-overlay.presenter-mode .present-nav.left {
+    right: calc(var(--slides-low-notes) + 6px);
+    left: auto;
+  }
+
+  body[data-office-service="slides"] .present-overlay.presenter-mode .present-nav.right {
+    margin-top: 50px;
+  }
+
+  body[data-office-service="slides"] .present-overlay .present-hint {
+    display: none;
+  }
+
+  body[data-office-service="slides"] .presenter-panel {
+    box-sizing: border-box;
+    padding: 10px;
+  }
+
+  body[data-office-service="slides"] .presenter-next-preview {
+    min-height: 0;
+  }
+}
