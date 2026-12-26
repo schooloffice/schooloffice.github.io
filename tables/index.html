@@ -59,7 +59,7 @@
         <button class="menu-item" data-action="clear-selection"><span><i class="oi oi-eraser"></i> Очистити виділене</span><span class="shortcut">Del</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="find"><span><i class="oi oi-search"></i> Знайти…</span><span class="shortcut">Ctrl+F</span></button>
-        <button class="menu-item" data-action="replace"><span><i class="oi oi-arrow-right-left"></i> Знайти й замінити…</span><span class="shortcut">Ctrl+H</span></button>
+        <button class="menu-item" data-action="replace"><span><i class="oi oi-replace"></i> Знайти й замінити…</span><span class="shortcut">Ctrl+H</span></button>
       </div>
     </div>
 
@@ -92,13 +92,13 @@
         <button class="menu-item" data-action="valign-top"><span><i class="oi oi-align-start-horizontal"></i> Угорі клітинки</span></button>
         <button class="menu-item" data-action="valign-middle"><span><i class="oi oi-align-center-horizontal"></i> Посередині висоти</span></button>
         <button class="menu-item" data-action="valign-bottom"><span><i class="oi oi-align-end-horizontal"></i> Унизу клітинки</span></button>
-        <button class="menu-item" data-action="wrap-text"><span><i class="oi oi-text-align-justify"></i> Переносити текст</span></button>
+        <button class="menu-item" data-action="wrap-text"><span><i class="oi oi-text-wrap"></i> Переносити текст</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="toggle-border"><span><i class="oi oi-grid-3x3"></i> Межі</span></button>
         <button class="menu-item" data-action="merge-toggle"><span><i class="oi oi-table-cells-merge"></i> Об'єднати клітинки</span></button>
-        <button class="menu-item" data-action="unmerge-cells"><span><i class="oi oi-table"></i> Роз'єднати клітинки</span></button>
+        <button class="menu-item" data-action="unmerge-cells"><span><i class="oi oi-table-cells-split"></i> Роз'єднати клітинки</span></button>
         <button class="menu-item" data-action="clear-fill"><span><i class="oi oi-droplet-off"></i> Без заливки</span></button>
-        <button class="menu-item" data-action="clear-text-color"><span><i class="oi oi-type"></i> Стандартний колір тексту</span></button>
+        <button class="menu-item" data-action="clear-text-color"><span><i class="oi oi-baseline"></i> Стандартний колір тексту</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="hide-rows"><span><i class="oi oi-eye-off"></i> Приховати рядки</span></button>
         <button class="menu-item" data-action="show-rows"><span><i class="oi oi-eye"></i> Показати рядки</span></button>
@@ -133,10 +133,10 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="view" role="menuitem" aria-haspopup="true" aria-expanded="false">Перегляд</button>
       <div class="menu-dropdown" data-menu="view" role="menu">
-        <button class="menu-item" data-action="freeze-row"><span><i class="oi oi-rows-3"></i> Закріпити верхній рядок</span></button>
-        <button class="menu-item" data-action="freeze-col"><span><i class="oi oi-columns-2"></i> Закріпити перший стовпець</span></button>
-        <button class="menu-item" data-action="freeze-at-cell"><span><i class="oi oi-lock"></i> Закріпити до активної клітинки</span></button>
-        <button class="menu-item" data-action="unfreeze"><span><i class="oi oi-lock-open"></i> Зняти закріплення</span></button>
+        <button class="menu-item" data-action="freeze-row"><span><i class="oi oi-panel-top"></i> Закріпити верхній рядок</span></button>
+        <button class="menu-item" data-action="freeze-col"><span><i class="oi oi-panel-left"></i> Закріпити перший стовпець</span></button>
+        <button class="menu-item" data-action="freeze-at-cell"><span><i class="oi oi-pin"></i> Закріпити до активної клітинки</span></button>
+        <button class="menu-item" data-action="unfreeze"><span><i class="oi oi-pin-off"></i> Зняти закріплення</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="zoom-90">90%</button>
         <button class="menu-item checked" data-action="zoom-100">100%</button>
@@ -202,7 +202,7 @@
     <div class="tb-sep"></div>
 
     <div class="tb-group palette-wrap" role="group" aria-label="Текст">
-      <button class="tb-btn palette-toggle" data-palette="text" aria-expanded="false" title="Колір тексту"><i class="oi oi-type"></i></button>
+      <button class="tb-btn palette-toggle" data-palette="text" aria-expanded="false" title="Колір тексту"><i class="oi oi-baseline"></i></button>
       <div class="palette-popover" id="textPalette" hidden>
         <div class="palette-actions">
           <button id="textNoColor" class="palette-action">Стандартний</button>
@@ -564,7 +564,7 @@
     <button class="menu-item" data-context-action="delete-col"><span><i class="oi oi-trash-2" aria-hidden="true"></i> Видалити колонку</span></button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" data-context-action="merge-toggle"><span><i class="oi oi-table-cells-merge" aria-hidden="true"></i> Об'єднати клітинки</span></button>
-    <button class="menu-item" data-context-action="unmerge-cells"><span><i class="oi oi-table" aria-hidden="true"></i> Роз'єднати клітинки</span></button>
+    <button class="menu-item" data-context-action="unmerge-cells"><span><i class="oi oi-table-cells-split" aria-hidden="true"></i> Роз'єднати клітинки</span></button>
     <button class="menu-item" data-context-action="open-hyperlink" hidden><span><i class="oi oi-link" aria-hidden="true"></i> Відкрити посилання</span><span class="shortcut">Ctrl+клац</span></button>
     <button class="menu-item" data-context-action="cell-format"><span><i class="oi oi-hash" aria-hidden="true"></i> Формат клітинок…</span><span class="shortcut">Ctrl+1</span></button>
     <button class="menu-item" data-context-action="sort-asc"><span><i class="oi oi-arrow-down-a-z" aria-hidden="true"></i> Сортувати A→Я / 1→9</span></button>
