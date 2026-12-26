@@ -132,6 +132,8 @@ window.ArtVector = window.ArtVector || {};
 
       document.addEventListener('office:overlayclose', (event) => {
         if (event.detail?.type === 'menu') this.openMenuName = null;
+        // Escape і клік повз вікно закривають його через OfficeUI: це теж «Скасувати».
+        if (event.detail?.modal === this.elements.modalOverlay) this.settleDialog?.(false);
       });
     },
 
@@ -585,7 +587,16 @@ window.ArtVector = window.ArtVector || {};
       window.OfficeUI?.setSaveState(false, { saved: true });
     },
 
+    // Завершує відкрите вікно; null, коли вікна немає.
+    settleDialog: null,
+
+    isDialogOpen() {
+      return this.elements.modalOverlay.classList.contains('active');
+    },
+
     showDialog({ title, text, icon = '✏️', withCancel = true, confirmText = 'Гаразд', inputValue = null, multiline = true }) {
+      // Нове вікно скасовує попереднє: інакше його «Гаразд» виконав би й стару дію.
+      this.settleDialog?.(false);
       this.elements.modalIcon.textContent = icon;
       this.elements.modalTitle.textContent = title;
       this.elements.modalText.textContent = text;
@@ -601,15 +612,21 @@ window.ArtVector = window.ArtVector || {};
       if (hasInput) setTimeout(() => this.elements.modalInput.focus(), 10);
 
       return new Promise((resolve) => {
+        const confirm = () => cleanup(hasInput ? this.elements.modalInput.value : true);
+        const cancel = () => cleanup(false);
         const cleanup = (result) => {
+          this.settleDialog = null;
+          this.elements.modalConfirm.removeEventListener('click', confirm);
+          this.elements.modalCancel.removeEventListener('click', cancel);
           this.elements.modalOverlay.classList.add('hidden');
           this.elements.modalOverlay.classList.remove('active');
           this.elements.modalOverlay.setAttribute('aria-hidden', 'true');
           resolve(result);
         };
 
-        this.elements.modalConfirm.addEventListener('click', () => cleanup(hasInput ? this.elements.modalInput.value : true), { once: true });
-        this.elements.modalCancel.addEventListener('click', () => cleanup(false), { once: true });
+        this.settleDialog = cleanup;
+        this.elements.modalConfirm.addEventListener('click', confirm);
+        this.elements.modalCancel.addEventListener('click', cancel);
       });
     },
 

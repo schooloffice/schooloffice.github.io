@@ -53,6 +53,8 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function restorePayload(payload) {
+    // Незакінчене перетягування тримає копії зі старого стану й записало б їх поверх відновленого.
+    state.interaction = null;
     state.suppressAutosave = true;
     editor.restoreProject(payload);
     state.suppressAutosave = false;
@@ -380,6 +382,7 @@ window.VectorApp = window.VectorApp || {};
     state.fileName = constants.DEFAULT_FILE_NAME;
     state.objects = [];
     editor.resetLayers();
+    ui.collapsedLayers.clear();
     state.selectedObjectId = null;
     state.draftObject = null;
     state.undoStack.length = 0;
@@ -474,6 +477,7 @@ window.VectorApp = window.VectorApp || {};
       showImportError(parsed.reason);
       return;
     }
+    ui.collapsedLayers.clear();
     restorePayload(parsed.payload);
     state.undoStack.length = 0;
     state.redoStack.length = 0;
@@ -552,7 +556,8 @@ window.VectorApp = window.VectorApp || {};
       ];
       if (report.warnings.length) lines.push('', 'Не перенесено або спрощено:', ...report.warnings.map((text) => `• ${text}`));
       const okay = await ui.showConfirmModal('Імпорт SVG', lines.join('\n'), '🧩', wholeDrawing ? 'Замінити малюнок' : 'Замінити шар');
-      if (!okay) return;
+      // parsed.payload містить і решту шарів, тож придатний лише для незміненого документа.
+      if (!okay || editor.activeLayer() !== layer || !editor.isLayerOpen(layer)) return;
       pushUndo();
       restorePayload(parsed.payload);
       markDirty();
@@ -824,7 +829,7 @@ window.VectorApp = window.VectorApp || {};
     if (!requireOpenActiveLayer()) return;
     const initial = 'Текст';
     const value = await ui.showPromptModal('Додати текст', 'Введіть напис для полотна.', initial);
-    if (value === false) return;
+    if (value === false || !requireOpenActiveLayer()) return;
     pushUndo();
     const snapped = applySnapPoint(point);
     const obj = {
@@ -1461,8 +1466,15 @@ window.VectorApp = window.VectorApp || {};
   function bindKeyboard() {
     document.addEventListener('keydown', (event) => {
       const target = event.target;
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
+        // Список шарів сам обробляє літери й стрілки, але Ctrl+Z після перенесення має діяти.
+        || (target.tagName === 'SELECT' && !event.ctrlKey));
       if (typing) return;
+      // Під відкритим вікном документ не змінюється: дія у вікні стосується того, що було видно.
+      if (ui.isDialogOpen()) {
+        if (event.ctrlKey && ['s', 'o', 'n', 'd', 'g'].includes(window.OfficeUI.shortcutKey(event))) event.preventDefault();
+        return;
+      }
 
       if ((event.key === 'Delete' || event.key === 'Backspace') && state.selectedIds.length) {
         event.preventDefault();
