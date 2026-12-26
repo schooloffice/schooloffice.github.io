@@ -133,6 +133,9 @@ const ArtToolbar = (() => {
         case 'italic': ArtSelection.toggleInlineTag(_editor, 'em'); break;
         case 'underline': ArtSelection.toggleInlineTag(_editor, 'u'); break;
         case 'strikeThrough': ArtSelection.toggleInlineTag(_editor, 's'); break;
+        case 'superscript': ArtFormat.toggleScript(_editor, 'super'); break;
+        case 'subscript': ArtFormat.toggleScript(_editor, 'sub'); break;
+        case 'clearFormat': ArtFormat.clearFormatting(_editor); break;
         case 'insertUnorderedList': ArtLists.toggle(_editor, 'ul'); break;
         case 'insertOrderedList': ArtLists.toggle(_editor, 'ol'); break;
         case 'indent': ArtSelection.indent(_editor); break;
@@ -218,6 +221,13 @@ const ArtToolbar = (() => {
         btn.setAttribute('aria-pressed', String(active));
       }
     });
+    ['superscript', 'subscript'].forEach(cmd => {
+      const item = document.querySelector(`.menu-item[data-action="${cmd}"]`);
+      const active = ArtSelection.queryState(_editor, cmd);
+      item?.classList.toggle('checked', active);
+      item?.setAttribute('aria-checked', String(active));
+    });
+    ArtParagraph.updateState();
     const undo = document.getElementById('tbUndo');
     const redo = document.getElementById('tbRedo');
     if (undo) undo.disabled = !ArtHistory.canUndo();

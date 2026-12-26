@@ -234,6 +234,7 @@ const ArtSelection = (() => {
     if (_rangeCrossesBlocks(editor, range)) {
       const wrappers = _wrapSelectedTextNodes(range, styleWrapper);
       wrappers.forEach(el => _syncDecorationColor(el, styles, options));
+      if (styles.fontSize) wrappers.forEach(ArtFormat.keepScriptInside);
       normalizeEditor(editor);
       _selectWrappers(wrappers);
       return true;
@@ -241,10 +242,12 @@ const ArtSelection = (() => {
 
     if (_surroundRange(range, span)) {
       _syncDecorationColor(span, styles, options);
+      if (styles.fontSize) ArtFormat.keepScriptInside(span);
       _selectNodeContents(span);
     } else {
       const wrappers = _wrapSelectedTextNodes(range, styleWrapper);
       wrappers.forEach(el => _syncDecorationColor(el, styles, options));
+      if (styles.fontSize) wrappers.forEach(ArtFormat.keepScriptInside);
       _selectWrappers(wrappers);
     }
     normalizeEditor(editor);
@@ -317,7 +320,9 @@ const ArtSelection = (() => {
     return true;
   }
 
+  // Вирівнює всі виділені абзаци, пункти й клітинки.
   function setAlignment(editor, align) {
+    if (ArtFormat.applyParagraph(editor, { textAlign: align === 'left' ? '' : align })) return true;
     const block = getCurrentBlock(editor);
     const page = getActivePageContent(editor);
     if (!block || !page || block === page) return false;
@@ -327,7 +332,7 @@ const ArtSelection = (() => {
   }
 
   function indent(editor, delta = 24) {
-    if (ArtLists.shift(editor, true)) return true;
+    if (ArtLists.shift(editor, true) || ArtFormat.shiftIndent(editor, delta)) return true;
     const block = getCurrentBlock(editor);
     const page = getActivePageContent(editor);
     if (!block || !page || block === page) return false;
@@ -337,7 +342,7 @@ const ArtSelection = (() => {
   }
 
   function outdent(editor, delta = 24) {
-    if (ArtLists.shift(editor, false)) return true;
+    if (ArtLists.shift(editor, false) || ArtFormat.shiftIndent(editor, -delta)) return true;
     const block = getCurrentBlock(editor);
     const page = getActivePageContent(editor);
     if (!block || !page || block === page) return false;
@@ -411,6 +416,8 @@ const ArtSelection = (() => {
       case 'italic': return !!el.closest('i,em');
       case 'underline': return !!el.closest('u');
       case 'strikeThrough': return !!el.closest('s,strike');
+      case 'superscript': return ArtFormat.scriptAt(editor) === 'super';
+      case 'subscript': return ArtFormat.scriptAt(editor) === 'sub';
       case 'insertUnorderedList': return el.closest('ul,ol')?.tagName === 'UL';
       case 'insertOrderedList': return el.closest('ul,ol')?.tagName === 'OL';
       default: return false;

@@ -154,12 +154,20 @@ window.TextApp.boot = async () => {
 
   ArtFind.init(editor);
   ArtInsert.init(editor);
+  ArtParagraph.init(editor);
   bindTextContextMenu(editor);
 
   document.querySelectorAll('[data-set-zoom]').forEach(button => {
     button.addEventListener('click', () => {
       ArtEditor.setZoom(Number(button.dataset.setZoom));
       ArtModals.close('modalZoom');
+    });
+  });
+
+  document.querySelectorAll('[data-set-view]').forEach(button => {
+    button.addEventListener('click', () => {
+      ArtModals.close('modalZoom');
+      ArtEditor.setView(button.dataset.setView);
     });
   });
 
@@ -179,7 +187,9 @@ window.TextApp.boot = async () => {
     const isFormField = !!target?.closest?.('input, textarea, select');
     if (isFormField && !isEditorTarget) return;
 
-    const key = window.OfficeUI.shortcutKey(e);
+    // На українській розкладці крапка й кома стоять на інших клавішах, тож беремо їхні звичні місця.
+    // Ctrl+= і Ctrl+Shift+=, як у Word, не займаємо: вони збільшують сторінку в браузері.
+    const key = { Period: '.', Comma: ',' }[e.code] || window.OfficeUI.shortcutKey(e);
     const map = {
       n: () => runOfficeCommand('new'),
       b: () => ArtToolbar.applyCommand('bold'),
@@ -193,6 +203,9 @@ window.TextApp.boot = async () => {
       f: () => ArtFind.open('find'),
       h: () => ArtFind.open('replace'),
       k: () => ArtInsert.openLink(),
+      '\\': () => ArtToolbar.applyCommand('clearFormat'),
+      '.': () => ArtToolbar.applyCommand('superscript'),
+      ',': () => ArtToolbar.applyCommand('subscript'),
       a: () => ArtSelection.selectAll(editor)
       // Ctrl+C, Ctrl+X і Ctrl+V тут не перехоплюються: браузер сам надсилає події copy,
       // cut і paste, і їх обробляє ArtEditor. Робота з буфером через navigator.clipboard

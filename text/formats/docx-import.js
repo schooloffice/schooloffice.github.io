@@ -602,7 +602,7 @@ const ArtDocxImport = (() => {
         textboxes: [],
         current: null
       };
-      const css = blockStyle(quote || (heading && styles.own) ? direct : props, isItem);
+      const css = blockStyle(quote || (heading && styles.own) ? direct : props, isItem, direct);
       const open = () => {
         context.current = create(isItem ? 'li' : tag);
         if (css) context.current.setAttribute('style', css);
@@ -643,10 +643,12 @@ const ArtDocxImport = (() => {
       if (ending) onSection(ending);
     }
 
-    function blockStyle(props, isItem) {
+    // Відступи пункту задає сам список, а інтервали беремо лише власні: типові зі стилю Word
+    // розсунули б кожен список.
+    function blockStyle(paragraph, isItem, direct) {
       const css = [];
-      if (props.align && props.align !== 'left') css.push(`text-align:${props.align}`);
-      if (isItem) return css.join(';');
+      if (paragraph.align && paragraph.align !== 'left') css.push(`text-align:${paragraph.align}`);
+      const props = isItem ? { before: direct.before, after: direct.after, line: direct.line, lineRule: direct.lineRule } : paragraph;
       const px = twips => `${Math.round(twips / TWIPS_PER_PX)}px`;
       if (props.left > 0) css.push(`margin-left:${px(props.left)}`);
       if (props.right > 0) css.push(`margin-right:${px(props.right)}`);

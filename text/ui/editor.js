@@ -30,6 +30,17 @@ const ArtEditor = (() => {
   let _historyTimer = 0;
   let _documentRevision = 0;
   let _splitCounter = 0;
+  // Вигляд — налаштування екрана, а не документ: 'page' — аркуші, 'flow' — текст за шириною екрана.
+  let _view = 'page';
+  let _viewChosen = false;
+  // Розкладка, що діє зараз: для друку й номерів змісту вона тимчасово 'page' і у вигляді 'flow'.
+  let _layout = 'page';
+  let _printing = false;
+  let _printScroll = 0;
+  let _wasNarrow = false;
+  let _viewReturn = null;
+  let _tocStaleOnPages = false;
+  const _viewZoom = { flow: null, page: null };
 
   function init(editorEl, announcerEl) {
     _editor = editorEl;
@@ -94,15 +105,15 @@ const ArtEditor = (() => {
 
     document.getElementById('fileInput')?.addEventListener('change', _handleFileOpen);
     document.getElementById('imageInput')?.addEventListener('change', _handleImageInsert);
-    window.addEventListener('resize', () => {
-      hideTableMenu();
-      _queueRepaginate(false);
-    });
+    window.addEventListener('resize', _handleResize);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(_updateZoomShrink).observe(document.querySelector('.pages-wrap'));
+    window.addEventListener('beforeprint', _beforePrint);
+    window.addEventListener('afterprint', _afterPrint);
 
     _buildEmptyDocument();
     _applyOrientation(ArtState.get('orientation'));
-    if (window.innerWidth <= 860) ArtState.set('zoom', _narrowZoom());
-    _applyZoom(ArtState.get('zoom'));
+    _wasNarrow = _isNarrow();
+    _applyView(_wasNarrow ? 'flow' : 'page');
     window.OfficeUI?.bindZoom({ get: () => ArtState.get('zoom'), set: setZoom });
     ArtState.set('spellcheck', _readSpellcheckPref());
     _applySpellcheck(ArtState.get('spellcheck'));
@@ -186,9 +197,9 @@ const ArtEditor = (() => {
     }
   }
 
-  // Набір спрощень .docx, який користувач уже підтвердив у цій сесії: Ctrl+S
+  // Набір спрощень формату, який користувач уже підтвердив у цій сесії: Ctrl+S
   // не питає щоразу, а нове спрощення знову показується до збереження.
-  let _acknowledgedDocxLimits = '';
+  const _acknowledgedLimits = { docx: '', rtf: '' };
 
   const SAVE_FORMATS = {
     docx: { mime: DOCX_MIME, description: 'Документ Word' },
@@ -204,18 +215,18 @@ const ArtEditor = (() => {
     if (!SAVE_FORMATS[format]) return;
     ArtModals.close('modalSave');
     const html = _getExportHTML();
-    if (format === 'docx' && !limitsConfirmed) {
-      const notes = ArtDocx.describeExportLimits?.(html) || [];
+    if (format !== 'txt' && !limitsConfirmed) {
+      const notes = (format === 'docx' ? ArtDocx : ArtRtf).describeExportLimits?.(html) || [];
       const signature = notes.join('\n');
-      if (notes.length && signature !== _acknowledgedDocxLimits) {
+      if (notes.length && signature !== _acknowledgedLimits[format]) {
         ArtModals.confirm(
-          `У .docx частину оформлення буде спрощено:\n• ${notes.join('\n• ')}\n\nДокумент на екрані й чернетка не зміняться.`,
+          `У .${format} частину оформлення буде спрощено:\n• ${notes.join('\n• ')}\n\nДокумент на екрані й чернетка не зміняться.`,
           () => {
-            _acknowledgedDocxLimits = signature;
-            saveAs('docx', { limitsConfirmed: true, sameFile });
+            _acknowledgedLimits[format] = signature;
+            saveAs(format, { limitsConfirmed: true, sameFile });
           },
           null,
-          { yesText: 'Зберегти .docx' }
+          { yesText: `Зберегти .${format}` }
         );
         return;
       }
@@ -268,7 +279,11 @@ const ArtEditor = (() => {
   // Зовнішня зміна геометрії сторінки (поля, розмір паперу) вимагає повного
   // перекомпонування — але без збереження позиції каретки маркерами.
   function refreshLayout() { _queueRepaginate(false); }
-  function setZoom(value) { ArtState.set('zoom', Math.max(25, Math.min(200, Number(value) || 100))); }
+  function setZoom(value) {
+    const zoom = Math.max(25, Math.min(200, Number(value) || 100));
+    _viewZoom[_view] = zoom;
+    ArtState.set('zoom', zoom);
+  }
   function setSpellcheck(enabled) { ArtState.set('spellcheck', !!enabled); }
   function toggleSpellcheck() { setSpellcheck(!ArtState.get('spellcheck')); }
 
@@ -304,9 +319,196 @@ const ArtEditor = (() => {
     return Math.max(45, Math.min(100, Math.floor((window.innerWidth - 16) / page * 20) * 5));
   }
 
+  // ── Вигляд: зручний текст або аркуші ────────────────────────────────────
+  const FLOW_MAX_WIDTH = 794;
+  const FLOW_PADDING = 16;
+  const NARROW_WIDTH = 560;
+  const FLOW_PHONE_ZOOM = 85;
+
+  function _isNarrow() { return window.innerWidth <= NARROW_WIDTH; }
+  function _scroller() { return _editor.closest('.editor-scroll'); }
+  function getView() { return _view; }
+
+  // Команда користувача: 'flow' — «Зручний текст», 'page' — «Уся сторінка».
+  function setView(view) {
+    if (!['flow', 'page'].includes(view)) return;
+    _viewChosen = true;
+    if (view === 'page') _viewZoom.page = null;
+    _applyView(view, { fit: view === 'page' });
+    _announce(view === 'flow' ? 'Текст показано за шириною екрана' : 'Показано всю сторінку');
+  }
+
+  function _applyView(view, { fit = false } = {}) {
+    const wrap = document.querySelector('.pages-wrap');
+    const scroller = _scroller();
+    // Повернулися, нічого не прокрутивши: показуємо точно те місце, з якого пішли.
+    const unmoved = _viewReturn && _viewReturn.view === view && _viewReturn.block.isConnected && Math.abs(_viewReturn.scrollTop - scroller.scrollTop) < 2;
+    const anchor = unmoved ? _viewReturn : _readingAnchor();
+    const from = _view;
+    _view = view;
+    // Плавна зміна масштабу спотворила б вимірювання під час перемикання.
+    if (wrap) wrap.style.transition = 'none';
+    _setLayout(view);
+    const ruler = document.getElementById('pageRuler');
+    if (ruler) ruler.hidden = view === 'flow';
+    document.querySelectorAll('[data-action="view-flow"], [data-action="view-page"]').forEach(item => {
+      const on = item.dataset.action === `view-${view}`;
+      item.classList.toggle('checked', on);
+      item.setAttribute('aria-checked', String(on));
+    });
+    const applyZoom = zoom => {
+      ArtState.set('zoom', zoom);
+      _applyZoom(zoom);
+    };
+    applyZoom(_viewZoom[view] ?? (view === 'flow'
+      ? (_isNarrow() ? FLOW_PHONE_ZOOM : 100)
+      : window.innerWidth <= 860 ? _narrowZoom() : 100));
+    _repaginateFully(true);
+    if (fit) {
+      const zoom = _fitZoom(_anchorBlock(anchor)?.closest('.page') || _getPages()[0]);
+      _viewZoom.page = zoom;
+      applyZoom(zoom);
+    }
+    _updateZoomShrink();
+    _restoreReadingAnchor(anchor, { wholePage: fit });
+    _viewReturn = anchor && from !== view ? { ...anchor, view: from, scrollTop: scroller.scrollTop } : null;
+    if (wrap) {
+      wrap.getBoundingClientRect();
+      wrap.style.transition = '';
+    }
+  }
+
+  function _fitZoom(page) {
+    const scroller = _scroller();
+    if (!page || !scroller?.clientWidth) return 100;
+    const style = getComputedStyle(scroller);
+    const width = scroller.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = scroller.clientHeight - 16;
+    const scale = Math.min(width / page.offsetWidth, height / page.offsetHeight);
+    return Math.max(25, Math.min(100, Math.floor(scale * 20) * 5));
+  }
+
+  function _setLayout(layout) {
+    _layout = layout;
+    const wrap = document.querySelector('.pages-wrap');
+    if (wrap) wrap.dataset.view = layout;
+    const scroller = _scroller();
+    if (scroller) scroller.dataset.view = layout;
+    if (layout === 'flow') _updateFlowWidth();
+    else _editor.querySelectorAll('[data-art-wide-indent]').forEach(block => block.removeAttribute('data-art-wide-indent'));
+  }
+
+  function _updateZoomShrink() {
+    const wrap = document.querySelector('.pages-wrap');
+    if (!wrap) return;
+    const shrink = Math.min(0, Math.round(wrap.offsetHeight * (ArtState.get('zoom') / 100 - 1)));
+    wrap.style.setProperty('--zoom-shrink', `${shrink}px`);
+  }
+
+  // Рядок займає всю ширину екрана за будь-якого масштабу, але не довший за аркуш A4.
+  function _updateFlowWidth() {
+    const scroller = _scroller();
+    if (!scroller?.clientWidth) return;
+    const style = getComputedStyle(scroller);
+    const available = scroller.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const width = Math.min(FLOW_MAX_WIDTH, Math.floor(available / (ArtState.get('zoom') / 100)));
+    document.querySelector('.pages-wrap')?.style.setProperty('--flow-width', `${width}px`);
+  }
+
+  // Перший видимий блок: після перемикання читач лишається на тому самому місці, навіть якщо каретка деінде.
+  function _readingAnchor() {
+    const scroller = _scroller();
+    if (!scroller || scroller.scrollTop <= 0) return null;
+    const top = scroller.getBoundingClientRect().top;
+    for (const content of ArtSelection.getPageContents(_editor)) {
+      for (const block of content.children) {
+        const rect = block.getBoundingClientRect();
+        if (rect.height && rect.bottom > top + 8) return { block, split: block.dataset.artSplit || '', offset: Math.max(0, rect.top - top) };
+      }
+    }
+    return null;
+  }
+
+  function _anchorBlock(anchor) {
+    if (!anchor) return null;
+    if (anchor.block.isConnected) return anchor.block;
+    return anchor.split ? _editor.querySelector(`[data-art-split="${CSS.escape(anchor.split)}"]`) : null;
+  }
+
+  function _restoreReadingAnchor(anchor, { wholePage = false } = {}) {
+    const scroller = _scroller();
+    if (!scroller) return;
+    const block = _anchorBlock(anchor);
+    const target = wholePage ? block?.closest('.page') : block;
+    if (!anchor) scroller.scrollTop = 0;
+    if (!target) return;
+    const shift = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    scroller.scrollTop += shift - (wholePage ? 8 : anchor.offset);
+  }
+
+  function _handleResize() {
+    hideTableMenu();
+    if (_printing) return;
+    const narrow = _isNarrow();
+    const crossed = narrow !== _wasNarrow;
+    _wasNarrow = narrow;
+    if (crossed && !_viewChosen) {
+      _applyView(narrow ? 'flow' : 'page');
+      return;
+    }
+    // Екранна клавіатура змінює лише висоту: текст у зручному вигляді не чіпаємо.
+    if (_view === 'flow') {
+      _updateFlowWidth();
+      _markWideIndents();
+    } else _queueRepaginate(_modalOpen());
+  }
+
+  // Команда відкритого вікна застосується до того самого місця, хоч би що сталося з аркушами.
+  function _modalOpen() { return !!document.querySelector('.modal-overlay.active'); }
+
+  // Друкуються й нумеруються завжди аркуші, хоч би який вигляд був на екрані.
+  function _beforePrint() {
+    if (_printing || _view !== 'flow') return;
+    _printing = true;
+    _printScroll = _scroller()?.scrollTop || 0;
+    _setLayout('page');
+    _repaginateFully(true);
+  }
+
+  function _afterPrint() {
+    if (!_printing) return;
+    _printing = false;
+    _setLayout('flow');
+    _repaginateFully(true);
+    _updateZoomShrink();
+    const scroller = _scroller();
+    if (scroller) scroller.scrollTop = _printScroll;
+  }
+
+  function _withPageLayout(action) {
+    if (_layout === 'page') return action();
+    const scroller = _scroller();
+    const scrollTop = scroller?.scrollTop || 0;
+    _setLayout('page');
+    try {
+      return action();
+    } finally {
+      _setLayout('flow');
+      if (scroller) scroller.scrollTop = scrollTop;
+      _repaginateFully(true);
+    }
+  }
+
   function _applyZoom(pct) {
     const wrap = document.querySelector('.pages-wrap');
+    const anchor = _layout === 'flow' ? _readingAnchor() : null;
     if (wrap) wrap.style.setProperty('--zoom', pct / 100);
+    if (_layout === 'flow') {
+      _updateFlowWidth();
+      _markWideIndents();
+      if (anchor) _restoreReadingAnchor(anchor);
+    }
+    _updateZoomShrink();
     document.querySelectorAll('[data-action^="zoom-"]').forEach(item => {
       item.classList.toggle('checked', item.dataset.action === `zoom-${pct}`);
     });
@@ -403,6 +605,7 @@ const ArtEditor = (() => {
       const rest = tail.extractContents();
       next = document.createElement(block.tagName === 'BLOCKQUOTE' ? 'blockquote' : 'p');
       next.appendChild(rest);
+      _copyParagraphFormat(block, next);
       if (!_hasMeaningfulContent(next)) next.innerHTML = '<br>';
       if (!_hasMeaningfulContent(block)) block.innerHTML = '<br>';
       block.after(pageBreak, next);
@@ -741,7 +944,7 @@ const ArtEditor = (() => {
   // доки вони не встояться.
   function _numberTocFromLayout() {
     for (let pass = 0; pass < 4; pass += 1) {
-      _repaginate(true);
+      _repaginateFully(true);
       const headings = _collectTocHeadings();
       const items = _tocItems();
       if (items.length !== headings.length) return false;
@@ -763,13 +966,17 @@ const ArtEditor = (() => {
   function _markStaleToc() {
     const blocks = _tocBlocks();
     if (!blocks.length) return;
-    const expected = _collectTocHeadings().map(entry => `${entry.level}|${entry.text}|${entry.page}`).join('\n');
+    // У зручному вигляді номерів аркушів немає: звіряємо лише заголовки, а для номерів
+    // лишається висновок останньої розкладки аркушами.
+    const paged = _layout === 'page';
+    const expected = _collectTocHeadings().map(entry => `${entry.level}|${entry.text}|${paged ? entry.page : ''}`).join('\n');
     const actual = _tocItems().map(item => (
-      `${item.getAttribute('data-art-toc')}|${_tocText(item.firstElementChild?.textContent)}|${_tocText(item.lastElementChild?.textContent)}`
+      `${item.getAttribute('data-art-toc')}|${_tocText(item.firstElementChild?.textContent)}|${paged ? _tocText(item.lastElementChild?.textContent) : ''}`
     )).join('\n');
+    if (paged) _tocStaleOnPages = expected !== actual;
     const title = blocks.find(block => block.getAttribute('data-art-toc') === 'title') || blocks[0];
     blocks.forEach(block => { if (block !== title) block.removeAttribute('data-art-toc-stale'); });
-    title.toggleAttribute('data-art-toc-stale', expected !== actual);
+    title.toggleAttribute('data-art-toc-stale', expected !== actual || _tocStaleOnPages);
   }
 
   function _tocInsertionBlock() {
@@ -801,7 +1008,7 @@ const ArtEditor = (() => {
       ArtSelection.restore(caret);
       ArtSelection.remember(_editor);
     }
-    _numberTocFromLayout();
+    _withPageLayout(_numberTocFromLayout);
     _editor.dispatchEvent(new Event('input', { bubbles: true }));
     ArtHistory.pushNow();
   }
@@ -1348,6 +1555,15 @@ const ArtEditor = (() => {
   // (батько — сам аркуш). Така позиція не переживає перекомпонування сторінок,
   // тому новий абзац створюємо самі й одразу ставимо карету всередину нього.
   const ENTER_BLOCKS = ['P', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE'];
+  const PARAGRAPH_FORMAT = ['textAlign', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'textIndent', 'lineHeight'];
+
+  // Новий абзац продовжує вигляд попереднього, як у Word; після заголовка починається звичайний.
+  function _copyParagraphFormat(source, target) {
+    if (!['P', 'BLOCKQUOTE'].includes(source.tagName)) return;
+    PARAGRAPH_FORMAT.forEach(prop => {
+      if (source.style[prop]) target.style[prop] = source.style[prop];
+    });
+  }
 
   function _handleParagraphEnter(e) {
     const range = ArtSelection.getRange(_editor);
@@ -1371,6 +1587,7 @@ const ArtEditor = (() => {
     // Після заголовка Word починає звичайний абзац — робимо так само.
     const next = document.createElement(block.tagName === 'BLOCKQUOTE' ? 'blockquote' : 'p');
     next.appendChild(rest);
+    _copyParagraphFormat(block, next);
     if (!_hasMeaningfulContent(next)) next.innerHTML = '<br>';
     if (!_hasMeaningfulContent(block)) block.innerHTML = '<br>';
     block.insertAdjacentElement('afterend', next);
@@ -1462,11 +1679,20 @@ const ArtEditor = (() => {
     clearSelectedImage();
     _selectedImage = figure;
     figure.classList.add('is-selected');
+    _syncImageTools();
+  }
+
+  // На ноутбуці панель не вміщує все: для зображення замість інтервалу рядків показуємо обтікання.
+  function _syncImageTools() {
+    document.querySelectorAll('[data-image-layout]').forEach(button => { button.hidden = !_selectedImage; });
+    const spacing = document.querySelector('.tb-line-spacing');
+    if (spacing) spacing.hidden = !!_selectedImage;
   }
 
   function clearSelectedImage() {
     if (_selectedImage) _selectedImage.classList.remove('is-selected');
     _selectedImage = null;
+    _syncImageTools();
   }
 
   function _removeSelectedImage() {
@@ -1557,7 +1783,9 @@ const ArtEditor = (() => {
   // selection — логічні якорі: застосовуються до одного аркуша до пагінації, а
   // перекомпонування зберігає їх маркерами.
   function _setDocumentHTML(html, { trusted = false, selection = null } = {}) {
+    clearSelectedImage();
     _editor.innerHTML = '';
+    _tocStaleOnPages = false;
     const page = _createPage();
     _editor.appendChild(page);
     const content = _getPageContent(page);
@@ -1594,8 +1822,8 @@ const ArtEditor = (() => {
     _layoutTimer = setTimeout(run, 32);
   }
   function _saveSelectionMarkers() {
-    const range = ArtSelection.getRange(_editor);
-    if (!range) return null;
+    const range = ArtSelection.getRange(_editor) || (_modalOpen() ? _editor._artSavedRange : null);
+    if (!range || !_editor.contains(range.startContainer)) return null;
 
     // Після перерваної попередньої пагінації службових маркерів у документі
     // лишатися не повинно.
@@ -1654,6 +1882,11 @@ const ArtEditor = (() => {
 
       start.remove();
       end?.remove();
+      if (_modalOpen()) {
+        // Фокус лишається у вікні, інакше набір пішов би в документ під ним.
+        _editor._artSavedRange = range;
+        return;
+      }
       // Увесь документ має один editing host; Range визначає активну сторінку.
       if (document.activeElement !== _editor) _editor.focus({ preventScroll: true });
       ArtSelection.restore(range);
@@ -1718,9 +1951,116 @@ const ArtEditor = (() => {
     // ліміт перестановок захищає від зависання, тож доганяємо наступним кадром.
     if (incomplete) _queueRepaginate(preserveSelection);
     else _editor.dispatchEvent(new Event('art:paginated'));
+    return incomplete;
+  }
+
+  // Уся розкладка одразу, без очікування наступних кадрів: для друку, номерів змісту й зміни вигляду.
+  function _repaginateFully(preserveSelection) {
+    for (let round = 0; round < 200 && _repaginate(preserveSelection); round += 1) { /* доганяємо */ }
+    cancelAnimationFrame(_layoutQueued);
+    clearTimeout(_layoutTimer);
+  }
+
+  // ── Розкладка зручного вигляду ──────────────────────────────────────────
+  // Нічого не вимірюємо: новий «аркуш» починається лише після явного розриву сторінки чи розділу.
+  function _flowIsArranged() {
+    const contents = _getPages().map(_getPageContent);
+    return contents.every((content, index) => {
+      const blocks = [...(content?.children || [])].filter(node => !node.classList.contains('art-sel-marker'));
+      const breakIndex = blocks.findIndex(_isPageBreak);
+      if (index === contents.length - 1) return breakIndex === -1 || breakIndex === blocks.length - 1;
+      return breakIndex !== -1 && breakIndex === blocks.length - 1;
+    }) && !_editor.querySelector('table[data-art-table-part], [data-art-flow-tail], [data-art-continued]');
+  }
+
+  function _arrangeFlow() {
+    for (let index = 0; index < _getPages().length; index += 1) {
+      const pages = _getPages();
+      const current = _getPageContent(pages[index]);
+      let next = pages[index + 1];
+      while (next && ![...current.children].some(_isPageBreak)) {
+        current.append(...(_getPageContent(next)?.childNodes || []));
+        next.remove();
+        next = _getPages()[index + 1];
+      }
+      _mergeAdjacentTables(current);
+      ArtDocumentModel.mergeSplitParts(current);
+      _moveAfterPageBreak(current, index);
+    }
+  }
+
+  // Каретка поза абзацом потребує маркерів, щоб повернутися на місце; в абзаці DOM не чіпаємо,
+  // бо зайва перестановка вузлів перериває введення з екранної клавіатури.
+  function _caretOutsideBlock() {
+    const range = ArtSelection.getRange(_editor);
+    if (!range) return false;
+    return [range.startContainer, range.endContainer].some(container => {
+      let node = container;
+      while (node && node !== _editor && !node.parentElement?.classList.contains('page-content')) node = node.parentElement;
+      return !node || node === _editor || !/^(?:P|DIV|H[1-4]|BLOCKQUOTE|UL|OL|TABLE|FIGURE|HR)$/.test(node.nodeName);
+    });
+  }
+
+  function _runFlowLayout(preserveSelection) {
+    const arranged = _flowIsArranged();
+    const markers = preserveSelection && (!arranged || _caretOutsideBlock()) ? _saveSelectionMarkers() : null;
+    try {
+      _normalizePages();
+      if (!arranged) _arrangeFlow();
+      _syncSectionGeometry();
+      _removeTrailingEmptyPages();
+      _editor.querySelectorAll('[data-art-flow-tail], [data-art-continued]').forEach(el => {
+        el.removeAttribute('data-art-flow-tail');
+        el.removeAttribute('data-art-continued');
+      });
+      _markWideIndents();
+      _markStaleToc();
+      _updateStatusBar();
+      _updateTableContext();
+    } finally {
+      if (markers) _restoreSelectionMarkers();
+      else if (preserveSelection) _scrollCaretIntoView();
+      _removeTrailingEmptyPages();
+      _updatePageNumbers();
+      _updateEmptyState();
+    }
+    return false;
+  }
+
+  const CSS_UNIT_PX = { px: 1, pt: 96 / 72, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, em: 56 / 3 };
+
+  function _cssPx(value) {
+    const match = /^(-?[\d.]+)(px|pt|pc|in|cm|mm|em)$/.exec(value || '');
+    return match ? parseFloat(match[1]) * CSS_UNIT_PX[match[2]] : 0;
+  }
+
+  // Відступ, розрахований на аркуш (наприклад, 9 см для «шапки» заяви), на телефоні лишив би
+  // для тексту кілька літер у рядку. Такий абзац позначаємо, а стиль обмежує відступи.
+  function _markWideIndents() {
+    if (_layout !== 'flow') return;
+    const flowWidth = parseFloat(document.querySelector('.pages-wrap')?.style.getPropertyValue('--flow-width')) || FLOW_MAX_WIDTH;
+    const width = flowWidth - 2 * FLOW_PADDING;
+    ArtSelection.getPageContents(_editor).forEach(content => {
+      [...content.children].forEach(block => {
+        const left = _cssPx(block.style.marginLeft);
+        const right = _cssPx(block.style.marginRight);
+        const first = _cssPx(block.style.textIndent);
+        const tokens = [];
+        if (Math.max(0, left) + Math.max(0, right) + Math.max(0, first) > width * .4) {
+          if (left > width * .2) tokens.push('left');
+          if (right > width * .1) tokens.push('right');
+          if (first > width * .1 || first < 0) tokens.push('first');
+        }
+        const value = tokens.join(' ');
+        if ((block.getAttribute('data-art-wide-indent') || '') === value) return;
+        if (value) block.setAttribute('data-art-wide-indent', value);
+        else block.removeAttribute('data-art-wide-indent');
+      });
+    });
   }
 
   function _runPagination(preserveSelection) {
+    if (_layout === 'flow') return _runFlowLayout(preserveSelection);
     const markers = preserveSelection ? _saveSelectionMarkers() : null;
     try {
       _normalizePages();
@@ -2504,7 +2844,7 @@ const ArtEditor = (() => {
   }
 
   return {
-    init, newDoc, save, saveAs, openStarter, openDocumentFile, setOrientation, setZoom, hasSelectedImage, setSelectedImageLayout,
+    init, newDoc, save, saveAs, openStarter, openDocumentFile, setOrientation, setZoom, setView, getView, hasSelectedImage, setSelectedImageLayout,
     insertTable, insertPageBreak, insertSectionBreak, insertToc, updateToc, removeToc, tableAction,
     sectionAtCaret, setSectionSettings, previewSectionSettings, commitSectionChange, toggleTableMenu, hideTableMenu, refreshLayout, openImageDialog, clearFindHighlights, editFileName,
     getDraftPayload, restoreDraft, clearDocument, getDocumentRevision, setSpellcheck, toggleSpellcheck,

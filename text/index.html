@@ -186,6 +186,45 @@
       </div>
     </div>
 
+    <!-- Формат -->
+    <div class="menu-item-wrap">
+      <button class="menu-title" data-menu="format" role="menuitem" aria-haspopup="true" aria-expanded="false">
+        Формат
+      </button>
+      <div class="menu-dropdown" data-menu="format" role="menu">
+        <button class="menu-item" data-action="paragraph" role="menuitem">
+          <span><i class="oi oi-text-align-justify"></i> Абзац…</span>
+        </button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="superscript" role="menuitemcheckbox" aria-checked="false">
+          <span><span class="tb-glyph" aria-hidden="true">x²</span> Верхній індекс</span>
+          <span class="shortcut">Ctrl+.</span>
+        </button>
+        <button class="menu-item" data-action="subscript" role="menuitemcheckbox" aria-checked="false">
+          <span><span class="tb-glyph" aria-hidden="true">x₂</span> Нижній індекс</span>
+          <span class="shortcut">Ctrl+,</span>
+        </button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="case-sentence" role="menuitem">
+          <span><span class="tb-glyph" aria-hidden="true">Аб</span> Як у реченні</span>
+        </button>
+        <button class="menu-item" data-action="case-lower" role="menuitem">
+          <span><span class="tb-glyph" aria-hidden="true">аб</span> усі малі</span>
+        </button>
+        <button class="menu-item" data-action="case-upper" role="menuitem">
+          <span><span class="tb-glyph" aria-hidden="true">АБ</span> УСІ ВЕЛИКІ</span>
+        </button>
+        <button class="menu-item" data-action="case-title" role="menuitem">
+          <span><span class="tb-glyph" aria-hidden="true">Аб</span> Кожне Слово З Великої</span>
+        </button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="clear-format" role="menuitem">
+          <span><i class="oi oi-eraser"></i> Очистити форматування</span>
+          <span class="shortcut">Ctrl+\</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Перегляд -->
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="view" role="menuitem" aria-haspopup="true" aria-expanded="false">
@@ -197,6 +236,15 @@
         </button>
         <button class="menu-item" data-action="orient-landscape" role="menuitem">
           <span><i class="oi oi-file icon-rotated"></i> Альбомна</span>
+        </button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="view-flow" role="menuitemradio" aria-checked="false"
+          title="Текст перенесено за шириною екрана, поля аркуша приховано. Файл і друк не змінюються">
+          <span><i class="oi oi-book-open"></i> Зручний текст</span>
+        </button>
+        <button class="menu-item" data-action="view-page" role="menuitemradio" aria-checked="false"
+          title="Аркуш цілком, як на папері">
+          <span><i class="oi oi-file-text"></i> Уся сторінка</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="zoom-75" role="menuitem">75%</button>
@@ -324,13 +372,17 @@
         title="По ширині" aria-label="По ширині">
         <i class="oi oi-text-align-justify" aria-hidden="true"></i>
       </button>
-      <button class="tb-btn" data-image-layout="wrap-left"
+      <span class="tb-line-spacing">
+        <span aria-hidden="true">↕</span>
+        <select class="tb-select" id="tbLineSpacing" title="Міжрядковий інтервал" aria-label="Міжрядковий інтервал"></select>
+      </span>
+      <button class="tb-btn" data-image-layout="wrap-left" hidden
         title="Обтікання: ліворуч" aria-label="Обтікання: ліворуч">
         <i class="oi oi-image" aria-hidden="true"></i>
         <i class="oi oi-arrow-left image-layout-arrow" aria-hidden="true"></i>
       </button>
 
-      <button class="tb-btn" data-image-layout="wrap-right"
+      <button class="tb-btn" data-image-layout="wrap-right" hidden
         title="Обтікання: праворуч" aria-label="Обтікання: праворуч">
         <i class="oi oi-image" aria-hidden="true"></i>
         <i class="oi oi-arrow-right image-layout-arrow" aria-hidden="true"></i>
@@ -434,6 +486,13 @@
     </button>
     <button class="menu-item" type="button" data-context-action="select-all">
       <span><i class="oi oi-square-dashed-mouse-pointer" aria-hidden="true"></i> Виділити все</span><span class="shortcut">Ctrl+A</span>
+    </button>
+    <div class="menu-sep" role="separator"></div>
+    <button class="menu-item" type="button" data-context-action="paragraph">
+      <span><i class="oi oi-text-align-justify" aria-hidden="true"></i> Абзац…</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="clear-format">
+      <span><i class="oi oi-eraser" aria-hidden="true"></i> Очистити форматування</span><span class="shortcut">Ctrl+\</span>
     </button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" type="button" data-context-action="open-link" data-context-link hidden>
@@ -613,6 +672,77 @@
         <button class="btn-primary" data-insert-table>
           Вставити
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Абзац -->
+  <div id="modalParagraph" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalParagraphTitle">
+    <div class="modal-box">
+      <div class="modal-title" id="modalParagraphTitle">
+        <i class="oi oi-text-align-justify" aria-hidden="true"></i>
+        Абзац
+      </div>
+      <form id="paragraphForm" class="page-setup" novalidate>
+        <label class="page-setup-field">
+          Вирівнювання
+          <select id="paragraphAlign" class="tb-select" data-autofocus>
+            <option value="" data-mixed disabled hidden>різні</option>
+            <option value="left">По лівому краю</option>
+            <option value="center">По центру</option>
+            <option value="right">По правому краю</option>
+            <option value="justify">По ширині</option>
+          </select>
+        </label>
+        <fieldset class="page-setup-group">
+          <legend>Відступи (сантиметри)</legend>
+          <div class="page-setup-margins">
+            <label class="page-setup-field">
+              Зліва
+              <input type="text" inputmode="decimal" id="paragraphLeft" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+            <label class="page-setup-field">
+              Справа
+              <input type="text" inputmode="decimal" id="paragraphRight" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+            <label class="page-setup-field">
+              Перший рядок
+              <select id="paragraphFirstKind" class="tb-select">
+                <option value="" data-mixed disabled hidden>різні</option>
+                <option value="none">немає</option>
+                <option value="indent">відступ</option>
+                <option value="hanging">виступ</option>
+              </select>
+            </label>
+            <label class="page-setup-field">
+              На скільки
+              <input type="text" inputmode="decimal" id="paragraphFirst" aria-label="Відступ або виступ першого рядка, см" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+          </div>
+        </fieldset>
+        <fieldset class="page-setup-group">
+          <legend>Інтервали</legend>
+          <div class="page-setup-margins paragraph-spacing">
+            <label class="page-setup-field">
+              Перед, пт
+              <input type="text" inputmode="decimal" id="paragraphBefore" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+            <label class="page-setup-field">
+              Після, пт
+              <input type="text" inputmode="decimal" id="paragraphAfter" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+            <label class="page-setup-field">
+              Міжрядковий
+              <select id="paragraphLine" class="tb-select"></select>
+            </label>
+          </div>
+        </fieldset>
+        <p class="page-setup-note" id="paragraphNote" hidden></p>
+        <p class="find-status link-error" id="paragraphError" role="alert"></p>
+      </form>
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" data-close-modal="modalParagraph">Скасувати</button>
+        <button class="btn-primary" type="submit" form="paragraphForm" data-paragraph-apply>Застосувати</button>
       </div>
     </div>
   </div>
@@ -813,6 +943,8 @@
         Масштаб
       </div>
       <div class="zoom-options">
+        <button class="save-format-btn" data-set-view="flow">Зручний текст</button>
+        <button class="save-format-btn" data-set-view="page">Уся сторінка</button>
         <button class="save-format-btn" data-set-zoom="75">75%</button>
         <button class="save-format-btn" data-set-zoom="100">100%</button>
         <button class="save-format-btn" data-set-zoom="125">125%</button>
@@ -833,6 +965,9 @@
         <kbd>Ctrl+B</kbd><span>Жирний</span>
         <kbd>Ctrl+I</kbd><span>Курсив</span>
         <kbd>Ctrl+U</kbd><span>Підкреслення</span>
+        <kbd>Ctrl+.</kbd><span>Верхній індекс</span>
+        <kbd>Ctrl+,</kbd><span>Нижній індекс</span>
+        <kbd>Ctrl+\</kbd><span>Очистити форматування</span>
         <kbd>Ctrl+Z</kbd><span>Скасувати</span>
         <kbd>Ctrl+Y</kbd><span>Повернути</span>
         <kbd>Ctrl+S</kbd><span>Зберегти в той самий файл</span>
@@ -940,6 +1075,7 @@
   <script src="core/history.js"></script>
   <script src="core/selection.js"></script>
   <script src="core/lists.js"></script>
+  <script src="core/format.js"></script>
   <script src="core/sanitize.js"></script>
   <script src="core/storage.js"></script>
   <script src="formats/txt.js"></script>
@@ -951,6 +1087,7 @@
   <script src="ui/menu.js"></script>
   <script src="ui/find.js"></script>
   <script src="ui/insert.js"></script>
+  <script src="ui/paragraph.js"></script>
   <script src="ui/editor.js"></script>
   <script src="ui/page.js"></script>
   <script src="js/app.js"></script>

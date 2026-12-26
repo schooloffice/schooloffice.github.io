@@ -121,6 +121,14 @@ const ArtMenu = (() => {
       case 'replace': ArtFind.open('replace'); break;
       case 'orient-portrait': ArtEditor.setOrientation('portrait'); break;
       case 'orient-landscape': ArtEditor.setOrientation('landscape'); break;
+      case 'paragraph': ArtParagraph.open(); break;
+      case 'superscript': case 'subscript': ArtToolbar.applyCommand(action); break;
+      case 'clear-format': ArtToolbar.applyCommand('clearFormat'); break;
+      case 'case-sentence': case 'case-lower': case 'case-upper': case 'case-title':
+        ArtToolbar.run(() => ArtFormat.changeCase(document.getElementById('editor'), action.slice(5)));
+        break;
+      case 'view-flow': ArtEditor.setView('flow'); break;
+      case 'view-page': ArtEditor.setView('page'); break;
       case 'zoom-75': ArtEditor.setZoom(75); break;
       case 'zoom-100': ArtEditor.setZoom(100); break;
       case 'zoom-125': ArtEditor.setZoom(125); break;

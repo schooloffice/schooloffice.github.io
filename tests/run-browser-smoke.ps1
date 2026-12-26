@@ -570,6 +570,9 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-sections-behavior.html" 'data-text-sections="passed"' 'Text sections smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-columns-behavior.html" 'data-text-columns="passed"' 'Text columns smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-lists-links-behavior.html" 'data-text-lists-links="passed"' 'Text lists and links smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-paragraph-behavior.html" 'data-text-paragraph="passed"' 'Text paragraph smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-paragraph-formats-behavior.html" 'data-text-paragraph-formats="passed"' 'Text paragraph formats smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-view-behavior.html" 'data-text-view="passed"' 'Text view smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-formats-behavior.html" 'data-text-formats="passed"' 'Text formats smoke'
   # Розпакування DOCX (DecompressionStream) іде в реальному часі й вичерпує віртуальний бюджет: сторінки, що відкривають .docx, ідуть наживо.
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-docx-details-behavior.html" 'data-text-docx-details="passed"' 'Text DOCX details smoke'
