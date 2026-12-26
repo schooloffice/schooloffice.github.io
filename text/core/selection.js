@@ -305,8 +305,21 @@ const ArtSelection = (() => {
     return true;
   }
 
+  // Текст клітинки без власного абзацу: найближчий блок — уся таблиця, а змінювати треба лише його.
+  function _cellTextBlock(editor) {
+    const node = getRange(editor)?.startContainer;
+    const cell = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('td,th');
+    if (!cell || [...cell.children].some(_isBlock)) return null;
+    const p = document.createElement('p');
+    p.style.margin = '0pt 0px';
+    if (cell.style.textAlign) p.style.textAlign = cell.style.textAlign;
+    p.append(...cell.childNodes);
+    cell.append(p);
+    return p;
+  }
+
   function setBlockTag(editor, tagName) {
-    const block = getCurrentBlock(editor);
+    const block = _cellTextBlock(editor) || getCurrentBlock(editor);
     if (!block) return false;
     const page = getActivePageContent(editor);
     if (!page || block === page) return false;

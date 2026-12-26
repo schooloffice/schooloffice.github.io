@@ -114,7 +114,7 @@ const ArtDocx = (() => {
 
   async function exportDocx(html, meta = {}) {
     if (typeof docx === 'undefined') throw new Error('Бібліотека docx.js не завантажена');
-    const { Document, Packer, Paragraph, TextRun, ImageRun, HeadingLevel, AlignmentType, UnderlineType, PageOrientation, Table, TableRow, TableCell, WidthType, PageBreak, ExternalHyperlink, LineRuleType, Header, Footer, Tab, TabStopType, LeaderType, PageNumber, BorderStyle } = docx;
+    const { Document, Packer, Paragraph, TextRun, ImageRun, HeadingLevel, AlignmentType, UnderlineType, PageOrientation, Table, TableRow, TableCell, WidthType, PageBreak, ExternalHyperlink, LineRuleType, Header, Footer, Tab, TabStopType, LeaderType, PageNumber, BorderStyle, VerticalMergeType } = docx;
     const div = document.createElement('div');
     div.innerHTML = html;
     // Пропорції зображення відомі лише після декодування.
@@ -287,64 +287,73 @@ const ArtDocx = (() => {
       return paragraphs.length ? paragraphs : [para(cell)];
     }
 
-    // Частка кожної клітинки у відсотках ширини таблиці. Рахуємо за стовпцями сітки: у рядку під
-    // rowSpan клітинок менше, а ширину користувач міг задати лише одній колонці.
-    function tableWidths(rowNodes) {
-      const place = new Map();
-      const columns = [];
-      const busy = [];
-      rowNodes.forEach((tr, rowIndex) => {
-        let column = 0;
-        [...tr.children].forEach(cell => {
-          while ((busy[column] || 0) > rowIndex) column += 1;
-          for (let index = column; index < column + cell.colSpan; index += 1) {
-            busy[index] = rowIndex + cell.rowSpan;
-            columns[index] = columns[index] || 0;
-          }
-          const raw = cell.style.width || '';
-          const value = parseFloat(raw);
-          // 1 px при 96 dpi = 15 twips (1440 twips на дюйм).
-          if (value > 0 && cell.colSpan === 1 && !columns[column]) columns[column] = raw.trim().endsWith('%') ? value : value * 15 / contentWidth * 100;
-          place.set(cell, column);
-          column += cell.colSpan;
-        });
+    // Частка кожного стовпця у відсотках ширини таблиці: з <colgroup>, а в давніших документах —
+    // з ширин клітинок, де користувач міг задати лише одну колонку.
+    function columnPercents(tableNode, map) {
+      const shares = ArtTable.columnShares(tableNode);
+      if (shares) return shares;
+      const columns = Array(map.cols).fill(0);
+      map.items.forEach(({ cell, col, colSpan }) => {
+        const raw = cell.style.width || '';
+        const value = parseFloat(raw);
+        // 1 px при 96 dpi = 15 twips (1440 twips на дюйм).
+        if (value > 0 && colSpan === 1 && !columns[col]) columns[col] = raw.trim().endsWith('%') ? value : value * 15 / contentWidth * 100;
       });
-      const known = columns.filter(Boolean).reduce((sum, width) => sum + width, 0);
+      const known = columns.reduce((sum, width) => sum + width, 0);
       const missing = columns.filter(width => !width).length;
       const share = missing ? Math.max(5, (100 - known) / missing) : 0;
       const filled = columns.map(width => width || share);
       const total = filled.reduce((sum, width) => sum + width, 0) || 1;
-      const percent = filled.map(width => width / total * 100);
-      return {
-        grid: percent.map(width => Math.round(width / 100 * contentWidth)),
-        of: cell => {
-          const start = place.get(cell);
-          const size = percent.slice(start, start + cell.colSpan).reduce((sum, width) => sum + width, 0);
-          return { size: Number(size.toFixed(1)), type: WidthType.PERCENTAGE };
-        }
-      };
+      return filled.map(width => width / total * 100);
     }
 
+    // Межа клітинки в рядку r. На спільному краї hidden у CSS перемагає, а Word показав би лінію
+    // сусідньої клітинки, тож «без межі» пишемо з обох боків, а лінію сусіда повторюємо.
+    function borderOf(map, item, side, r) {
+      const { row, col, rowSpan, colSpan } = item;
+      const [back, near] = {
+        Top: ['Bottom', (map.slots[row - 1] || []).slice(col, col + colSpan)],
+        Bottom: ['Top', (map.slots[row + rowSpan] || []).slice(col, col + colSpan)],
+        Left: ['Right', [map.slots[r][col - 1]]],
+        Right: ['Left', [map.slots[r][col + colSpan]]]
+      }[side];
+      const beyond = [...new Set(near.filter(Boolean))].map(next => _cellBorder(next.cell, back));
+      if (beyond.some(border => border?.style === BorderStyle.NIL)) return { ...NO_BORDER };
+      return _cellBorder(item.cell, side) || (beyond.length === 1 && beyond[0]?.size ? beyond[0] : undefined);
+    }
+
+    // Об'єднання по вертикалі Word тримає в кожному рядку: продовження мають ту саму ширину, межі
+    // й заливку, що й перша клітинка (нижню лінію Word бере з останнього).
     function tableFromNode(tableNode) {
-      const rowNodes = [...tableNode.rows];
-      const widths = tableWidths(rowNodes);
-      const rows = rowNodes.map((tr, rowIndex) => {
-        const cells = [...tr.children];
-        const isHeader = rowIndex === 0 && cells.length > 0 && cells.every(cell => cell.tagName === 'TH');
-        return new TableRow({
-          // Рядок заголовків Word повторює на кожній сторінці — так само, як це
-          // робить пагінатор редактора.
-          tableHeader: isHeader ? true : undefined,
-          children: cells.map(cell => new TableCell({
-            width: widths.of(cell),
-            columnSpan: cell.colSpan > 1 ? cell.colSpan : undefined,
-            rowSpan: cell.rowSpan > 1 ? cell.rowSpan : undefined,
-            shading: _cellShading(cell),
-            children: cellParagraphs(cell)
-          }))
-        });
+      const map = ArtTable.grid(tableNode);
+      if (!map.rows.length) return new Paragraph({ children: [new TextRun('')] });
+      const percent = columnPercents(tableNode, map);
+      const widthOf = (from, count) => ({
+        size: Number(percent.slice(from, from + count).reduce((sum, width) => sum + width, 0).toFixed(2)), type: WidthType.PERCENTAGE
       });
-      return new Table({ rows, columnWidths: widths.grid, width: { size: 100, type: WidthType.PERCENTAGE } });
+      // Рядки заголовків Word повторює на кожній сторінці — так само, як це робить пагінатор редактора.
+      const plain = map.slots.findIndex(row => !row.length || !Array.from(row).every(item => item?.cell.tagName === 'TH'));
+      const headers = plain < 0 ? 1 : plain;
+      const rows = map.slots.map((row, r) => {
+        const children = [];
+        for (let c = 0; c < Math.max(1, row.length);) {
+          const item = row[c];
+          let span = 1;
+          while (item && row[c + span] === item) span += 1;
+          const first = item?.row === r;
+          children.push(new TableCell({
+            width: widthOf(c, span),
+            columnSpan: span > 1 ? span : undefined,
+            verticalMerge: item?.rowSpan > 1 ? (first ? VerticalMergeType.RESTART : VerticalMergeType.CONTINUE) : undefined,
+            borders: item && Object.fromEntries(ArtTable.SIDES.map(side => [side.toLowerCase(), borderOf(map, item, side, r)])),
+            shading: item && _cellShading(item.cell),
+            children: first ? cellParagraphs(item.cell) : [new Paragraph({ spacing: { before: 0, after: 0 } })]
+          }));
+          c += span;
+        }
+        return new TableRow({ tableHeader: r < headers ? true : undefined, children });
+      });
+      return new Table({ rows, columnWidths: percent.map(width => Math.round(width / 100 * contentWidth)), width: { size: 100, type: WidthType.PERCENTAGE } });
     }
 
     function pageGeometry(sectionMeta) {
@@ -536,7 +545,28 @@ const ArtDocx = (() => {
 
   function _cellShading(cell) {
     const fill = _cssColorToHex(cell.style.backgroundColor);
-    return fill ? { fill } : undefined;
+    return fill ? { type: docx.ShadingType.CLEAR, color: 'auto', fill } : undefined;
+  }
+
+  // Лінії CSS → Word; об'ємні лінії стають звичайними.
+  const BORDER_KINDS = new Map([
+    ['solid', 'single'], ['dashed', 'dashed'], ['dotted', 'dotted'], ['double', 'double'],
+    ['groove', 'single'], ['ridge', 'single'], ['inset', 'single'], ['outset', 'single']
+  ]);
+  const NO_BORDER = { style: 'nil', size: 0, color: 'auto' };
+
+  // Власна межа клітинки; без неї діє типова лінія таблиці. Товщина — у восьмих частках пункту
+  // (1 px = 6); для подвійної лінії Word рахує одну риску, а CSS — усю ширину.
+  function _cellBorder(cell, side) {
+    const kind = cell.style[`border${side}Style`];
+    const raw = cell.style[`border${side}Width`];
+    if (kind === 'hidden') return { ...NO_BORDER };
+    if (kind === 'none') return { ...NO_BORDER, style: 'none' };
+    if (!BORDER_KINDS.has(kind)) return undefined;
+    const px = { thin: 1, medium: 3, thick: 5 }[raw] || parseFloat(raw) * (/pt$/.test(raw) ? 4 / 3 : 1);
+    if (!(px > 0)) return { ...NO_BORDER, style: 'none' };
+    const size = Math.round(px * 6 / (kind === 'double' ? 3 : 1));
+    return { style: BORDER_KINDS.get(kind), size: Math.min(96, Math.max(2, size)), color: _cssColorToHex(cell.style[`border${side}Color`]) || 'auto' };
   }
 
   function _cssToHalfPoints(value) { const m = /^([\d.]+)(pt|px)$/.exec(value || ''); return m ? Math.round(parseFloat(m[1]) * (m[2] === 'pt' ? 2 : 1.5)) : undefined; }

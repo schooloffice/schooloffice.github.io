@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Text table smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="textFrame" src="../text/index.html" title="ПЛЮС Текст"></iframe>
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('textFrame');
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await pause(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => {
+      checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+    };
+
+    async function run() {
+      await waitFor(() => frame.contentWindow.art?.editor && frame.contentDocument.querySelector('#editor .page-content'), 'Text boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const editor = doc.getElementById('editor');
+      const { history, editor: artEditor, formats } = win.art;
+      // Крок історії записується в requestAnimationFrame: на зайнятому комп'ютері самої паузи замало.
+      const wait = async ms => { await pause(ms); await new Promise(done => win.requestAnimationFrame(() => win.requestAnimationFrame(done))); };
+      const byId = id => doc.getElementById(id);
+      const page = () => editor.querySelector('.page-content');
+      const html = () => artEditor.getExportHTML().replace(/\u200b/g, '');
+      const parse = source => { const box = doc.createElement('div'); box.innerHTML = source; return box; };
+      const block = (index, root = parse(html())) => root.querySelectorAll('p,h1,h2,h3,h4,blockquote,li')[index];
+      const set = async source => {
+        [...editor.querySelectorAll('.page')].slice(1).forEach(sheet => sheet.remove());
+        page().innerHTML = source;
+        editor.dispatchEvent(new win.Event('input', { bubbles: true }));
+        await wait(80);
+        // Історія тримає 80 кроків: кожна перевірка рахує від нуля.
+        history.init(editor);
+      };
+      const textNode = text => {
+        const walker = doc.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) if (walker.currentNode.data.includes(text)) return walker.currentNode;
+        throw new Error(`No text «${text}»`);
+      };
+      // select('Абв', 1) — курсор; select('Абв', 0, 'где', 3) — від початку «Абв» до «где» + 3.
+      const select = async (from, start, to = from, end = start) => {
+        editor.focus();
+        const range = doc.createRange();
+        const point = (item, offset) => (typeof item === 'string' ? [textNode(item), textNode(item).data.indexOf(item) + offset] : [item, offset]);
+        range.setStart(...point(from, start));
+        range.setEnd(...point(to, end));
+        win.getSelection().removeAllRanges();
+        win.getSelection().addRange(range);
+        doc.dispatchEvent(new win.Event('selectionchange'));
+        await wait(30);
+      };
+      const { table, grid, modals } = win.art;
+      const undo = async () => { history.undo(); await wait(90); };
+      const steps = () => history.getStats().entries;
+      const key = async (name, init = {}) => {
+        const event = new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init });
+        editor.dispatchEvent(event);
+        doc.dispatchEvent(new win.Event('selectionchange'));
+        await wait(60);
+        return event.defaultPrevented;
+      };
+      const cell = text => [...editor.querySelectorAll('td,th')].filter(node => !node.closest('[data-art-table-repeat]')).find(node => node.textContent.replace(/\u200b/g, '').startsWith(text));
+      const pick = async (from, to) => {
+        editor.focus();
+        table.select(cell(from), cell(to));
+        await wait(30);
+      };
+      const caretIn = async text => { editor.focus(); table.placeCaret(cell(text)); await wait(30); };
+      const marked = () => [...editor.querySelectorAll('[data-art-cell-selected]')].map(node => node.textContent.replace(/\u200b/g, ''));
+      const run = async action => { const done = table.run(action); await wait(110); return done; };
+      // Один крок історії на команду, а скасування повертає документ точно.
+      const step = async (label, action) => {
+        history.pushNow();
+        const [before, count] = [html(), steps()];
+        await action();
+        const after = html();
+        check(`${label}: one history step`, [after !== before, steps() - count], [true, 1]);
+        await undo();
+        check(`${label}: undo restores the document`, html(), before);
+        history.redo();
+        await wait(90);
+        check(`${label}: redo repeats it`, html(), after);
+      };
+      const shape = (root = parse(html())) => [...root.querySelector('table').rows].map(row => [...row.cells].map(node => {
+        const spans = [node.rowSpan > 1 ? `r${node.rowSpan}` : '', node.colSpan > 1 ? `c${node.colSpan}` : ''].join('');
+        return `${node.textContent}${spans ? `:${spans}` : ''}`;
+      }).join('|'));
+      // Сітка без дірок і накладань: кожна комірка належить рівно одній клітинці.
+      const sound = tableNode => {
+        const taken = [...tableNode.rows].map(() => []);
+        let ok = true;
+        [...tableNode.rows].forEach((row, r) => {
+          let c = 0;
+          if (!row.cells.length) ok = false;
+          [...row.cells].forEach(node => {
+            while (taken[r][c]) c += 1;
+            for (let y = r; y < r + node.rowSpan; y += 1) for (let x = c; x < c + node.colSpan; x += 1) {
+              if (!taken[y] || taken[y][x]) ok = false;
+              else taken[y][x] = true;
+            }
+            c += node.colSpan;
+          });
+        });
+        const width = taken[0].length;
+        return ok && taken.every(row => row.length === width && Array.from(row).every(Boolean));
+      };
+      const simple = (rows, cols, header = false) => `<table><tbody>${Array.from({ length: rows }, (_, r) => `<tr>${Array.from({ length: cols }, (_, c) => {
+        const tag = header && !r ? 'th' : 'td';
+        return `<${tag}>${String.fromCharCode(65 + c)}${r + 1}</${tag}>`;
+      }).join('')}</tr>`).join('')}</tbody></table><p>після</p>`;
+
+      // ── Виділення ──
+      await set(simple(4, 3));
+      await select(cell('A1').firstChild, 1, cell('B2').firstChild, 1);
+      check('a range between cells selects a rectangle', marked(), ['A1', 'B1', 'A2', 'B2']);
+      check('the highlight is visible', win.getComputedStyle(cell('A1')).backgroundImage.includes('gradient'));
+      check('the highlight is not a part of the document', /data-art-|gradient/.test(html()), false);
+      await select(cell('A1').firstChild, 0, cell('A1').firstChild, 1);
+      check('text inside one cell stays a text selection', marked(), []);
+      await select('A1', 1, 'після', 2);
+      check('a selection that leaves the table stays a text selection', marked(), []);
+
+      await select(cell('A1').firstChild, 0);
+      check('Shift+Right inside the text is left to the browser', await key('ArrowRight', { shiftKey: true }), false);
+      await select(cell('A1').firstChild, 2);
+      await key('ArrowRight', { shiftKey: true });
+      check('Shift+Right at the text end takes the next cell', marked(), ['A1', 'B1']);
+      await key('ArrowDown', { shiftKey: true });
+      check('Shift+Down adds a row', marked(), ['A1', 'B1', 'A2', 'B2']);
+      await key('ArrowLeft', { shiftKey: true });
+      check('Shift+Left goes back', marked(), ['A1', 'A2']);
+      await key('ArrowUp', { shiftKey: true });
+      check('returning to the first cell ends the cell selection', marked(), []);
+      await select(cell('B2').firstChild, 0);
+      await key('ArrowUp', { shiftKey: true });
+      await key('ArrowLeft', { shiftKey: true });
+      check('the selection grows up and left', marked(), ['A1', 'B1', 'A2', 'B2']);
+      check('Shift+arrow stops at the table edge', [await key('ArrowUp', { shiftKey: true }), marked().length], [true, 4]);
+
+      // Дотик: маркер у куті клітинки.
+      await set(simple(4, 3));
+      await caretIn('A1');
+      check('there is no touch handle for a mouse', !!doc.querySelector('.art-cell-handle'), false);
+      const pointer = (target, type, x, y, pointerType = 'touch') => target.dispatchEvent(new win.PointerEvent(type, { pointerId: 7, pointerType, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      const middle = node => { const box = node.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; };
+      pointer(cell('A1'), 'pointerdown', ...middle(cell('A1')));
+      pointer(cell('A1'), 'pointerup', ...middle(cell('A1')));
+      await caretIn('A1');
+      const handle = doc.querySelector('.art-cell-handle');
+      check('a touch shows the handle', !!handle);
+      check('the handle is big enough for a finger', [handle.offsetWidth, handle.offsetHeight], [40, 40]);
+      const corner = middle(handle);
+      pointer(handle, 'pointerdown', ...corner);
+      pointer(doc, 'pointermove', corner[0] + 2, corner[1] + 1);
+      check('a light touch selects nothing', marked(), []);
+      pointer(doc, 'pointermove', ...middle(cell('C3')));
+      check('dragging the handle selects cells', marked().length, 9);
+      pointer(doc, 'pointermove', ...middle(cell('B2')));
+      pointer(doc, 'pointerup', ...middle(cell('B2')));
+      await wait(40);
+      check('the handle drag can shrink the selection', marked(), ['A1', 'B1', 'A2', 'B2']);
+      check('the handle is not a part of the document', html().includes('handle'), false);
+      pointer(cell('A1'), 'pointerdown', ...middle(cell('A1')), 'mouse');
+      await caretIn('A1');
+      check('a mouse hides the handle', !!doc.querySelector('.art-cell-handle'), false);
+
+      // ── Об'єднання ──
+      await set(simple(3, 3, true));
+      await pick('A2', 'B3');
+      await step('merge', () => run('cells-merge'));
+      check('merge keeps the text of every cell', shape(), ['A1|B1|C1', 'A2B2A3B3:r2c2|C2', 'C3']);
+      check('merged text stays in separate paragraphs', [...cell('A2').querySelectorAll('p')].map(node => node.textContent), ['A2', 'B2', 'A3', 'B3']);
+      await caretIn('A2');
+      await step('split', () => run('cells-split'));
+      check('split returns the grid and keeps the text', shape(), ['A1|B1|C1', 'A2B2A3B3||C2', '||C3']);
+
+      await set('<table><tbody><tr><td><br></td><td style="text-align:center"><b>текст</b></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p>x</p>');
+      table.select(editor.querySelector('td'), editor.querySelectorAll('td')[1]);
+      await run('cells-merge');
+      check('the only text needs no paragraph', editor.querySelector('td').innerHTML, '<b>текст</b>');
+      check('and keeps its alignment', editor.querySelector('td').style.textAlign, 'center');
+
+      await set('<table><tbody><tr><td><ul><li>раз</li><li>два</li></ul></td><td>слово<br>рядок<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></td></tr><tr><td>н</td><td>м</td></tr></tbody></table><p>x</p>');
+      table.select(editor.querySelector('td'), editor.querySelectorAll('td')[1]);
+      await run('cells-merge');
+      check('lists, line breaks and pictures survive a merge', ['li', 'br', 'img'].map(tag => parse(html()).querySelector('td').querySelectorAll(tag).length), [2, 1, 1]);
+
+      await set(simple(3, 3));
+      await pick('A1', 'C1');
+      await run('cells-merge');
+      await caretIn('A1');
+      await key('ArrowDown', { shiftKey: true });
+      await pick('A1', 'B2');
+      check('the rectangle grows around merged cells', marked(), ['A1B1C1', 'A2', 'B2', 'C2']);
+      await set(simple(3, 3));
+      await pick('A1', 'C2');
+      await run('cells-merge');
+      check('rows left without cells are removed', shape(), ['A1B1C1A2B2C2:c3', 'A3|B3|C3']);
+
+      // Ширини: об'єднаний перший рядок не робить нерівні стовпці рівними.
+      await set('<table><tbody><tr><td style="width:20%">A1</td><td style="width:50%">B1</td><td style="width:30%">C1</td></tr><tr><td>A2</td><td>B2</td><td>C2</td></tr></tbody></table><p>x</p>');
+      const widths = () => ['A2', 'B2', 'C2'].map(text => Math.round(cell(text).getBoundingClientRect().width));
+      const widthsBefore = widths();
+      await pick('A1', 'B1');
+      await run('cells-merge');
+      check('merging keeps column widths', widths().every((value, index) => Math.abs(value - widthsBefore[index]) < 3));
+      await caretIn('A2');
+      await step('wider column', () => run('column-wider'));
+      check('a column next to merged cells becomes wider', widths()[0] - widthsBefore[0] > 18);
+      await caretIn('A2');
+      await run('column-auto');
+      check('automatic width gives an equal share', Math.abs(widths()[0] - widthsBefore.reduce((sum, value) => sum + value, 0) / 3) < 4);
+
+      // ── Рядки й стовпці поруч з об'єднаннями ──
+      const merged = `<table><tbody><tr><td colspan="2" rowspan="2">M</td><td>C1</td></tr><tr><td>C2</td></tr><tr><td>A3</td><td>B3</td><td>C3</td></tr></tbody></table><p>x</p>`;
+      const command = async (at, action, expected) => {
+        await set(merged);
+        await caretIn(at);
+        await step(`${action} at ${at}`, () => run(action));
+        check(`${action} at ${at}`, shape(), expected);
+      };
+      await command('C1', 'row-below', ['M:r3c2|C1', '', 'C2', 'A3|B3|C3']);
+      await command('M', 'row-below', ['M:r2c2|C1', 'C2', '||', 'A3|B3|C3']);
+      await command('C2', 'row-delete', ['M:c2|C1', 'A3|B3|C3']);
+      await command('C1', 'row-delete', ['M:c2|C2', 'A3|B3|C3']);
+      await command('A3', 'column-right', ['M:r2c3|C1', 'C2', 'A3||B3|C3']);
+      await command('C1', 'column-left', ['M:r2c2||C1', '|C2', 'A3|B3||C3']);
+      await command('A3', 'column-delete', ['M:r2|C1', 'C2', 'B3|C3']);
+      await command('M', 'column-delete', ['C1', 'C2', 'C3']);
+
+      // Випадкові команди: сітка завжди ціла, а undo повертає кожен стан.
+      let seed = 20261226;
+      const random = limit => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * limit); };
+      const problems = [];
+      for (let round = 0; round < 12; round += 1) {
+        await set(simple(4 + random(3), 3 + random(3), round % 2 === 0));
+        history.pushNow();
+        for (let turn = 0; turn < 7; turn += 1) {
+          const cells = [...editor.querySelectorAll('td,th')];
+          if (!cells.length) break;
+          const [a, b] = [cells[random(cells.length)], cells[random(cells.length)]];
+          if (a === b) table.placeCaret(a);
+          else table.select(a, b);
+          const action = ['cells-merge', 'cells-merge', 'cells-split', 'row-above', 'row-below', 'row-delete', 'column-left', 'column-right', 'column-delete'][random(9)];
+          const before = html();
+          const letters = source => [...parse(source).textContent.matchAll(/[A-Z]\d/g)].map(match => match[0]).sort().join();
+          const done = table.run(action);
+          await wait(20);
+          history.pushNow();
+          const after = html();
+          const node = parse(after).querySelector('table');
+          if (node && !sound(node)) problems.push(`${round}.${turn} ${action}: broken grid`);
+          if (!/delete/.test(action) && letters(before) !== letters(after)) problems.push(`${round}.${turn} ${action}: lost text`);
+          if (done && after !== before) {
+            history.undo();
+            if (html() !== before) problems.push(`${round}.${turn} ${action}: undo differs`);
+            history.redo();
+            if (html() !== after) problems.push(`${round}.${turn} ${action}: redo differs`);
+          }
+        }
+      }
+      check('random commands keep the grid whole', problems, []);
+
+      // ── Меню ──
+      await set(simple(2, 2));
+      const item = action => doc.querySelector(`#tableContextMenu [data-context-action="${action}"]`);
+      await caretIn('A1');
+      byId('tableMenuButton').click();
+      check('one cell offers neither merge nor split', [item('cells-merge').disabled, item('cells-split').disabled], [true, true]);
+      table.hideMenu();
+      await pick('A1', 'B1');
+      byId('tableMenuButton').click();
+      check('a selection can be merged', item('cells-merge').disabled, false);
+      check('the menu keeps the selection', marked(), ['A1', 'B1']);
+      item('cells-merge').click();
+      await wait(120);
+      check('the menu command merges', shape(), ['A1B1:c2', 'A2|B2']);
+      cell('A1').dispatchEvent(new win.MouseEvent('contextmenu', { button: 2, clientX: 300, clientY: 300, bubbles: true, cancelable: true }));
+      check('a merged cell can be split', item('cells-split').disabled, false);
+      table.hideMenu();
+
+      // ── Межі й заливка ──
+      const sides = node => ['Top', 'Right', 'Bottom', 'Left'].map(side => [node.style[`border${side}Style`], node.style[`border${side}Width`], node.style[`border${side}Color`]].filter(Boolean).join(' '));
+      const format = async values => {
+        table.openDialog();
+        await wait(60);
+        const { elements } = byId('tableFormatForm');
+        Object.entries(values).forEach(([name, value]) => {
+          elements[name].value = value;
+          const target = elements[name].nodeType ? elements[name] : [...elements[name]].find(input => input.checked);
+          target.dispatchEvent(new win.Event('change', { bubbles: true }));
+        });
+        doc.querySelector('[data-table-format-apply]').click();
+        await wait(130);
+      };
+      const red = '2px rgb(220, 38, 38)';
+      await set(simple(3, 3));
+      await pick('B2', 'C3');
+      table.openDialog();
+      check('the window names the selected cells', [byId('tableFormatForm').elements.tableScope.value, byId('tableFormatForm').elements.tableScope.options[0].textContent], ['cells', 'Виділені клітинки (4)']);
+      modals.close('modalTableFormat');
+      await step('outer borders', () => format({ tableLineColor: '#dc2626', tableLineWidth: '2', tableBorders: 'outer' }));
+      const line = 'solid 2px rgb(220, 38, 38)';
+      check('outer borders surround the selection', [sides(cell('B2')), sides(cell('C3'))], [[line, '', '', line], ['', line, line, '']]);
+      check('the neighbour shares the line', sides(cell('A2')), ['', line, '', '']);
+      check('the selection is kept for the next command', marked(), ['B2', 'C2', 'B3', 'C3']);
+      await step('no borders', () => format({ tableBorders: 'none' }));
+      check('borders are removed', sides(cell('B2')), Array(4).fill('hidden medium currentcolor'));
+      await pick('A1', 'C1');
+      await format({ tableLineColor: '#2563eb', tableLineWidth: '3' });
+      check('choosing a colour draws the borders', sides(cell('B1')), Array(4).fill('solid 3px rgb(37, 99, 235)'));
+      check('a new line replaces a removed one', sides(cell('B2'))[0], 'solid 3px rgb(37, 99, 235)');
+      await pick('A1', 'B1');
+      await step('fill', () => format({ tableFill: '#fef08a' }));
+      check('fill colours only the selected cells', ['A1', 'B1', 'C1'].map(text => cell(text).style.backgroundColor), ['rgb(254, 240, 138)', 'rgb(254, 240, 138)', '']);
+      await caretIn('A1');
+      await format({ tableBorders: 'all', tableFill: 'none' });
+      check('without a selection the whole table changes', [...editor.querySelectorAll('td')].every(node => sides(node).every(side => side === 'solid 1px rgb(0, 0, 0)') && !node.style.backgroundColor));
+      const same = html();
+      await format({});
+      check('an unchanged window changes nothing', html(), same);
+      await caretIn('A3');
+      await run('row-below');
+      await pick('A1', 'C1');
+      await run('cells-merge');
+      check('new rows and merged cells keep the borders', [...editor.querySelectorAll('td')].every(node => sides(node).every(side => side === 'solid 1px rgb(0, 0, 0)')));
+
+      // ── Введення, буфер, накреслення ──
+      await set(simple(3, 2));
+      await pick('A1', 'A3');
+      await key('Я');
+      doc.execCommand('insertText', false, 'Я');
+      await wait(250);
+      check('typing replaces only the first cell', shape(), ['Я|B1', 'A2|B2', 'A3|B3']);
+      await set(simple(3, 2));
+      await pick('A1', 'B2');
+      const input = new win.InputEvent('beforeinput', { inputType: 'insertText', data: 'Є', bubbles: true, cancelable: true });
+      editor.dispatchEvent(input);
+      await wait(250);
+      check('screen keyboard input keeps the table too', [input.defaultPrevented, shape()], [true, ['Є|B1', 'A2|B2', 'A3|B3']]);
+      await set(simple(3, 2));
+      await pick('A2', 'B3');
+      await step('Delete', () => key('Delete'));
+      check('Delete clears the cells and keeps the table', shape(), ['A1|B1', '|', '|']);
+      await set(simple(3, 3));
+      await pick('A1', 'B2');
+      const copied = new win.DataTransfer();
+      editor.dispatchEvent(new win.ClipboardEvent('copy', { clipboardData: copied, bubbles: true, cancelable: true }));
+      check('copy gives rows and columns', copied.getData('text/plain'), 'A1\tB1\nA2\tB2');
+      const cut = new win.DataTransfer();
+      await step('cut', async () => { editor.dispatchEvent(new win.ClipboardEvent('cut', { clipboardData: cut, bubbles: true, cancelable: true })); await wait(110); });
+      check('cut empties only the selected cells', [cut.getData('text/plain'), shape()], ['A1\tB1\nA2\tB2', ['||C1', '||C2', 'A3|B3|C3']]);
+      await set(simple(3, 3));
+      await pick('A1', 'B2');
+      const pasted = new win.DataTransfer();
+      pasted.setData('text/plain', 'нове');
+      editor.dispatchEvent(new win.ClipboardEvent('paste', { clipboardData: pasted, bubbles: true, cancelable: true }));
+      await wait(110);
+      check('paste keeps the table', shape(), ['нове|B1|C1', 'A2|B2|C2', 'A3|B3|C3']);
+
+      await set(simple(3, 3));
+      const bold = () => [...editor.querySelectorAll('strong')].map(node => node.textContent);
+      await pick('B1', 'B3');
+      await step('bold', async () => { doc.querySelector('[data-cmd="bold"]').click(); await wait(110); });
+      check('bold touches only the selected column', bold(), ['B1', 'B2', 'B3']);
+      await pick('B1', 'C1');
+      doc.querySelector('[data-cmd="bold"]').click();
+      await wait(110);
+      check('a mixed selection becomes bold first', bold(), ['B1', 'C1', 'B2', 'B3']);
+      doc.querySelector('[data-cmd="bold"]').click();
+      await wait(110);
+      check('the second click removes it', bold(), ['B2', 'B3']);
+      await set('<table><tbody><tr><td><p><b>a</b></p><ul><li><b>b</b><ul><li><b>c</b></li></ul></li></ul></td><td><b>d</b></td></tr></tbody></table><p>x</p>');
+      table.select(editor.querySelectorAll('td')[0], editor.querySelectorAll('td')[1]);
+      doc.querySelector('[data-cmd="bold"]').click();
+      await wait(110);
+      check('bold is removed from every paragraph of a cell', parse(html()).querySelectorAll('b,strong').length, 0);
+      await set(simple(3, 3));
+      await pick('B1', 'C1');
+      doc.querySelector('[data-align="center"]').click();
+      await wait(110);
+      check('alignment reaches only the selected cells', [...editor.querySelectorAll('td')].filter(node => node.style.textAlign === 'center').map(node => node.textContent), ['B1', 'C1']);
+      const heading = doc.querySelector('[data-heading-select]');
+      await caretIn('A2');
+      heading.value = 'h2';
+      heading.dispatchEvent(new win.Event('change', { bubbles: true }));
+      await wait(110);
+      check('a heading in a cell does not destroy the table', [shape(), cell('A2').querySelector('h2')?.textContent], [['A1|B1|C1', 'A2|B2|C2', 'A3|B3|C3'], 'A2']);
+
+      // ── Кілька аркушів ──
+      const long = (rows, extra = '') => `<p>до</p><table><tbody><tr><th>Клас</th><th>Учень</th><th>Бал</th></tr>${Array.from({ length: rows }, (_, r) => `<tr><td>k${r + 1};</td><td>u${r + 1};</td><td>b${r + 1};</td></tr>`).join('')}</tbody></table>${extra}<p>кінець</p>`;
+      const pagesOf = () => [...editor.querySelectorAll('.page-content')];
+      const fits = () => pagesOf().every(content => content.scrollHeight <= content.clientHeight + 1) && !editor.querySelector('[data-art-oversize]');
+      const settled = async () => { await wait(300); await waitFor(() => { const count = pagesOf().length; return count === pagesOf().length; }, 'layout'); await wait(200); };
+      const whole = rows => {
+        const box = parse(html());
+        const found = box.querySelectorAll('table');
+        return [found.length, found[0]?.rows.length, sound(found[0]), /data-art-(?!toc)|contenteditable/.test(html()), box.querySelectorAll('p').length >= 2] .join() === [1, rows, true, false, true].join();
+      };
+      await set(long(70));
+      await settled();
+      check('a long table takes several sheets', pagesOf().length > 2 && fits());
+      const tableParts = () => [...editor.querySelectorAll('.page-content > table')];
+      const lastOf = part => [...part.rows].at(-1).cells[0];
+      const firstOf = part => [...part.rows].find(row => !row.hasAttribute('data-art-table-repeat')).cells[0];
+      const [from, to] = [lastOf(tableParts()[0]), firstOf(tableParts()[1])];
+      const names = [from.textContent, to.textContent];
+      table.select(from, to);
+      await wait(40);
+      check('a selection crosses the sheet edge', marked(), names);
+      await step('merge across sheets', async () => { await run('cells-merge'); await settled(); });
+      await settled();
+      check('the merged table stays whole', whole(71));
+      check('the merged cell spans two rows', parse(html()).querySelector('[rowspan]')?.textContent, names.join(''));
+      check('the sheets are not overfilled', fits());
+      check('the header repeats on every sheet', tableParts().slice(1).every(part => part.rows[0].hasAttribute('data-art-table-repeat') && part.rows[0].textContent === 'КласУченьБал'));
+
+      // Уся колонка — одна клітинка, що проходить крізь кілька аркушів.
+      await set(long(70).replace(/<td>k(\d+);<\/td>/g, (match, number) => (number === '1' ? '<td rowspan="70">7-А</td>' : '')));
+      await settled();
+      check('a tall merged cell is cut with the sheets', [editor.querySelectorAll('[data-art-cell-cont]').length, fits()], [pagesOf().length - 1, true]);
+      check('but stays one cell in the document', [whole(71), parse(html()).querySelector('[rowspan]').rowSpan], [true, 70]);
+      const inside = editor.querySelector('[data-art-cell-cont]');
+      check('its continuation belongs to the same cell', table.realCell(inside).textContent, '7-А');
+      const later = cell('u60;');
+      table.placeCaret(later);
+      await step('insert row on a later sheet', async () => { await run('row-below'); await settled(); });
+      await settled();
+      check('the tall cell grows with the new row', [whole(72), parse(html()).querySelector('[rowspan]').rowSpan, fits()], [true, 71, true]);
+      table.placeCaret(cell('7-А'));
+      await step('split a tall cell', async () => { await run('cells-split'); await settled(); });
+      await settled();
+      check('the split table stays whole', [whole(72), parse(html()).querySelectorAll('[rowspan]').length, fits()], [true, 0, true]);
+      table.placeCaret(cell('u60;'));
+      await run('column-delete');
+      await settled();
+      check('deleting a column reaches every sheet', [...parse(html()).querySelectorAll('tr')].every(row => row.cells.length === 2) && fits());
+
+      // Дворядкова шапка з об'єднаннями повторюється цілою.
+      await set(`<table><tbody><tr><th rowspan="2">Учень</th><th colspan="2">Бали</th></tr><tr><th>I</th><th>II</th></tr>${Array.from({ length: 60 }, (_, r) => `<tr><td>u${r}</td><td>1</td><td>2</td></tr>`).join('')}</tbody></table><p>а</p><p>б</p>`);
+      await settled();
+      check('a two-row header repeats whole', tableParts().slice(1).map(part => [...part.rows].slice(0, 2).map(row => row.textContent).join('/')), Array(tableParts().length - 1).fill('УченьБали/III'));
+      check('the two-row header is written once', whole(62));
+      table.placeCaret(cell('u50'));
+      await format({ tableScope: 'table', tableBorders: 'all', tableLineColor: '#000000' });
+      await settled();
+      check('borders reach the repeated header', [...editor.querySelectorAll('[data-art-table-repeat] th')].every(node => node.style.borderTopStyle === 'solid'));
+
+      // Текст об'єднаної клітинки довший за частину над межею аркуша: він не ховається.
+      await set(`<table><tbody><tr><td rowspan="6">${Array.from({ length: 70 }, (_, r) => `рядок ${r}`).join('<br>')}</td><td>1</td></tr>${'<tr><td>2</td></tr>'.repeat(5)}${'<tr><td>к</td><td>3</td></tr>'.repeat(5)}</tbody></table><p>а</p><p>б</p>`);
+      await settled();
+      check('a merged cell taller than a sheet stays visible', !!editor.querySelector('.page[data-art-oversize]') && editor.querySelector('td').getBoundingClientRect().bottom <= editor.querySelector('.page').getBoundingClientRect().bottom + 1);
+      check('and stays whole', whole(11));
+
+      // Те саме в «Зручному тексті».
+      artEditor.setView('flow');
+      await settled();
+      await set(simple(4, 3));
+      await pick('A1', 'B2');
+      await step('merge in the flow view', () => run('cells-merge'));
+      check('the flow view merges too', shape()[0], 'A1B1A2B2:r2c2|C1');
+      artEditor.setView('page');
+
+      // Санітайзер пропускає ширини, межі й заливку.
+      const draft = '<table><colgroup><col style="width: 30%;"><col style="width: 70%;"></colgroup><tbody><tr><td style="border: 2px solid rgb(0, 0, 0); background-color: rgb(1, 2, 3);">а</td><td>б</td></tr></tbody></table><p>в</p>';
+      artEditor.restoreDraft({ version: 2, fileName: 'а', fileFormat: 'docx', document: {}, html: draft });
+      await wait(200);
+      check('a draft keeps widths, borders and fill', html(), draft);
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = [...checks].sort((a, b) => a.ok - b.ok).map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.textTable = 'passed';
+    }).catch(error => {
+      document.body.dataset.textTable = 'failed';
+      const failed = checks.filter(item => !item.ok).map(item => `FAIL ${item.label} — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`);
+      result.textContent = `ERROR ${error.message}\n${failed.join('\n')}\n(passed ${checks.length - failed.length}, last: ${checks[checks.length - 1]?.label})`;
+    });
+  </script>
+</body>
+</html>

@@ -30,7 +30,7 @@ const ArtToolbar = (() => {
     sel.addEventListener('change', () => run(() => {
       ArtSelection.applyInlineStyle(_editor, { fontFamily: sel.value });
       ArtState.set('fontFamily', sel.value);
-    }));
+    }, { format: true }));
   }
 
   function _buildSizeSelect() {
@@ -46,7 +46,7 @@ const ArtToolbar = (() => {
     sel.addEventListener('change', () => run(() => {
       ArtSelection.applyInlineStyle(_editor, { fontSize: `${sel.value}pt` });
       ArtState.set('fontSize', Number(sel.value));
-    }));
+    }, { format: true }));
   }
 
   function _buildPalettes() {
@@ -141,12 +141,15 @@ const ArtToolbar = (() => {
         case 'indent': ArtSelection.indent(_editor); break;
         case 'outdent': ArtSelection.outdent(_editor); break;
       }
-    });
+    }, { format: true, command: /^(?:clearFormat|indent|outdent)$/.test(cmd) ? '' : cmd });
   }
 
-  function run(fn) {
+  // format — оформлення: за виділених клітинок діє в кожній із них, а не в усьому тексті між ними.
+  // command — стан (жирний, курсив…), який перемикає команда.
+  function run(fn, { format = false, command = '' } = {}) {
     ArtSelection.focusEditor(_editor);
-    fn();
+    if (!format) ArtTableUi.leaveSelection();
+    if (!format || !ArtTableUi.eachCell(fn, command)) fn();
     ArtSelection.normalizeEditor(_editor);
     _editor.dispatchEvent(new Event('input', { bubbles: true }));
     requestAnimationFrame(() => {
@@ -160,7 +163,7 @@ const ArtToolbar = (() => {
     run(() => {
       ArtSelection.applyInlineStyle(_editor, { fontFamily: family });
       ArtState.set('fontFamily', family);
-    });
+    }, { format: true });
   }
 
   function applySize(pt) {
@@ -168,7 +171,7 @@ const ArtToolbar = (() => {
     run(() => {
       ArtSelection.applyInlineStyle(_editor, { fontSize: `${pt}pt` });
       ArtState.set('fontSize', pt);
-    });
+    }, { format: true });
   }
 
   function applyAlign(side) {
@@ -178,7 +181,7 @@ const ArtToolbar = (() => {
         return;
       }
       ArtSelection.setAlignment(_editor, side);
-    });
+    }, { format: true });
   }
 
   function applyHeading(tag) {
@@ -186,27 +189,27 @@ const ArtToolbar = (() => {
       if (tag === 'p') ArtSelection.setBlockTag(_editor, 'p');
       else if (tag === 'blockquote') ArtSelection.setBlockTag(_editor, 'blockquote');
       else ArtSelection.setBlockTag(_editor, tag);
-    });
+    }, { format: true });
   }
 
   function applyColor(color) {
     closePalettes();
-    run(() => ArtSelection.applyInlineStyle(_editor, { color }, { syncDecorations: true }));
+    run(() => ArtSelection.applyInlineStyle(_editor, { color }, { syncDecorations: true }), { format: true });
   }
 
   function applyHighlight(color) {
     closePalettes();
-    run(() => ArtSelection.applyInlineStyle(_editor, { backgroundColor: color }));
+    run(() => ArtSelection.applyInlineStyle(_editor, { backgroundColor: color }), { format: true });
   }
 
   function clearColor() {
     closePalettes();
-    run(() => ArtSelection.clearInlineStyle(_editor, ['color', 'textDecorationColor']));
+    run(() => ArtSelection.clearInlineStyle(_editor, ['color', 'textDecorationColor']), { format: true });
   }
 
   function clearHighlight() {
     closePalettes();
-    run(() => ArtSelection.clearInlineStyle(_editor, ['backgroundColor']));
+    run(() => ArtSelection.clearInlineStyle(_editor, ['backgroundColor']), { format: true });
   }
 
   function updateState() {

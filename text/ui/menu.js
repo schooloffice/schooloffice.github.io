@@ -110,6 +110,7 @@ const ArtMenu = (() => {
       }
       case 'paste': {
         const editor = document.getElementById('editor');
+        ArtTableUi.leaveSelection({ replace: true });
         const ok = await ArtSelection.pastePlainText(editor);
         if (!ok) { _clipboardBlocked(); break; }
         editor.dispatchEvent(new Event('input', { bubbles: true }));
@@ -125,7 +126,7 @@ const ArtMenu = (() => {
       case 'superscript': case 'subscript': ArtToolbar.applyCommand(action); break;
       case 'clear-format': ArtToolbar.applyCommand('clearFormat'); break;
       case 'case-sentence': case 'case-lower': case 'case-upper': case 'case-title':
-        ArtToolbar.run(() => ArtFormat.changeCase(document.getElementById('editor'), action.slice(5)));
+        ArtToolbar.run(() => ArtFormat.changeCase(document.getElementById('editor'), action.slice(5)), { format: true });
         break;
       case 'view-flow': ArtEditor.setView('flow'); break;
       case 'view-page': ArtEditor.setView('page'); break;

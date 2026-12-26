@@ -67,7 +67,7 @@ const ArtParagraph = (() => {
 
   function setLineSpacing(line) {
     if (!LINES.includes(line)) return;
-    ArtToolbar.run(() => ArtFormat.applyParagraph(_editor, { lineHeight: _lineCss(line) }));
+    ArtToolbar.run(() => ArtFormat.applyParagraph(_editor, { lineHeight: _lineCss(line) }), { format: true });
   }
 
   function updateState() {
@@ -101,7 +101,9 @@ const ArtParagraph = (() => {
   function open() {
     if (!ArtSelection.getRange(_editor)) ArtSelection.focusEditor(_editor);
     ArtSelection.remember(_editor);
-    _paragraphs = ArtFormat.readParagraphs(_editor);
+    _paragraphs = [];
+    const read = () => { _paragraphs.push(...ArtFormat.readParagraphs(_editor)); };
+    if (!ArtTableUi.eachCell(read)) read();
     if (!_paragraphs.length) {
       ArtModals.info('Абзац не вибрано', 'Поставте курсор у текст, який хочете оформити, і відкрийте вікно ще раз.');
       return;
@@ -205,7 +207,7 @@ const ArtParagraph = (() => {
     ArtModals.close('modalParagraph');
     if (!Object.keys(changes).length) return;
     let applied = false;
-    ArtToolbar.run(() => { applied = ArtFormat.applyParagraph(_editor, changes); });
+    ArtToolbar.run(() => { applied = ArtFormat.applyParagraph(_editor, changes) || applied; }, { format: true });
     if (!applied) ArtModals.info('Абзац не змінено', 'Поставте курсор у текст, який хочете оформити, і відкрийте вікно ще раз.');
   }
 
