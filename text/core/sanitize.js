@@ -8,7 +8,7 @@ const ArtSanitize = (() => {
         ALLOWED_TAGS: [
           'p','br','div','span','strong','b','em','i','u','s','strike',
           'h1','h2','h3','h4','blockquote','ul','ol','li',
-          'table','thead','tbody','tr','th','td','hr','a','img'
+          'table','colgroup','col','thead','tbody','tr','th','td','hr','a','img'
         ],
         // data-art-toc — позначка абзаців змісту (title, 1–4, empty); data-art-section — налаштування
         // розділу на його розриві (значення перевіряє редактор). Інші data-атрибути відкидаються.

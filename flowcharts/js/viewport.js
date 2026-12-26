@@ -45,9 +45,10 @@
     function fitToBounds(bounds, opts) {
       if (!state || !canvas || !canvasContainer || !bounds || bounds.empty) return false;
       const options = opts || {};
-      const padding = typeof options.padding === 'number' ? options.padding : 60;
-      const maxFitScale = typeof options.maxScale === 'number' ? options.maxScale : 1;
       const rect = canvasContainer.getBoundingClientRect();
+      // На телефоні широкі поля з'їдали б третину екрана.
+      const padding = typeof options.padding === 'number' ? options.padding : rect.width < 600 ? 16 : 60;
+      const maxFitScale = typeof options.maxScale === 'number' ? options.maxScale : 1;
       const contentWidth = Math.max(1, (bounds.maxX - bounds.minX));
       const contentHeight = Math.max(1, (bounds.maxY - bounds.minY));
       const availWidth = Math.max(1, rect.width - padding * 2);

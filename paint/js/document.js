@@ -104,7 +104,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         if (plan.scaled) {
           const ok = await ui.showConfirmModal(
             'Велике зображення',
-            `Зображення ${plan.naturalW} × ${plan.naturalH} перевищує ліміт і буде зменшено до ${plan.targetW} × ${plan.targetH}. Продовжити?`,
+            `Зображення ${plan.naturalW} × ${plan.naturalH} перевищує ліміт і буде зменшено до ${plan.targetW} × ${plan.targetH}.`,
             '🖼️',
             'Зменшити й відкрити'
           );

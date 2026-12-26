@@ -135,8 +135,8 @@ function serializeSelectionToTsv() {
       // Copy computed results, not raw formulas.
       let val;
       if (String(raw).startsWith('=')) {
-        const inp = cellInp[r]?.[c];
-        val = inp ? inp.value : raw;
+        // Прихованих і далеких клітинок у DOM немає — їхній результат рахуємо з моделі.
+        val = cellInp[r]?.[c]?.value ?? (window.TablesCalculation ? cellDisplayText(id) : raw);
       } else {
         val = raw;
       }

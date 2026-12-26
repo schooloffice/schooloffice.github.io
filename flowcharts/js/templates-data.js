@@ -10,6 +10,7 @@
     'input-output': '#3f51b5',
     'subroutine': '#7b1fa2',
     'connector': '#546e7a',
+    'topic': '#0f172a',
   };
 
   function connId(from, to, type) {
@@ -28,7 +29,7 @@
       shapes: shapes.map((s) => ({
         id: s.id,
         type: s.type,
-        color: COLORS[s.type],
+        color: s.color || COLORS[s.type],
         textRaw: s.text,
         left: s.x,
         top: s.y,
@@ -44,7 +45,35 @@
     };
   }
 
+  // Карта знань: бік гілки задає x, порядок — y; точне місце рахує автоматичне розташування.
+  function mindMap(title, center, branches) {
+    const shapes = [{ id: 'shape-1', type: 'topic', text: center, x: 560, y: 300 }];
+    const conns = [];
+    const add = (parent, text, x, color) => {
+      const id = `shape-${shapes.length + 1}`;
+      shapes.push({ id, type: 'topic', text, x, y: 100 + shapes.length * 40, color });
+      conns.push({ from: parent, to: id, type: 'branch' });
+      return id;
+    };
+    branches.forEach(({ text, color, left, items }) => {
+      const id = add('shape-1', text, left ? 300 : 900, color);
+      items.forEach((item) => add(id, item, left ? 100 : 1100, color));
+    });
+    return project(title, shapes, conns);
+  }
+
   const TEMPLATES = [
+    {
+      id: 'mind-map',
+      title: 'Карта знань',
+      description: 'Центральна тема з гілками й підгілками — для конспекту або повторення.',
+      build: () => mindMap('Карта знань: комп’ютер', 'Комп’ютер', [
+        { text: 'Введення', color: '#2563eb', items: ['Клавіатура', 'Миша', 'Мікрофон'] },
+        { text: 'Виведення', color: '#15803d', items: ['Монітор', 'Принтер'] },
+        { text: 'Опрацювання', color: '#b45309', left: true, items: ['Процесор', 'Оперативна пам’ять'] },
+        { text: 'Зберігання', color: '#be123c', left: true, items: ['Диск', 'Флешка'] },
+      ]),
+    },
     {
       id: 'blank',
       title: 'Порожня схема',

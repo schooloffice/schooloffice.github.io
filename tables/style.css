@@ -9,6 +9,7 @@
   --panel-muted: #f8fafc;
   --line: #e2e8f0;
   --line-strong: #cbd5e1;
+  --line-frozen: #64748b;
   --text: #1e293b;
   --muted: #64748b;
   --shadow: 0 2px 16px rgba(30, 41, 59, .10), 0 0 0 1px rgba(30, 41, 59, .05);
@@ -309,6 +310,15 @@ body {
   flex-shrink: 0;
 }
 
+/* Повторений клас: shell-overrides.css задає .tb-select спільну ширину. */
+.toolbar .tb-select.cell-font-select.cell-font-select { min-width: 0; width: 112px; }
+.toolbar .tb-select.cell-size-select.cell-size-select { min-width: 0; width: 58px; }
+
+/* На ноутбуці панель має вміститися без прокрутки: ці команди там беруть із меню «Формат» і «Вставка». */
+@media (min-width: 1024px) and (max-width: 1799px) {
+  .toolbar .tb-extra.tb-extra { display: none; }
+}
+
 .palette-wrap {
   position: relative;
 }
@@ -437,9 +447,7 @@ body {
 #grid {
   border-collapse: separate;
   border-spacing: 0;
-  width: max-content;
-  min-width: 100%;
-  table-layout: fixed;
+  table-layout: fixed; /* ширину таблиці задає column-sizing.js */
 }
 
 #grid thead th {
@@ -452,7 +460,18 @@ body {
 /* Заголовок рядка живе в body, тож його висота має дорівнювати висоті клітинки,
    інакше він піднімає весь рядок до висоти шапки. */
 #grid tbody th.row-header {
-  height: var(--cell-h);
+  height: var(--row-h, var(--cell-h));
+  position: sticky;
+  left: 0;
+  z-index: 15;
+}
+
+/* Номер високого рядка їде разом із рядком. */
+#grid tbody tr:not(.frozen-row) > th.row-header { top: auto; }
+
+#grid thead th.row-header {
+  left: 0;
+  z-index: 28;
 }
 
 /* Типографіка шапки задана явно: успадкований 16px/normal давав рядок ~21px,
@@ -464,7 +483,6 @@ body {
   border: 1px solid var(--line);
   padding: 0 5px;
   text-align: center;
-  min-width: 84px;
   position: relative;
 }
 
@@ -497,14 +515,55 @@ th.col-header {
   background: rgba(22, 163, 74, .14);
 }
 
+/* Для пальця зона захоплення ширша, а риска показує, де саме тягнути. */
+@media (pointer: coarse) {
+  .resize-handle {
+    width: 24px;
+    touch-action: none;
+  }
+
+  .resize-handle::after {
+    content: '';
+    position: absolute;
+    top: 25%;
+    bottom: 25%;
+    right: 3px;
+    width: 3px;
+    border-radius: 2px;
+    background: #94a3b8;
+  }
+}
+
 #grid td {
   position: relative;
   border: 1px solid var(--line);
-  height: var(--cell-h);
+  height: var(--row-h, var(--cell-h));
   background: #fff;
   padding: 0;
   overflow: hidden;
+  vertical-align: bottom;
 }
+
+/* Закріплені рядки й стовпці. Порядок шарів: діаграми 6, маркер заповнення 11, клітинки 12–14,
+   назви рядків 15–16, шапка 25–28. */
+#grid .frozen-row > :is(td, th) {
+  position: sticky;
+  top: var(--frozen-top);
+  z-index: 12;
+}
+
+#grid td.frozen-col { position: sticky; z-index: 13; }
+#grid .frozen-row > td.frozen-col { z-index: 14; }
+#grid tbody .frozen-row > th.row-header { z-index: 16; }
+#grid thead th.frozen-col { z-index: 26; }
+#grid .frozen-row-last > :is(td, th) { border-bottom: 2px solid var(--line-frozen); }
+#grid .frozen-col-last { border-right: 2px solid var(--line-frozen); }
+
+/* Поруч є приховані рядки чи стовпці. */
+#grid th.col-header.after-hidden { border-left: 3px double var(--accent); }
+#grid th.col-header.before-hidden { border-right: 3px double var(--accent); }
+#grid th.row-header.after-hidden { border-top: 3px double var(--accent); }
+#grid th.row-header.before-hidden { border-bottom: 3px double var(--accent); }
 
 .cell-input {
   width: 100%;
@@ -514,8 +573,20 @@ th.col-header {
   background: transparent;
   color: var(--text);
   text-align: left;
+  display: block;
+  margin: 0;
+  border-radius: 0;
   padding: 0 6px;
-  font: 700 var(--cell-font)/1.2 'Nunito Sans', sans-serif;
+  font: 400 var(--cell-size, var(--cell-font))/1.2 var(--office-font-family-base);
+}
+
+/* Перенесений текст: поля згори й знизу такі, щоб один рядок стояв там само, де у звичайній клітинці. */
+textarea.cell-input {
+  padding-block: calc((var(--cell-h) - var(--cell-font) * 1.2) / 2 - 1px);
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
 .cell-input:focus {
@@ -554,8 +625,24 @@ th.col-header {
   border-radius: 1px;
   transform: translate(-50%, -50%);
   cursor: crosshair;
-  z-index: 65;
+  z-index: 11;
   display: none;
+}
+
+.fill-handle.is-frozen { z-index: 17; }
+
+@media (pointer: coarse) {
+  .fill-handle {
+    width: 13px;
+    height: 13px;
+    touch-action: none;
+  }
+
+  .fill-handle::before {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
 }
 
 .fill-handle:hover {
@@ -613,6 +700,73 @@ th.col-header {
 .cond-del { border: none; background: none; color: #dc2626; cursor: pointer; padding: 4px; border-radius: var(--office-radius-sm); }
 .cond-del:hover { background: #fee2e2; }
 
+/* Діалог пошуку не затемнює аркуш: підсвітка збігів має лишатися видимою. */
+.modal-overlay.find-overlay {
+  background: transparent;
+  backdrop-filter: none;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 4.5rem 1rem 1rem;
+}
+
+.find-box {
+  text-align: left;
+  max-width: 380px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+}
+
+.find-fields {
+  display: grid;
+  gap: .6rem;
+  margin-bottom: .35rem;
+}
+
+.find-field {
+  display: grid;
+  gap: .25rem;
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.find-field :is(input, select) {
+  padding: .48rem .65rem;
+  border: 1.5px solid var(--line);
+  border-radius: var(--office-radius-sm);
+  font-family: var(--office-font-family-base);
+  font-size: .9rem;
+  font-weight: 400;
+}
+
+.find-field :is(input, select):focus {
+  border-color: var(--accent);
+}
+
+.find-option {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .85rem;
+}
+
+.find-status {
+  min-height: 1.3em;
+  margin: .2rem 0 .4rem;
+  font-size: .85rem;
+}
+
+.find-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .modal-overlay.find-overlay {
+    justify-content: center;
+    padding-top: 3.5rem;
+  }
+}
+
+#grid td.find-match { background-color: #fef08a !important; }
+
 /* Named ranges modal */
 .named-range-input { flex: 1; min-width: 160px; }
 .named-range-hint { font-size: 12px; color: #64748b; margin: 0 0 4px; }
@@ -624,11 +778,17 @@ th.col-header {
 
 /* Об'єднані клітинки: один td на весь діапазон, вміст по центру висоти */
 #grid td.merged-cell { vertical-align: middle; }
+#grid td.style-valign-top { vertical-align: top; }
+#grid td.style-valign-middle { vertical-align: middle; }
+#grid td.style-valign-bottom { vertical-align: bottom; }
 
 /* Діаграми на аркуші */
-.sheet-chart-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 6; }
+/* Шар без власного z-index: діаграма над закріпленою частиною має бути вищою за її клітинки. */
+.sheet-chart-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.sheet-chart.sheet-chart.over-frozen { z-index: 18; }
 .sheet-chart {
   position: absolute;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -827,7 +987,13 @@ th.col-header {
 
 /* Saved style classes */
 .style-border-all { box-shadow: inset 0 0 0 2px #334155 !important; }
-.style-text-bold .cell-input { font-weight: 900; }
+.style-text-bold .cell-input { font-weight: 700; }
+.style-font-arial .cell-input { font-family: Arial, sans-serif; }
+.style-font-times .cell-input { font-family: "Times New Roman", serif; }
+.style-font-georgia .cell-input { font-family: Georgia, serif; }
+.style-font-verdana .cell-input { font-family: Verdana, sans-serif; }
+.style-font-trebuchet .cell-input { font-family: "Trebuchet MS", sans-serif; }
+.style-font-courier .cell-input { font-family: "Courier New", monospace; }
 .style-text-italic .cell-input { font-style: italic; }
 .style-text-underline .cell-input { text-decoration: underline; }
 .style-text-strike .cell-input { text-decoration: line-through; }
@@ -907,6 +1073,7 @@ th.col-header {
   body { background: #fff; }
   .app-header, .menubar, .toolbar, .formula-bar-wrap, .statusbar { display: none !important; }
   .workspace { padding: 0; }
+  #grid :is(th, td) { position: relative !important; top: auto !important; left: auto !important; }
   .sheet-shell, .sheet-scroll { box-shadow: none; border: 0; border-radius: 0; overflow: visible; height: auto; }
 }
 
@@ -940,8 +1107,16 @@ th.col-header {
   overflow: visible;
 }
 
+.insert-btn:not(.hidden) {
+  display: grid;
+  place-items: center;
+}
+
+/* Розмір збігається з INSERT_BUTTON_SIZE у structure.js. */
 .insert-btn {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 11px;
   box-shadow: 0 6px 12px rgba(22, 163, 74, .22);
 }

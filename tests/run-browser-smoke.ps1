@@ -233,6 +233,10 @@ function Assert-NoUncaughtPageErrors {
   }
 }
 
+# Windows Server у GitHub Actions просить «менше руху», і анімації там не програються.
+# Сторінки, що перевіряють цей режим, вмикають його самі.
+$MotionArgument = '--force-prefers-no-reduced-motion'
+
 function Invoke-ChromeRun {
   param(
     [string[]]$ArgumentList,
@@ -305,6 +309,7 @@ function Invoke-SmokePageOnce {
   try {
     $baseArguments = @(
       '--headless=new',
+      $MotionArgument,
       '--disable-gpu',
       '--disable-crash-reporter',
       '--no-first-run',
@@ -328,6 +333,7 @@ function Invoke-SmokePageOnce {
       $fallbackCache = Join-Path $fallbackProfile 'cache'
       $fallbackArguments = @(
         '--headless=new',
+        $MotionArgument,
         '--disable-crash-reporter',
         '--no-first-run',
         '--use-angle=swiftshader',
@@ -436,6 +442,7 @@ function Invoke-LiveSmokePageOnce {
   $debugPort = Get-FreeTcpPort
   $capture = Start-SafeProcess $chromePath (@(
     '--headless=new',
+    $MotionArgument,
     '--disable-gpu',
     '--disable-crash-reporter',
     '--no-first-run',
@@ -569,6 +576,14 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-toc-behavior.html" 'data-text-toc="passed"' 'Text table of contents smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-sections-behavior.html" 'data-text-sections="passed"' 'Text sections smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-columns-behavior.html" 'data-text-columns="passed"' 'Text columns smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-lists-links-behavior.html" 'data-text-lists-links="passed"' 'Text lists and links smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-paragraph-behavior.html" 'data-text-paragraph="passed"' 'Text paragraph smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-paragraph-formats-behavior.html" 'data-text-paragraph-formats="passed"' 'Text paragraph formats smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-table-behavior.html" 'data-text-table="passed"' 'Text table smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-table-edge-behavior.html" 'data-text-table-edge="passed"' 'Text table edge smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-image-resize-behavior.html" 'data-text-image-resize="passed"' 'Text image resize smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-table-formats-behavior.html" 'data-text-table-formats="passed"' 'Text table formats smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-view-behavior.html" 'data-text-view="passed"' 'Text view smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-formats-behavior.html" 'data-text-formats="passed"' 'Text formats smoke'
   # Розпакування DOCX (DecompressionStream) іде в реальному часі й вичерпує віртуальний бюджет: сторінки, що відкривають .docx, ідуть наживо.
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-docx-details-behavior.html" 'data-text-docx-details="passed"' 'Text DOCX details smoke'
@@ -579,9 +594,14 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/flowcharts-behavior.html" 'data-flowcharts="passed"' 'Flowcharts behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/flowcharts-svg-behavior.html" 'data-flowcharts-svg="passed"' 'Flowcharts SVG behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/flowcharts-arrange-behavior.html" 'data-flowcharts-arrange="passed"' 'Flowcharts arrange behavior smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/flowcharts-mindmap-behavior.html" 'data-flowcharts-mindmap="passed"' 'Flowcharts mind map behavior smoke'
   # Слайди теж перевіряють відновлення чернетки після перезавантаження — наживо.
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-behavior.html" 'data-slides-behavior="passed"' 'Slides behavior smoke'
   Invoke-SmokePage "http://127.0.0.1:$Port/tests/slides-domain-behavior.html" 'data-slides-domain="passed"' 'Slides domain smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-animation-behavior.html" 'data-slides-animation="passed"' 'Slides animation smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-present-tools-behavior.html" 'data-slides-present-tools="passed"' 'Slides present tools smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-format-behavior.html" 'data-slides-format="passed"' 'Slides text format smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-find-behavior.html" 'data-slides-find="passed"' 'Slides find smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/slides-pptx-import-behavior.html" 'data-slides-pptx-import="passed"' 'Slides PPTX import pilot smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/paint-behavior.html" 'data-paint-behavior="passed"' 'Paint behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/paint-layers-behavior.html" 'data-paint-layers="passed"' 'Paint layers smoke'
@@ -592,9 +612,12 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-named-ranges-behavior.html" 'data-tables-named-ranges="passed"' 'Tables named ranges smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-charts-behavior.html" 'data-tables-charts="passed"' 'Tables charts smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-merge-behavior.html" 'data-tables-merge="passed"' 'Tables merged cells smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-find-behavior.html" 'data-tables-find="passed"' 'Tables find and replace smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/tables-layout-behavior.html" 'data-tables-layout="passed"' 'Tables layout smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-behavior.html" 'data-vector-behavior="passed"' 'Vector behavior smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-svg-import-behavior.html" 'data-vector-svg-import="passed"' 'Vector SVG import smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-grouping-behavior.html" 'data-vector-grouping="passed"' 'Vector grouping smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/vector-layers-behavior.html" 'data-vector-layers="passed"' 'Vector layers smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/responsive-smoke.html" 'data-responsive="passed"' 'Responsive layout smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/accessibility-smoke.html" 'data-accessibility="passed"' 'Contrast and zoom 200% smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/shortcuts-behavior.html" 'data-shortcuts="passed"' 'Keyboard layout smoke'

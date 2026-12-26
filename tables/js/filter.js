@@ -7,6 +7,7 @@
 
 const FILTER_OPS_NEEDS2 = { between: true };
 let filterWired = false;
+let filteredRows = new Set(); // рядки, які ховає фільтр: їх не рахує SUBTOTAL
 
 function filterMatches(spec, raw) {
   const s = String(raw ?? '').trim();
@@ -37,25 +38,36 @@ function filterCellValue(col, row) {
   if (raw === undefined || raw === null || String(raw).trim() === '') return '';
   const s = String(raw);
   if (s.startsWith('=')) {
-    try { calcDepth = 0; return evaluateFormula(s.substring(1)); }
+    try { calcDepth = 0; return evaluateFormula(s.substring(1), { col, row }); }
     catch (_) { return ''; }
   }
   return raw;
 }
 
-function applyRowFilter() {
-  for (let r = 1; r <= ROWS; r++) {
-    // Рядок беремо напряму: td об'єднання зареєстрований за якорем, а стоїть в іншому рядку.
-    const tr = rowEls[r];
-    if (!tr) continue;
-    if (!rowFilter) { tr.style.display = ''; continue; }
-    tr.style.display = filterMatches(rowFilter, filterCellValue(rowFilter.col, r)) ? '' : 'none';
+function isRowFiltered(row) {
+  return filteredRows.has(row);
+}
+
+// Закріплені рядки — це шапка, тож фільтр їх не ховає.
+// recalculateAll викликає це до обчислення формул.
+function updateFilteredRows() {
+  filteredRows = new Set();
+  if (!rowFilter) return;
+  const hidden = new Set();
+  for (let r = freezePanes.rows + 1; r <= ROWS; r++) {
+    if (!filterMatches(rowFilter, filterCellValue(rowFilter.col, r))) hidden.add(r);
   }
+  filteredRows = hidden;
+}
+
+function applyRowFilter() {
+  // Рядок беремо напряму: td об'єднання зареєстрований за якорем, а стоїть в іншому рядку.
+  rowEls.forEach((tr, r) => { tr.style.display = filteredRows.has(r) ? 'none' : ''; });
 }
 
 function clearRowFilter() {
   rowFilter = null;
-  applyRowFilter();
+  recalculateAll(); // показує рядки й перераховує SUBTOTAL
   announce('Фільтр знято');
 }
 
@@ -90,7 +102,7 @@ function onApplyFilter() {
   }
 
   rowFilter = { col: active.c, op, v1, v2 };
-  applyRowFilter();
+  recalculateAll(); // ховає рядки й перераховує SUBTOTAL
   showFilterError('');
   closeModal('filterModal');
   announce('Фільтр застосовано до стовпця ' + COLS[active.c]);
@@ -118,6 +130,7 @@ function openFilterModal() {
 
 window.TablesFilter = {
   applyRowFilter,
+  updateFilteredRows,
   clearRowFilter,
   filterMatches,
   openFilterModal

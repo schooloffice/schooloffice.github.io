@@ -30,6 +30,12 @@ const ArtDocxImport = (() => {
     lightGray: '#e5e7eb', darkGray: '#808080', white: '#ffffff', black: '#000000', darkRed: '#800000',
     darkYellow: '#808000', darkGreen: '#008000', darkCyan: '#008080', darkBlue: '#000080', darkMagenta: '#800080'
   };
+  const MAX_COLUMNS = 63; // стільки стовпців таблиці дозволяє Word
+  const BORDER_SIDES = ['top', 'right', 'bottom', 'left'];
+  const NO_LINE = Object.freeze({ px: 0, css: 'hidden' });
+  const BORDER_STYLES = new Map([
+    ['single', 'solid'], ['thick', 'solid'], ['dashed', 'dashed'], ['dashSmallGap', 'dashed'], ['dotted', 'dotted'], ['double', 'double']
+  ]);
   const NOTICES = {
     images: 'Частину зображень чи діаграм не перенесено: формат не підтримується або файл посилається на зовнішню адресу.',
     floating: 'Плаваючі зображення відкрито в тексті: їхнє точне розташування не переноситься.',
@@ -49,7 +55,7 @@ const ArtDocxImport = (() => {
     bands: 'Колонтитули спрощено: лишився один текст для всіх сторінок без зображень.',
     decor: 'Рамки й заливка абзаців не переносяться.',
     tabs: 'Позиції табуляції спрощено: текст після табуляції може зміститися.',
-    tableStyle: 'Таблиці відкрито зі звичайними межами: їхній стиль чи власні межі не переносяться.',
+    tableStyle: 'Стиль таблиць спрощено: окреме оформлення рядків і стовпців, діагональні й фігурні лінії не переносяться.',
     embedded: 'Вставлений документ не перенесено.'
   };
 
@@ -248,6 +254,63 @@ const ArtDocxImport = (() => {
     });
   }
 
+  // ── Межі таблиць ────────────────────────────
+  // Боки з tblBorders чи tcBorders. Порожній css — звичайна тонка лінія, яку редактор малює сам;
+  // odd — лінія, вигляд якої спрощено.
+  function _borders(node) {
+    const sides = {};
+    kids(node).forEach(item => {
+      const side = item.localName === 'start' ? 'left' : item.localName === 'end' ? 'right' : item.localName;
+      if (![...BORDER_SIDES, 'insideH', 'insideV'].includes(side)) return;
+      const kind = attr(item, 'val') || 'none';
+      if (['nil', 'none'].includes(kind)) {
+        sides[side] = NO_LINE;
+        return;
+      }
+      const style = BORDER_STYLES.get(kind) || 'solid';
+      const color = hexColor(attr(item, 'color'));
+      const size = num(attr(item, 'sz')) ?? 4;
+      // Для подвійної лінії Word рахує товщину однієї риски, а CSS — усю ширину.
+      const px = round(Math.min(8, Math.max(0.25, size / 6 * (style === 'double' ? 3 : 1))));
+      sides[side] = { px, css: style === 'solid' && !color && size <= 6 ? '' : `${px}px ${style} ${color || '#000000'}`, odd: !BORDER_STYLES.has(kind) };
+    });
+    return sides;
+  }
+
+  // Спільний край двох клітинок: лінія перемагає її відсутність, власна межа — межу таблиці,
+  // товща — тоншу.
+  function _strongerLine(a, b) {
+    if (!a || !b) return a || b;
+    if (!a.px || !b.px) return a.px ? a : b;
+    if (!a.direct !== !b.direct) return a.direct ? a : b;
+    return b.px > a.px ? b : a;
+  }
+
+  // parts — частини таблиці (перший рядок, смуги тощо), яким стиль дає власні межі чи заливку.
+  function _tableProps(style) {
+    const lined = node => kids(node).some(item => !['nil', 'none'].includes(attr(item, 'val')));
+    return {
+      borders: _borders(kid(kid(style, 'tblPr'), 'tblBorders')),
+      fill: hexColor(attr(kid(kid(style, 'tcPr'), 'shd'), 'fill')),
+      parts: kids(style, 'tblStylePr').filter(part => {
+        const tcPr = kid(part, 'tcPr');
+        return hexColor(attr(kid(tcPr, 'shd'), 'fill')) || lined(kid(tcPr, 'tcBorders')) || lined(kid(kid(part, 'tblPr'), 'tblBorders'));
+      }).map(part => attr(part, 'type'))
+    };
+  }
+
+  // Чи вмикає tblLook оформлення цієї частини таблиці.
+  function _partShown(type, look) {
+    const mask = parseInt(attr(look, 'val') || '0', 16) || 0;
+    const on = (name, bit) => (attr(look, name) === null ? !!(mask & bit) : ['1', 'true', 'on'].includes(attr(look, name)));
+    const row = { ne: 'firstRow', nw: 'firstRow', se: 'lastRow', sw: 'lastRow' }[String(type).slice(0, 2)];
+    if (/Cell$/.test(type)) return on(row, row === 'firstRow' ? 0x20 : 0x40) && (/^.w/.test(type) ? on('firstColumn', 0x80) : on('lastColumn', 0x100));
+    if (/Horz$/.test(type)) return !on('noHBand', 0x200);
+    if (/Vert$/.test(type)) return !on('noVBand', 0x400);
+    const bit = { firstRow: 0x20, lastRow: 0x40, firstCol: 0x80, lastCol: 0x100 }[type];
+    return bit ? on(type.replace(/Col$/, 'Column'), bit) : true;
+  }
+
   function _readStyles(root, theme) {
     const defaults = kid(root, 'docDefaults');
     const base = {
@@ -256,6 +319,7 @@ const ArtDocxImport = (() => {
     };
     const raw = new Map();
     let defaultParagraph = null;
+    let defaultTable = null;
     kids(root, 'style').forEach(style => {
       const id = attr(style, 'styleId');
       if (!id) return;
@@ -264,8 +328,10 @@ const ArtDocxImport = (() => {
         name: (val(style, 'name') || id).toLowerCase(),
         basedOn: val(style, 'basedOn'),
         run: _runProps(kid(style, 'rPr'), theme),
-        paragraph: _paragraphProps(kid(style, 'pPr'))
+        paragraph: _paragraphProps(kid(style, 'pPr')),
+        table: attr(style, 'type') === 'table' ? _tableProps(style) : null
       });
+      if (attr(style, 'type') === 'table' && ['1', 'true'].includes(attr(style, 'default'))) defaultTable = id;
       if (attr(style, 'type') === 'paragraph' && ['1', 'true'].includes(attr(style, 'default'))) defaultParagraph = id;
     });
     const cache = new Map();
@@ -281,6 +347,11 @@ const ArtDocxImport = (() => {
         name: own.name,
         run: { ...parent.run, ...own.run },
         paragraph: { ...parent.paragraph, ...own.paragraph },
+        table: own.table && {
+          borders: { ...parent.table?.borders, ...own.table.borders },
+          fill: own.table.fill || parent.table?.fill,
+          parts: [...(parent.table?.parts || []), ...own.table.parts]
+        },
         heading: named ? Number(named[1]) : parent.heading
       };
       cache.set(id, result);
@@ -292,7 +363,8 @@ const ArtDocxImport = (() => {
     const own = raw.has('HorizontalRule') || emptyDefaults;
     // Якщо файл не називає розміру, Word показує кегль 10.
     if (root && !own && base.run.size === undefined) base.run.size = 20;
-    return { base: own ? { run: {}, paragraph: {} } : base, resolve, defaultParagraph, own };
+    const table = id => resolve(id).table || resolve(defaultTable).table || { borders: {}, parts: [] };
+    return { base: own ? { run: {}, paragraph: {} } : base, resolve, table, defaultParagraph, own };
   }
 
   function _readNumbering(root) {
@@ -602,7 +674,7 @@ const ArtDocxImport = (() => {
         textboxes: [],
         current: null
       };
-      const css = blockStyle(quote || (heading && styles.own) ? direct : props, isItem);
+      const css = blockStyle(quote || (heading && styles.own) ? direct : props, isItem, direct);
       const open = () => {
         context.current = create(isItem ? 'li' : tag);
         if (css) context.current.setAttribute('style', css);
@@ -643,10 +715,12 @@ const ArtDocxImport = (() => {
       if (ending) onSection(ending);
     }
 
-    function blockStyle(props, isItem) {
+    // Відступи пункту задає сам список, а інтервали беремо лише власні: типові зі стилю Word
+    // розсунули б кожен список.
+    function blockStyle(paragraph, isItem, direct) {
       const css = [];
-      if (props.align && props.align !== 'left') css.push(`text-align:${props.align}`);
-      if (isItem) return css.join(';');
+      if (paragraph.align && paragraph.align !== 'left') css.push(`text-align:${paragraph.align}`);
+      const props = isItem ? { before: direct.before, after: direct.after, line: direct.line, lineRule: direct.lineRule } : paragraph;
       const px = twips => `${Math.round(twips / TWIPS_PER_PX)}px`;
       if (props.left > 0) css.push(`margin-left:${px(props.left)}`);
       if (props.right > 0) css.push(`margin-right:${px(props.right)}`);
@@ -855,8 +929,11 @@ const ArtDocxImport = (() => {
         block.normalize();
         return;
       }
-      let inner = block;
-      wrappers.forEach(([tag, value]) => {
+      // Одне посилання з різним накресленням лишається одним елементом.
+      const last = block.lastChild;
+      const sameLink = link && last?.nodeName === 'A' && last.getAttribute('href') === link;
+      let inner = sameLink ? last : block;
+      wrappers.slice(sameLink ? 1 : 0).forEach(([tag, value]) => {
         const wrapper = create(tag);
         if (tag === 'a') wrapper.setAttribute('href', value);
         else if (value) wrapper.setAttribute('style', value);
@@ -872,9 +949,9 @@ const ArtDocxImport = (() => {
     function readTable(node, depth) {
       const grid = kids(kid(node, 'tblGrid'), 'gridCol').map(item => num(attr(item, 'w')) || 0);
       const tblPr = kid(node, 'tblPr');
-      const styleName = styles.resolve(val(tblPr, 'tblStyle')).name;
-      const borders = kids(kid(tblPr, 'tblBorders')).filter(item => !['nil', 'none'].includes(attr(item, 'val')));
-      if (styleName ? !/^(?:table grid|сітка таблиці)$/.test(styleName) : !borders.length) notices.add('tableStyle');
+      const style = styles.table(val(tblPr, 'tblStyle'));
+      const lines = { ...style.borders, ..._borders(kid(tblPr, 'tblBorders')) };
+      if (style.parts.some(type => _partShown(type, kid(tblPr, 'tblLook')))) notices.add('tableStyle');
       const table = create('table');
       const tbody = table.appendChild(create('tbody'));
       // Стовпець → клітинка, яку продовжує вертикальне об'єднання.
@@ -886,62 +963,124 @@ const ArtDocxImport = (() => {
         else if (['ins', 'customXml'].includes(item.localName)) collect(item);
       });
       collect(node);
-      rows.forEach(row => {
+      const cellsOf = row => kids(row).flatMap(item => (item.localName === 'tc' ? [item]
+        : item.localName === 'sdt' ? kids(kid(item, 'sdtContent'), 'tc') : []));
+      const filled = rows.filter(row => cellsOf(row).length);
+      // Комірки файлу за рядками й стовпцями: td і чотири межі; sizes — ширини клітинок кожного рядка.
+      const slots = [];
+      const sizes = [];
+      filled.forEach((row, rowIndex) => {
         const trPr = kid(row, 'trPr');
         const tr = create('tr');
         const next = new Map();
+        const rowLines = { ...lines, ..._borders(kid(kid(row, 'tblPrEx'), 'tblBorders')) };
+        const slot = [];
         const sized = [];
-        let column = num(val(trPr, 'gridBefore')) || 0;
-        const cells = kids(row).flatMap(item => (item.localName === 'tc' ? [item]
-          : item.localName === 'sdt' ? kids(kid(item, 'sdtContent'), 'tc') : []));
-        cells.forEach(cell => {
-          const tcPr = kid(cell, 'tcPr');
-          const span = Math.min(63, Math.max(1, Math.round(num(val(tcPr, 'gridSpan')) || 1)));
-          const width = kid(tcPr, 'tcW');
+        slots.push(slot);
+        sizes.push(sized);
+        let column = 0;
+        let own = 0;
+        const place = (td, span, width, sides) => {
           const type = attr(width, 'type');
-          const item = {
-            td: null, span, type,
-            own: ['dxa', 'pct'].includes(type) ? num(attr(width, 'w')) || 0 : 0,
-            grid: grid.slice(column, column + span).reduce((sum, part) => sum + part, 0)
-          };
-          sized.push(item);
+          sized.push({ column, span, type, width: ['dxa', 'pct'].includes(type) ? num(attr(width, 'w')) || 0 : 0 });
+          for (let end = column + span; column < end; column += 1) slot[column] = { td, ...sides };
+        };
+        // Рядок, що починається не з першого стовпця: місце перед ним лишається порожнім.
+        const before = Math.min(MAX_COLUMNS - 1, Math.max(0, Math.round(num(val(trPr, 'gridBefore')) || 0)));
+        if (before) {
+          const td = create('td');
+          if (before > 1) td.colSpan = before;
+          td.appendChild(create('br'));
+          tr.appendChild(td);
+          place(td, before, kid(trPr, 'wBefore'), Object.fromEntries(BORDER_SIDES.map(side => [side, NO_LINE])));
+        }
+        cellsOf(row).forEach((cell, index, cells) => {
+          const tcPr = kid(cell, 'tcPr');
+          const span = Math.max(1, Math.min(MAX_COLUMNS - column, Math.round(num(val(tcPr, 'gridSpan')) || 1)));
+          const direct = _borders(kid(tcPr, 'tcBorders'));
+          if (['tl2br', 'tr2bl'].some(name => !['nil', 'none', null].includes(val(kid(tcPr, 'tcBorders'), name)))) notices.add('tableStyle');
+          const outer = { top: rowIndex === 0, bottom: rowIndex === filled.length - 1, left: index === 0, right: index === cells.length - 1 };
+          const sides = Object.fromEntries(BORDER_SIDES.map(side => [side, direct[side] ? { ...direct[side], direct: true }
+            : rowLines[outer[side] ? side : /^[tb]/.test(side) ? 'insideH' : 'insideV'] || NO_LINE]));
           const merge = kid(tcPr, 'vMerge');
           const above = open.get(column);
-          if (merge && attr(merge, 'val') !== 'restart' && above) {
+          const continued = merge && attr(merge, 'val') !== 'restart' && above?.colSpan === span;
+          const td = continued ? above : create(flag(trPr, 'tblHeader') ? 'th' : 'td');
+          if (merge) next.set(column, td);
+          place(td, span, kid(tcPr, 'tcW'), sides);
+          if (continued) {
             above.rowSpan += 1;
-            next.set(column, above);
-            column += span;
             return;
           }
-          const td = create(flag(trPr, 'tblHeader') ? 'th' : 'td');
           if (span > 1) td.colSpan = span;
-          const fill = hexColor(attr(kid(tcPr, 'shd'), 'fill'));
+          const shade = kid(tcPr, 'shd');
+          const fill = shade ? hexColor(attr(shade, 'fill')) : style.fill;
           if (fill) td.style.backgroundColor = fill;
           readBlocks(cell, _flow(td, false, true), depth + 1, () => {});
           simplifyCell(td);
           tr.appendChild(td);
-          if (merge) next.set(column, td);
-          item.td = td;
-          column += span;
+          own += 1;
         });
         open = next;
-        applyWidths(sized);
         // Рядок лише з продовжень об'єднання зайвий: HTML не покаже його висоти.
-        if (tr.children.length) tbody.appendChild(tr);
-        else new Set(next.values()).forEach(td => { td.rowSpan = Math.max(1, td.rowSpan - 1); });
+        if (own) tbody.appendChild(tr);
+        else new Set(next.values()).forEach(td => {
+          if (td.rowSpan > 2) td.rowSpan -= 1;
+          else td.removeAttribute('rowspan');
+        });
       });
+      drawBorders(slots);
+      ArtTable.setColumnShares(table, columnShares(sizes, grid, Math.max(0, ...slots.map(slot => slot.length))));
       return table;
     }
 
-    // Рівні колонки редактор ділить сам, тож ширину пишемо лише для різних.
-    function applyWidths(cells) {
-      const direct = cells.every(item => item.own > 0 && item.type === cells[0].type);
-      cells.forEach(item => { item.width = direct ? item.own : item.grid; });
-      const total = cells.reduce((sum, item) => sum + item.width, 0);
-      if (cells.length < 2 || cells.some(item => !(item.width > 0))) return;
-      const units = cells.map(item => item.width / item.span / total);
-      if (Math.max(...units) - Math.min(...units) < 0.02) return;
-      cells.filter(item => item.td).forEach(item => { item.td.style.width = `${round(item.width / total * 100, 1)}%`; });
+    // Межі клітинок: обидві клітинки біля спільного краю отримують ту саму лінію.
+    function drawBorders(slots) {
+      const edges = new Map();
+      slots.forEach((slot, r) => slot.forEach((part, c) => {
+        if (!edges.has(part.td)) edges.set(part.td, { top: [], right: [], bottom: [], left: [] });
+        const add = (side, near, value) => { if (near?.td !== part.td) edges.get(part.td)[side].push({ own: part[side], line: value(near) }); };
+        add('top', slots[r - 1]?.[c], near => _strongerLine(near?.bottom, part.top));
+        add('bottom', slots[r + 1]?.[c], near => _strongerLine(part.bottom, near?.top));
+        add('left', slot[c - 1], near => _strongerLine(near?.right, part.left));
+        add('right', slot[c + 1], near => _strongerLine(part.right, near?.left));
+      }));
+      edges.forEach((sides, td) => {
+        const [top, right, bottom, left] = BORDER_SIDES.map(side => {
+          const parts = sides[side];
+          if (parts.some(part => part.line.odd)) notices.add('tableStyle');
+          if (parts.every(part => part.line.css === parts[0].line.css)) return parts[0].line.css;
+          // Уздовж краю різні сусіди: лишаємо власну лінію, а none поступається лініям сусідів.
+          return parts.find(part => part.own.px)?.own.css ?? '0px none';
+        });
+        if ([right, bottom, left].every(css => css === top)) td.style.border = top;
+        else Object.assign(td.style, { borderTop: top, borderRight: right, borderBottom: bottom, borderLeft: left });
+        if (!td.getAttribute('style')) td.removeAttribute('style');
+      });
+    }
+
+    // Частки стовпців: з ширин клітинок у повних рядках, інакше з tblGrid. Ширину об'єднаної клітинки
+    // ділимо між стовпцями, для яких власної немає.
+    function columnShares(sizes, grid, cols) {
+      if (cols < 2 || cols > MAX_COLUMNS) return null;
+      const known = grid.length >= cols && grid.slice(0, cols).every(width => width > 0);
+      const shares = Array(cols).fill(0);
+      const sum = list => list.reduce((total, value) => total + value, 0);
+      sizes.filter(row => sum(row.map(item => item.span)) === cols && row.every(item => item.width > 0 && item.type === row[0].type))
+        .flatMap(row => {
+          const total = sum(row.map(item => item.width));
+          return row.map(item => ({ ...item, share: item.width / total * 100 }));
+        })
+        .sort((a, b) => a.span - b.span)
+        .forEach(({ column, span, share }) => {
+          const indexes = Array.from({ length: span }, (_, index) => column + index);
+          const free = indexes.filter(index => !shares[index]);
+          const weights = free.map(index => (known ? grid[index] : 1));
+          const rest = share - sum(indexes.map(index => shares[index]));
+          free.forEach((index, at) => { shares[index] = Math.max(0.5, rest * weights[at] / sum(weights)); });
+        });
+      if (shares.every(Boolean)) return shares;
+      return known ? grid.slice(0, cols) : null;
     }
 
     // Клітинка з одним простим абзацом — текст без обгортки, як у таблицях редактора.

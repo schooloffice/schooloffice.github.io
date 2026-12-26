@@ -68,7 +68,7 @@
       aria-label="Перемкнути режим доповідача">
       <i class="oi oi-presentation"></i>
     </button>
-    <div id="presentHint" class="present-hint">← → або пробіл — перемикати • P — режим доповідача • N — нотатки • Esc — вихід</div>
+    <div id="presentHint" class="present-hint">← → або пробіл — перемикати • L — вказівка • D — перо • E — гумка • P — режим доповідача • N — нотатки • Esc — вихід</div>
     <div id="presentNotes" class="present-notes hidden" aria-live="polite" aria-label="Нотатки доповідача"></div>
   </div>
 
@@ -134,6 +134,11 @@
             Дублювати об’єкт</span><span class="shortcut">Ctrl+D</span></button>
         <button class="menu-item" data-action="delete-element"><span><i class="oi oi-trash-2"></i> Видалити
             об’єкт</span><span class="shortcut">Delete</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="find"><span><i class="oi oi-search"></i>
+            Знайти…</span><span class="shortcut">Ctrl+F</span></button>
+        <button class="menu-item" data-action="replace"><span><i class="oi oi-refresh-cw"></i>
+            Замінити…</span><span class="shortcut">Ctrl+H</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="rotate-left"><span><i class="oi oi-rotate-ccw"></i>
             Повернути ліворуч</span></button>
@@ -201,6 +206,8 @@
             оформлення…</span></button>
         <button class="menu-item" data-action="slide-transition"><span><i class="oi oi-wand-sparkles"></i>
             Перехід між слайдами…</span></button>
+        <button class="menu-item" data-action="edit-animations"><span><i class="oi oi-sparkles"></i>
+            Анімація об’єктів…</span></button>
       </div>
     </div>
 
@@ -282,10 +289,14 @@
       <button class="tb-btn" data-action="bold" title="Жирний (Ctrl+B)" aria-label="Жирний"><i class="oi oi-bold"></i></button>
       <button class="tb-btn" data-action="italic" title="Курсив (Ctrl+I)" aria-label="Курсив"><i class="oi oi-italic"></i></button>
       <button class="tb-btn" data-action="underline" title="Підкреслення (Ctrl+U)" aria-label="Підкреслення"><i class="oi oi-underline"></i></button>
+      <button class="tb-btn" data-action="strike" title="Закреслення" aria-label="Закреслення"><i class="oi oi-strikethrough"></i></button>
+      <button class="tb-btn" data-action="superscript" title="Верхній індекс (Ctrl+.)" aria-label="Верхній індекс"><span class="tb-glyph" aria-hidden="true">x²</span></button>
+      <button class="tb-btn" data-action="subscript" title="Нижній індекс (Ctrl+,)" aria-label="Нижній індекс"><span class="tb-glyph" aria-hidden="true">x₂</span></button>
       <button class="tb-btn" data-action="align-left" title="Ліворуч" aria-label="Вирівняти ліворуч"><i class="oi oi-text-align-start"></i></button>
       <button class="tb-btn" data-action="align-center" title="По центру" aria-label="Вирівняти по центру"><i
           class="oi oi-text-align-center"></i></button>
       <button class="tb-btn" data-action="align-right" title="Праворуч" aria-label="Вирівняти праворуч"><i class="oi oi-text-align-end"></i></button>
+      <button class="tb-btn" data-action="align-justify" title="По ширині" aria-label="Вирівняти по ширині"><i class="oi oi-text-align-justify"></i></button>
       <button class="tb-btn" data-action="list-bullet" title="Маркований список" aria-label="Маркований список"><i class="oi oi-list"></i></button>
       <button class="tb-btn" data-action="list-number" title="Нумерований список" aria-label="Нумерований список"><i class="oi oi-list-ordered"></i></button>
     </div>
@@ -400,6 +411,8 @@
             Посилання…</span></button>
         <button class="menu-item" data-context-action="edit-action"><span><i class="oi oi-pointer"></i>
             Дія при кліку…</span></button>
+        <button class="menu-item" data-context-action="edit-animations"><span><i class="oi oi-sparkles"></i>
+            Анімація…</span></button>
         <button class="menu-item" data-context-action="edit-table" data-context-kind="table-object"><span><i class="oi oi-table"></i>
             Змінити таблицю…</span></button>
         <button class="menu-item" data-context-action="edit-chart" data-context-kind="chart"><span><i class="oi oi-chart-column"></i>

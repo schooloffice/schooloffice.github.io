@@ -142,6 +142,133 @@
       await checkPalettes(frame, service, viewport);
     }
 
+    // Сенсорний екран: умову «hover: none» вмикаємо в самих стилях, бо Chrome у тесті має мишу.
+    async function checkSlideCards(frame) {
+      const doc = frame.contentDocument;
+      const force = rules => [...rules].forEach(rule => {
+        if (rule.media && /hover: none/.test(rule.media.mediaText)) rule.media.mediaText = 'all';
+        if (rule.cssRules) force(rule.cssRules);
+      });
+      [...doc.styleSheets].forEach(sheet => force(sheet.cssRules));
+      const list = doc.getElementById('slideList');
+      for (let i = 0; i < 3; i += 1) list.querySelector('.slide-card.active .slide-card-actions button:nth-child(3)').click();
+      const box = node => node.getBoundingClientRect();
+      for (const viewport of [viewports[0], viewports[3]]) {
+        resize(frame, viewport);
+        await waitForQuietDom(doc, 200, 3000);
+        list.querySelector('.slide-card.active .slide-card-actions button:nth-child(3)').click();
+        await waitForQuietDom(doc, 200, 3000);
+        const label = `slides ${viewport.width} touch`;
+        const thumb = box(list.querySelector('.slide-card.active .slide-thumb'));
+        const buttons = [...list.querySelectorAll('.slide-card.active .mini-btn')].map(box);
+        const area = box(list);
+        check(`${label}: slide buttons do not cover the thumbnail`, buttons.length === 4 && thumb.width > 100
+          && buttons.every(b => b.width >= MIN && b.height >= MIN && (b.left >= thumb.right || b.right <= thumb.left || b.top >= thumb.bottom || b.bottom <= thumb.top)));
+        check(`${label}: only the selected slide has buttons`, [...list.querySelectorAll('.mini-btn')].filter(node => node.getClientRects().length).length === 4);
+        if (viewport.width < 760) check(`${label}: a new slide is scrolled into view`, buttons.every(b => b.right <= area.right + 1 && b.left >= area.left - 1));
+      }
+    }
+
+    // Телефон боком: слайд видно цілком, а меню, панель, список слайдів і масштаб лишаються на екрані.
+    async function checkLandscapeSlides(frame, mode) {
+      const doc = frame.contentDocument;
+      const win = frame.contentWindow;
+      const box = node => node.getBoundingClientRect();
+      const get = selector => doc.querySelector(selector);
+      const root = doc.documentElement;
+      // Слайди закривають меню на pointerdown, а не на click.
+      const closeMenus = () => doc.body.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+      closeMenus();
+      const inside = (area, outer) => area.width > 0 && area.height > 0 && area.left >= outer.left - 1 && area.right <= outer.right + 1
+        && area.top >= outer.top - 1 && area.bottom <= outer.bottom + 1;
+      for (const viewport of [[740, 360], [667, 375], [844, 390]].map(([width, height]) => ({ width, height }))) {
+        resize(frame, viewport);
+        await waitForQuietDom(doc, 200, 3000);
+        const label = `slides ${viewport.width}x${viewport.height} ${mode}`;
+        const screen = { left: 0, top: 0, right: viewport.width, bottom: viewport.height };
+        check(`${label}: page fits the screen`, root.scrollWidth <= viewport.width && root.scrollHeight <= viewport.height + 1);
+
+        const workspace = get('#workspace');
+        const coveredBy = () => {
+          const stage = box(get('#stage'));
+          return [[.02, .03], [.98, .03], [.5, .5], [.02, .97], [.98, .97]]
+            .map(([x, y]) => doc.elementFromPoint(stage.left + stage.width * x, stage.top + stage.height * y))
+            .filter(node => !get('#stage').contains(node)).map(node => node?.id || node?.className || 'nothing');
+        };
+        const wholeSlide = () => {
+          const stage = box(get('#stage'));
+          return inside(stage, screen) && inside(stage, box(workspace)) && stage.height >= 200 && coveredBy().length === 0;
+        };
+        const slideShown = await waitUntil(wholeSlide, 2000);
+        const stage = box(get('#stage'));
+        check(`${label}: the whole slide is visible`, slideShown, [`${Math.round(stage.width)}×${Math.round(stage.height)}`, ...coveredBy()]);
+        check(`${label}: workspace is at least 230px high`, workspace.clientHeight >= 230, [`${workspace.clientHeight}`]);
+
+        const parts = ['.back-link', '#fileName', '.office-menubar', '.office-toolbar', '.slides-sidebar', '.sidebar-foot [data-action="new-slide"]',
+          '.sidebar-foot [data-action="show-templates"]', '.office-zoom [data-action="zoom-in"]', '.office-zoom [data-action="zoom-out"]', '.office-zoom [data-action="zoom-fit"]'];
+        const covered = parts.filter(selector => {
+          const area = box(get(selector));
+          return !inside(area, screen) || !get(selector).contains(doc.elementFromPoint(area.left + Math.min(20, area.width / 2), area.top + area.height / 2));
+        });
+        check(`${label}: header, menu, toolbar, slide list and zoom stay on screen`, covered.length === 0, covered);
+
+        const badMenus = [];
+        for (const title of doc.querySelectorAll('.menu-title')) {
+          title.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+          title.click();
+          const dropdown = title.closest('.menu-item-wrap').querySelector('.menu-dropdown');
+          const ok = await waitUntil(() => box(dropdown).width > 100 && inside(box(dropdown), screen)
+            && dropdown.contains(doc.elementFromPoint(box(dropdown).left + 40, box(dropdown).top + 16))
+            && (dropdown.scrollHeight <= dropdown.clientHeight + 1 || win.getComputedStyle(dropdown).overflowY === 'auto'), 500);
+          if (!ok) badMenus.push(title.textContent.trim());
+          closeMenus();
+        }
+        check(`${label}: menus fit or scroll`, badMenus.length === 0, badMenus);
+
+        const card = get('.slide-card.active');
+        card.scrollIntoView({ block: 'nearest' });
+        const list = box(get('#slideList'));
+        const thumb = box(card.querySelector('.slide-thumb'));
+        const buttons = [...card.querySelectorAll('.mini-btn')].map(box);
+        check(`${label}: slide buttons suit a finger and do not cover the thumbnail`, buttons.length === 4 && thumb.width >= 70
+          && buttons.every(b => b.width >= MIN && b.height >= MIN && b.top >= thumb.bottom - 1 && inside(b, list)));
+
+        const popover = get('#colorPopover');
+        get('#colorPanelBtn').click();
+        check(`${label}: colour panel fits`, await waitUntil(() => box(popover).width > 200 && inside(box(popover), screen), 500));
+        get('#closeColorPopover').click();
+
+        const notes = get('#notesPanel');
+        get('[data-action="toggle-notes"]').click();
+        const free = box(workspace);
+        const side = box(notes);
+        check(`${label}: notes stand beside the slide`, side.width >= 140 && inside(side, screen) && side.left >= free.right - 1 && free.width >= 300,
+          [`${Math.round(free.width)}+${Math.round(side.width)}`]);
+        get('[data-action="toggle-notes"]').click();
+
+        for (const action of ['present', 'presenter-mode']) {
+          get(`[data-action="${action}"]`).click();
+          const shownWhole = await waitUntil(() => {
+            const slide = get('.present-stage');
+            return slide && box(slide).height >= 200 && inside(box(slide), screen)
+              && ['#presentClose', '#presentModeToggle', '#presentPrev', '#presentNext'].map(selector => box(get(selector)))
+                .every(button => inside(button, screen) && (button.left >= box(slide).right - 1 || button.right <= box(slide).left + 1));
+          }, 2000);
+          check(`${label}: ${action} shows the whole slide beside its buttons`, shownWhole);
+          get('#presentClose').click();
+        }
+      }
+
+      // Книжкова орієнтація, зокрема з відкритою клавіатурою, лишається зі смугою слайдів зверху.
+      for (const height of [844, 400]) {
+        resize(frame, { width: 390, height });
+        await waitForQuietDom(doc, 200, 3000);
+        check(`slides 390x${height} ${mode}: portrait keeps the slide strip above the canvas`,
+          box(get('.office-menubar')).top >= box(get('.office-header')).bottom - 1 && box(get('.slides-sidebar')).width >= 389
+          && box(get('#workspace')).top >= box(get('.slides-sidebar')).bottom - 1);
+      }
+    }
+
     // Панель прокручується, тож список кольорів не має обрізатися нею — також і на комп'ютері.
     async function checkPalettes(frame, service, viewport) {
       const doc = frame.contentDocument;
@@ -174,10 +301,19 @@
             check('slides: dialog shows its icon', /\boi-/.test(doc.querySelector('#modalIcon .oi')?.className || ''));
             doc.getElementById('modalConfirm').click();
           }
+          if (service === 'slides') {
+            await checkLandscapeSlides(frame, 'mouse');
+            await checkSlideCards(frame);
+            await checkLandscapeSlides(frame, 'touch');
+          }
           if (service === 'text') {
             resize(frame, viewports[0]);
+            // Вигляд перемикається за подією resize, тобто вже після цього кроку.
+            await waitForQuietDom(frame.contentDocument, 200, 3000);
             const page = frame.contentDocument.querySelector('.page').getBoundingClientRect();
             check('text 360: a whole line of the page is visible', page.left >= 0 && page.left + page.width * .88 <= 360, [`${Math.round(page.left)}..${Math.round(page.right)}`]);
+            const zoom = frame.contentWindow.art.state.get('zoom');
+            check('text 360: text is large enough to read', zoom >= 80, [`${zoom}%`]);
           }
           const desktop = { width: 1366, height: 768 };
           resize(frame, desktop);

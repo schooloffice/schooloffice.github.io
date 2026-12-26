@@ -19,7 +19,7 @@ function applyTextSnapshotStyles(node, element, { showPlaceholder = false } = {}
   node.style.whiteSpace = 'pre-wrap';
   node.style.wordBreak = 'break-word';
   applyTextVisualStyles(node, element, { visiblePlaceholder: isVisiblePlaceholder });
-  setTextContainerContent(node, element.isPlaceholder && !showPlaceholder ? '' : element.content, element.style.listType);
+  setTextContainerContent(node, element.isPlaceholder && !showPlaceholder ? '' : element.content, element.style.listType, element.scripts);
 }
 
 function buildElementNode(element, forThumb = false) {
@@ -36,6 +36,7 @@ function buildElementNode(element, forThumb = false) {
   node.style.transformOrigin = 'center center';
 
   if (element.type === 'text') {
+    node.classList.add('slide-text-snapshot');
     applyTextSnapshotStyles(node, element, { showPlaceholder: forThumb });
   }
 
@@ -90,7 +91,8 @@ function buildElementNode(element, forThumb = false) {
       text.style.width = '76%';
       text.style.height = '76%';
       text.style.display = element.style.listType === 'none' ? 'flex' : 'block';
-      text.style.alignItems = 'center';
+      text.style.flexDirection = 'column';
+      text.style.alignItems = 'stretch';
       text.style.justifyContent = 'center';
       text.style.overflow = 'hidden';
       applyTextSnapshotStyles(text, element, { showPlaceholder: forThumb });

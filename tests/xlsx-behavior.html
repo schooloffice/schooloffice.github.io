@@ -42,6 +42,16 @@
         check('basic formatting round-trip', imported.payload.sheets[0].cellStyles.A1.includes('style-text-bold') && imported.payload.sheets[0].cellStyles.A1.includes('style-bg-yellow'));
         check('generated workbook has no unsupported warnings', imported.warnings.length === 0);
 
+        // Довгий текст і довга формула не обрізаються; понад межу Excel — з попередженням.
+        const longText = 'Довгий текст '.repeat(100);
+        const longFormula = `=${Array.from({ length: 120 }, () => 'A2').join('+')}`;
+        const longBook = data => ({ type: 'art-tables-workbook', version: 2, name: 'Довге', activeSheet: 0,
+          sheets: [{ name: 'Дані', rows: 60, cols: 30, colWidths: {}, condRules: [], cellStyles: {}, cellData: data }] });
+        const longBack = await api.importArrayBuffer(api.exportArrayBuffer(longBook({ A1: longText, A2: '2', A3: longFormula })), 'd.xlsx');
+        const longCells = longBack.payload.sheets[0].cellData;
+        check('text and formulas over 200 characters survive XLSX', longCells.A1 === longText && longCells.A3 === longFormula && longBack.warnings.length === 0,
+          `${longCells.A1?.length} ${longCells.A3?.length}`);
+
         // Кешовані значення формул: типізований результат або жодного <v>, але не вигаданий 0.
         // ZIP записано без стиснення, тож XML аркушів читається прямо з байтів.
         const cachePayload = {
@@ -51,7 +61,8 @@
               A1: '10', A2: '4', A3: 'Текст',
               B1: '=A1/A2', B2: '=A1>A2', B3: '=IF(A1>A2,"більше","менше")', B4: '=A1/0',
               B5: '=ROUND(A1/3,2)', B6: '=AVG(A1:A2)', B7: '=SUM(Підсумок!A1:A2)', B8: '=A3', B9: '=A3>A1',
-              B10: '=PMT(C1/12,C2,C3)', B11: '=PMT(C1/12,C2)', C1: '0.05', C2: '36', C3: '10000'
+              B10: '=PMT(C1/12,C2,C3)', B11: '=PMT(C1/12,C2)',
+              B12: '=FLOOR(A1)', B13: '=MOD(-7;3)', B14: '=ROUND(-2.5;0)', B15: '=AVERAGE(A3)', B16: '=COUNTIF(A1:A3;"ТЕКСТ")', B17: '=A3="ТЕКСТ"', B18: '=FLOOR(A1;4)', B19: '=IF(A1=10;"так ""х""";1)', C1: '0.05', C2: '36', C3: '10000'
             } },
             { name: 'Підсумок', rows: 60, cols: 30, colWidths: {}, condRules: [], cellStyles: {}, cellData: { A1: '1', A2: '2' } }
           ]
@@ -62,9 +73,13 @@
         check('comparison caches a boolean', / t="b"/.test(cellXml('B2')) && /<v>1<\/v>/.test(cellXml('B2')), cellXml('B2'));
         check('text formula caches a typed string', / t="str"/.test(cellXml('B3')) && cellXml('B3').includes('<v>більше</v>') && / t="str"/.test(cellXml('B8')) && cellXml('B8').includes('<v>Текст</v>'), `${cellXml('B3')} ${cellXml('B8')}`);
         check('formula error caches an Excel error code', / t="e"/.test(cellXml('B4')) && cellXml('B4').includes('<v>#DIV/0!</v>'), cellXml('B4'));
-        check('formulas with different Excel semantics keep no cached value', cellXml('B5').includes('<f>ROUND(A1/3,2)</f>') && !cellXml('B5').includes('<v>')
-          && cellXml('B6').includes('<f>AVG(A1:A2)</f>') && !cellXml('B6').includes('<v>')
-          && cellXml('B9').includes('<f>A3&gt;A1</f>') && !cellXml('B9').includes('<v>'), `${cellXml('B5')} ${cellXml('B6')} ${cellXml('B9')}`);
+        check('formulas with different Excel semantics keep no cached value', cellXml('B6').includes('<f>AVG(A1:A2)</f>') && !cellXml('B6').includes('<v>')
+          && cellXml('B12').includes('<f>FLOOR(A1,1)</f>') && !cellXml('B12').includes('<v>'), `${cellXml('B6')} ${cellXml('B12')}`);
+        check('doubled quotes in a formula are exported', cellXml('B19').includes('<f>IF(A1=10,&quot;так &quot;&quot;х&quot;&quot;&quot;,1)</f>'), cellXml('B19'));
+        check('formulas that now match Excel are cached', cellXml('B5').includes('<v>3.33</v>') && / t="b"[^>]*>.*<v>1<\/v>/.test(cellXml('B9'))
+          && cellXml('B13').includes('<v>2</v>') && cellXml('B14').includes('<v>-3</v>') && cellXml('B15').includes('<v>#DIV/0!</v>')
+          && cellXml('B16').includes('<v>1</v>') && cellXml('B17').includes('<v>1</v>') && cellXml('B18').includes('<v>8</v>'),
+          ['B5', 'B9', 'B13', 'B14', 'B15', 'B16', 'B17', 'B18'].map(cellXml).join(' '));
         check('cross-sheet formula is cached from the exported workbook', /<f>SUM\(Підсумок!A1:A2\)<\/f><v>3<\/v>/.test(cellXml('B7')), cellXml('B7'));
         check('no formula is cached as a made-up zero', !/<f>[^<]*<\/f><v>0<\/v>/.test(cacheXml));
         check('workbook asks spreadsheet programs to recalculate on load', /<calcPr[^>]*fullCalcOnLoad="1"/.test(cacheXml));
@@ -73,7 +88,73 @@
         // PMT рахується як у Excel (контроль: Excel 16 дає -299.70897104665477), тож кеш пишеться.
         const pmtCache = cellXml('B10').match(/<f>PMT\(C1\/12,C2,C3\)<\/f><v>([^<]+)<\/v>/);
         check('PMT caches the Excel-compatible number', !!pmtCache && Math.abs(Number(pmtCache[1]) + 299.70897104665477) < 1e-9 && !/ t="/.test(cellXml('B10')), cellXml('B10'));
-        check('PMT with too few arguments keeps no cached value', cellXml('B11').includes('<f>PMT(C1/12,C2)</f>') && !cellXml('B11').includes('<v>'), cellXml('B11'));
+        check('PMT with too few arguments is text: Excel would refuse the whole book', cellXml('B11').includes('>=PMT(C1/12,C2)</t>') && !cellXml('B11').includes('<f>'), cellXml('B11'));
+
+        // Пакет Б2: формули переживають XLSX і .arttab, нові назви мають префікс _xlfn.
+        {
+          const formulas = {
+            A5: '=STDEV.S(A1:A4)', A6: '=STDEV(A1:A4)', A7: '=MODE.SNGL(A1:A4)', A8: '=DAYS(46351,46300)', A9: '=NETWORKDAYS(46300,46351)',
+            A10: '=SUM(OFFSET(A1,0,0,2,1))', A11: '=INDIRECT("A"&2)', A12: '=HYPERLINK("https://example.com/?a=1&b=2","Сайт")', A13: '=ROMAN(499)', A14: '=ISEVEN(A2)',
+            A15: '=QUARTILE.INC(A1:A4;1)', A16: '=2^3^2', A17: '=SUBTOTAL(9,A1:A4)', A18: '=ROW()', A19: '=HYPERLINK("javascript:alert(1)","x")'
+          };
+          const b2 = { type: 'art-tables-workbook', version: 5, name: 'Б2', activeSheet: 0,
+            sheets: [{ name: 'Дані', rows: 60, cols: 30, colWidths: {}, condRules: [], cellStyles: {}, cellData: { A1: '1.5', A2: '2', A3: '2', A4: '9', ...formulas } }] };
+          const b2Buffer = api.exportArrayBuffer(b2);
+          const b2Xml = new TextDecoder().decode(new Uint8Array(b2Buffer));
+          const b2Cell = ref => (b2Xml.match(new RegExp(`<c r="${ref}"[^>]*>(?:(?!</c>).)*</c>`)) || [''])[0];
+          check('Excel 2010+ names get the _xlfn. prefix', ['_xlfn.STDEV.S(', '_xlfn.MODE.SNGL(', '_xlfn.DAYS(', '_xlfn.QUARTILE.INC('].every(name => b2Xml.includes(`<f>${name}`)));
+          check('classic names stay plain', !/_xlfn\.(?:STDEV\(|NETWORKDAYS|SUBTOTAL)/.test(b2Xml) && b2Cell('A9').includes('<f>NETWORKDAYS('), b2Cell('A9'));
+          check('semicolons become commas in the file', b2Cell('A15').includes('QUARTILE.INC(A1:A4,1)'), b2Cell('A15'));
+          check('new functions cache typed values', b2Cell('A10').includes('<v>3.5</v>') && / t="str"/.test(b2Cell('A13')) && / t="b"/.test(b2Cell('A14')) && b2Cell('A16').includes('<v>64</v>'));
+          check('ROW() without a known cell has no cached value', !b2Cell('A18').includes('<v>'), b2Cell('A18'));
+          const b2Back = (await api.importArrayBuffer(b2Buffer, 'b2.xlsx')).payload.sheets[0].cellData;
+          // Excel розділяє аргументи комою, тож «;» у файлі стає «,».
+          check('new formulas survive XLSX', Object.entries(formulas).every(([ref, formula]) => b2Back[ref] === formula.replace(/;/g, ',')),
+            Object.entries(formulas).filter(([ref, formula]) => b2Back[ref] !== formula.replace(/;/g, ',')).map(([ref]) => `${ref} ${b2Back[ref]}`).join(' | '));
+
+          const w = frame.contentWindow;
+          // Редактор вмикає обробники після асинхронного читання чернетки.
+          for (let i = 0; i < 200 && !w.TablesCellContextMenu; i++) await new Promise(resolve => setTimeout(resolve, 50));
+          const fileCopy = w.TablesWorkbookFile.validateWorkbookPayload(JSON.parse(JSON.stringify(b2)));
+          check('new formulas survive .arttab', Object.entries(formulas).every(([ref, formula]) => fileCopy.sheets[0].cellData[ref] === formula));
+
+          w.TablesWorkbookFile.applyWorkbookPayload(b2);
+          const input = ref => w.document.querySelector(`td[data-id="${ref}"] .cell-input`);
+          check('cells show the results', input('A16')?.value === '64' && input('A13')?.value === 'CDXCIX' && input('A18')?.value === '18' && input('A12')?.value === 'Сайт',
+            ['A16', 'A13', 'A18', 'A12'].map(ref => input(ref)?.value).join(' '));
+
+          // HYPERLINK відкривається лише Ctrl+клацанням і лише за безпечною адресою.
+          const opened = [];
+          const originalOpen = w.open;
+          w.open = (...args) => { opened.push(args); return null; };
+          const click = (ref, ctrlKey) => input(ref).dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey }));
+          click('A12', false);
+          click('A19', true);
+          click('A16', true);
+          check('plain click and unsafe addresses open nothing', opened.length === 0, JSON.stringify(opened));
+          click('A12', true);
+          w.open = originalOpen;
+          check('Ctrl+click opens a safe address without an opener', opened.length === 1 && opened[0][0] === 'https://example.com/?a=1&b=2' && /noopener/.test(opened[0][2]), JSON.stringify(opened));
+          check('unsafe link explains itself', /http, https/.test(input('A19').closest('td').title), input('A19').closest('td').title);
+
+          // SUBTOTAL не рахує рядків, схованих фільтром, а після зняття фільтра рахує знову.
+          w.TablesFilter.openFilterModal();
+          w.document.getElementById('filterOp').value = 'gt';
+          w.document.getElementById('filterV1').value = '1.9';
+          w.document.getElementById('filterApplyBtn').click();
+          check('SUBTOTAL skips filtered rows', input('A17')?.value === '13', input('A17')?.value);
+          w.TablesFilter.clearRowFilter();
+          check('SUBTOTAL recalculates when the filter is cleared', input('A17')?.value === '14.5', input('A17')?.value);
+
+          // Довідка функцій: відкривається з меню, шукає й показує опис.
+          w.document.querySelector('[data-action="functions"]').click();
+          const search = w.document.getElementById('functionHelpSearch');
+          search.value = 'stdev';
+          search.dispatchEvent(new w.Event('input', { bubbles: true }));
+          check('function help opens and searches', w.document.getElementById('functionHelpModal').classList.contains('active')
+            && w.document.querySelector('#functionHelpList strong')?.textContent.startsWith('STDEV('), w.document.getElementById('functionHelpCount').textContent);
+          w.closeModal('functionHelpModal');
+        }
 
         // Формати чисел: експорт → імпорт повертає ті самі формати й значення.
         const formatCases = [
@@ -132,6 +213,15 @@
           all.forEach(item => { out.set(item, at); at += item.length; });
           return out.buffer;
         };
+        const hugeBack = await api.importArrayBuffer(makeZip({
+          '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+          'xl/workbook.xml': '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Дані" sheetId="1" r:id="rId1"/></sheets></workbook>',
+          'xl/_rels/workbook.xml.rels': '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+          'xl/worksheets/sheet1.xml': `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${'я'.repeat(32800)}</t></is></c></row></sheetData></worksheet>`
+        }), 'h.xlsx');
+        check('text over the Excel limit is cut with a warning', hugeBack.payload.sheets[0].cellData.A1.length === 32767
+          && hugeBack.warnings.some(warning => warning.includes('32767')), hugeBack.warnings.join(', '));
+
         const xlsxFormats = [
           [0, ''], [1, ''], [2, ''], [3, ''], [4, ''], [9, ''], [10, ''], [11, ''], [12, ''], [13, ''], [14, ''], [15, ''], [20, ''], [21, ''], [22, ''], [37, ''], [49, ''],
           [164, '0.0" кг"'], [165, '[$€-407] #,##0.00'], [166, 'yyyy\\-mm\\-dd'], [167, '#,##0.00\\ [$₴-422]'], [168, '0.00E+00'], [169, 'hh:mm'], [170, 'dddd'], [171, '0.0%'], [172, '@']
@@ -155,6 +245,100 @@
         check('dates and numbers from XLSX keep their numeric serial values', foreign.payload.sheets[0].cellData.A11 === '1244.5' && foreign.payload.sheets[0].cellData.A1 === '1234.5');
         check('unknown custom formats stay General and are listed in the import warnings', !foreignStyles.A18 && !foreignStyles.A24
           && foreign.warnings.some(w => w.includes('0.0" кг"')) && foreign.warnings.some(w => w.includes('dddd')) && foreign.warnings.length === 2, foreign.warnings.join(' | '));
+
+        // Розкладка аркуша: закріплення, приховане, перенесення, вертикальне вирівнювання, шрифти.
+        const layoutSheet = (name, extra) => ({ name, rows: 60, cols: 30, cellData: {}, cellStyles: {}, colWidths: {}, condRules: [], ...extra });
+        const layoutPayload = {
+          type: 'art-tables-workbook', version: 6, name: 'Розкладка', activeSheet: 0,
+          sheets: [
+            layoutSheet('Обидва', {
+              cellData: { A1: 'Заголовок', A3: '1234.5', B5: 'Довгий текст', C7: 'x' },
+              cellStyles: {
+                A1: 'style-align-center style-valign-middle style-wrap style-font-times style-size-14 style-text-bold',
+                A3: 'style-nf-num-2-t style-valign-top style-size-10.5', B5: 'style-wrap', C7: 'style-valign-bottom style-font-courier'
+              },
+              colWidths: { 0: 180, 5: 120 }, merges: [[0, 1, 2, 1]], freeze: { rows: 2, cols: 1 }, hiddenRows: [2, 5, 9], hiddenCols: [3, 5]
+            }),
+            layoutSheet('Рядки', { cellData: { A1: '1' }, freeze: { rows: 1, cols: 0 } }),
+            layoutSheet('Стовпці', { cellData: { A1: '1' }, freeze: { rows: 0, cols: 27 } })
+          ]
+        };
+        const layoutBuffer = api.exportArrayBuffer(layoutPayload);
+        const layoutXml = new TextDecoder().decode(new Uint8Array(layoutBuffer));
+        const [layoutFirst, layoutRows, layoutCols] = layoutXml.match(/<worksheet[\s\S]*?<\/worksheet>/g);
+        check('frozen rows and columns export as a frozen pane', layoutFirst.includes('<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/><selection pane="bottomRight"/></sheetView></sheetViews>')
+          && layoutRows.includes('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>')
+          && layoutCols.includes('<pane xSplit="27" topLeftCell="AB1" activePane="topRight" state="frozen"/><selection pane="topRight"/>'), layoutFirst.slice(0, 500));
+        const layoutOrder = ['<sheetViews>', '<cols>', '<sheetData>', '<mergeCells'].map(tag => layoutFirst.indexOf(tag));
+        check('worksheet parts keep the CT_Worksheet order', layoutOrder.every((at, i) => at > 0 && (!i || at > layoutOrder[i - 1])), layoutOrder.join());
+        check('hidden columns export with a width', layoutFirst.includes('<col min="4" max="4" width="10.71" hidden="1" customWidth="1"/><col min="6" max="6" width="16.43" hidden="1" customWidth="1"/>')
+          && layoutFirst.includes('<col min="1" max="1" width="25.00" customWidth="1"/>'), layoutFirst.match(/<cols>.*<\/cols>/)?.[0]);
+        const layoutRowTags = [...layoutFirst.matchAll(/<row r="(\d+)"( hidden="1")?>/g)].map(match => match[1] + (match[2] ? 'h' : ''));
+        check('hidden rows export in ascending order, also without cells', layoutRowTags.join() === '1,2h,3,5h,7,9h' && layoutFirst.includes('<row r="2" hidden="1"></row>') && !/<row[^>]* ht=/.test(layoutFirst), layoutRowTags.join());
+        check('alignment and fonts export to styles.xml', layoutXml.includes('applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/>')
+          && layoutXml.includes('<alignment vertical="top"/>') && layoutXml.includes('<alignment wrapText="1"/>') && layoutXml.includes('<alignment vertical="bottom"/>')
+          && layoutXml.includes('<font><sz val="14"/><name val="Times New Roman"/><b/>') && layoutXml.includes('<sz val="10.5"/><name val="Calibri"/>')
+          && layoutXml.includes('<sz val="11"/><name val="Courier New"/>'), layoutXml.match(/<fonts[\s\S]*<\/fonts>/)?.[0]);
+        const layoutBack = await api.importArrayBuffer(layoutBuffer, 'Розкладка.xlsx');
+        const classSet = value => String(value || '').split(' ').sort().join(' ');
+        const strictLayout = frame.contentWindow.TablesWorkbookFile.validateWorkbookPayload(layoutBack.payload);
+        const sameLayout = strictLayout.sheets.every((sheet, i) => {
+          const source = layoutPayload.sheets[i];
+          return JSON.stringify([sheet.freeze, sheet.hiddenRows, sheet.hiddenCols, sheet.merges]) === JSON.stringify([source.freeze, source.hiddenRows || [], source.hiddenCols || [], source.merges || []])
+            && JSON.stringify(sheet.cellData) === JSON.stringify(source.cellData)
+            && Object.keys({ ...source.cellStyles, ...sheet.cellStyles }).every(ref => classSet(sheet.cellStyles[ref]) === classSet(source.cellStyles[ref]));
+        });
+        check('sheet layout round-trips with a merge and formats', sameLayout && layoutBack.payload.version === 6 && layoutBack.warnings.length === 0
+          && Math.abs(strictLayout.sheets[0].colWidths[5] - 120) <= 1 && Math.abs(strictLayout.sheets[0].colWidths[3] - 80) <= 1,
+          `${layoutBack.warnings.join(' | ')} ${JSON.stringify(strictLayout.sheets[0])}`);
+        const plainXml = new TextDecoder().decode(new Uint8Array(api.exportArrayBuffer(payload)));
+        check('workbook without layout fields exports none of them', !/<pane|<sheetViews|hidden=|wrapText|vertical=/.test(plainXml)
+          && [...plainXml.matchAll(/<sz val="([^"]*)"\/><name val="([^"]*)"\/>/g)].every(match => match[1] === '11' && match[2] === 'Calibri'));
+
+        // Чужий файл на кшталт LibreOffice: sheets — [назва, XML до sheetData, XML рядків].
+        const makeBook = (sheets, fonts, xfs) => makeZip({
+          '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+          'xl/workbook.xml': `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(([name], i) => `<sheet name="${name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+          'xl/_rels/workbook.xml.rels': `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`,
+          'xl/styles.xml': `<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts>${fonts.map(([name, size]) => `<font><sz val="${size}"/><name val="${name}"/><family val="2"/></font>`).join('')}</fonts><fills><fill/></fills><borders><border/></borders><cellXfs>${xfs.map(([font, alignment]) => `<xf numFmtId="0" fontId="${font}" fillId="0" borderId="0" applyAlignment="true"><alignment ${alignment}/></xf>`).join('')}</cellXfs></styleSheet>`,
+          ...Object.fromEntries(sheets.map(([, head, rows], i) => [`xl/worksheets/sheet${i + 1}.xml`, `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${head}<sheetData>${rows}</sheetData></worksheet>`]))
+        });
+        const paneXml = attributes => `<sheetViews><sheetView workbookViewId="0"><pane ${attributes}/></sheetView></sheetViews>`;
+        const strict = result => frame.contentWindow.TablesWorkbookFile.validateWorkbookPayload(result.payload).sheets;
+        const plainAlign = 'horizontal="general" vertical="bottom" textRotation="0" wrapText="false" indent="0" shrinkToFit="false"';
+        const libre = await api.importArrayBuffer(makeBook([
+          ['Закріплення', `${paneXml('xSplit="2" ySplit="70" topLeftCell="C71" activePane="bottomRight" state="frozenSplit"')}<cols><col min="1" max="1" width="11.5" hidden="false" customWidth="false"/><col min="2" max="2" width="0" hidden="true" customWidth="true"/><col min="5" max="16384" width="11.5" hidden="true"/></cols>`,
+            '<row r="1" hidden="false"><c r="A1" s="0"><v>1</v></c><c r="C1" s="1"><v>2</v></c><c r="D1" s="2"><v>3</v></c><c r="A2" s="3"/></row><row r="80" hidden="true"/><row r="600" hidden="true"/>'],
+          ['Розділення', paneXml('xSplit="2310" ySplit="1200" topLeftCell="C5"'), '<row r="1"><c r="A1" s="1"><v>1</v></c></row>']
+        ], [['Arial', 10], ['Comic Sans MS', 200], ['VERDANA', 12.3], ['Wingdings', 11]],
+        [[0, plainAlign], [1, 'vertical="center" wrapText="true"'], [2, 'vertical="justify"'], [3, plainAlign]]), 'libre.xlsx');
+        const [libreFirst, libreSplit] = strict(libre);
+        check('LibreOffice-like frozenSplit and hidden rows import', JSON.stringify([libreFirst.freeze, libreFirst.hiddenRows, libreFirst.rows]) === '[{"rows":70,"cols":2},[80],80]', JSON.stringify([libreFirst.freeze, libreFirst.hiddenRows, libreFirst.rows]));
+        check('hidden column range is cut at 200 columns and zero width becomes 80', libreFirst.cols === 200 && libreFirst.hiddenCols.length === 197
+          && libreFirst.hiddenCols[0] === 1 && libreFirst.hiddenCols[1] === 4 && libreFirst.hiddenCols[196] === 199 && libreFirst.colWidths[1] === 80, JSON.stringify([libreFirst.cols, libreFirst.hiddenCols.length, libreFirst.colWidths[1]]));
+        check('foreign fonts, sizes and alignment map to classes', libreFirst.cellStyles.A1 === 'style-valign-bottom style-font-arial style-size-10'
+          && libreFirst.cellStyles.C1 === 'style-valign-middle style-wrap style-size-72' && libreFirst.cellStyles.D1 === 'style-font-verdana style-size-12.5', JSON.stringify(libreFirst.cellStyles));
+        check('unknown font of a filled cell and a plain split are reported once', libre.warnings.length === 2 && libre.warnings.some(w => w.includes('Comic Sans MS'))
+          && libre.warnings.some(w => w.includes('розділення') && w.includes('Розділення')) && libreSplit.freeze.rows === 0 && libreSplit.freeze.cols === 0, libre.warnings.join(' | '));
+        const quietFonts = await api.importArrayBuffer(makeBook([['Ш', '', '<row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="1"><v>1</v></c><c r="C1" s="2"><v>1</v></c></row>']],
+          [['Liberation Sans', 11], ['Aptos Narrow', 11], ['Calibri', 11.2]], [[0, ''], [1, ''], [2, '']]), 'q.xlsx');
+        check('default fonts give neither classes nor warnings', quietFonts.warnings.length === 0 && Object.keys(strict(quietFonts)[0].cellStyles).length === 0, quietFonts.warnings.join(' | '));
+
+        // Некоректні значення: файл відкривається, зіпсоване відкидається.
+        const badSplits = ['xSplit="-1" ySplit="-5"', 'xSplit="NaN" ySplit="abc"', 'xSplit="1e9" ySplit="500"', 'xSplit="1.5" ySplit="Infinity"', 'xSplit="200" ySplit="3"'];
+        const badBook = await api.importArrayBuffer(makeBook([
+          ...badSplits.map((split, i) => [`Б${i}`, paneXml(`${split} state="frozen"`), '<row r="1"><c r="A1" s="0"><v>1</v></c></row>']),
+          ['Рядки', '', Array.from({ length: 60 }, (_, i) => `<row r="${i + 1}" hidden="1"/>`).join('')],
+          ['Стовпці', '<cols><col min="1" max="16384" width="0" hidden="1"/></cols>', '<row r="0" hidden="1"/><row r="-2" hidden="1"/><row r="x" hidden="1"/><row r="2.5" hidden="1"/><row hidden="1"/><row r="7" hidden="yes"/>'],
+          ['Ширини', '<cols><col min="x" max="3" hidden="1"/><col min="2" max="2" width="abc" hidden="1"/><col min="9" max="4" hidden="1"/><col min="300" max="16384" hidden="1"/></cols>', '']
+        ], [['', 'abc'], ['Arial', -4]], [[0, 'vertical="evil" wrapText="2"'], [1, '']]), 'bad.xlsx');
+        const badSheets = strict(badBook);
+        check('malformed splits are ignored with a warning', badSheets.slice(0, 5).map(sheet => `${sheet.freeze.rows}/${sheet.freeze.cols}`).join() === '0/0,0/0,0/0,0/0,3/0'
+          && badSplits.every((_, i) => badBook.warnings.some(w => w.includes('закріплення') && w.endsWith(`Б${i}`))) && badSheets.slice(0, 5).every(sheet => sheet.rows === 60 && sheet.cols === 30), badBook.warnings.join(' | '));
+        check('fully hidden rows or columns stay visible with a warning', badSheets[5].hiddenRows.length === 0 && badSheets[6].hiddenCols.length === 0 && badSheets[6].hiddenRows.length === 0
+          && badBook.warnings.some(w => w.includes('всіх рядків аркуша Рядки')) && badBook.warnings.some(w => w.includes('всіх стовпців аркуша Стовпці')) && badBook.warnings.length === 7, badBook.warnings.join(' | '));
+        check('malformed column ranges, widths, fonts and alignment are ignored', JSON.stringify([badSheets[7].hiddenCols, badSheets[7].colWidths, badSheets[7].cols]) === '[[1],{"1":64},30]'
+          && Object.keys(badSheets[0].cellStyles).length === 0, JSON.stringify(badSheets[7]));
 
         // Корпус сумісності: файли, створені Microsoft Excel, а не нашим exporter.
         const excelTypes = await api.importArrayBuffer(fixtureBuffers['excel-formulas-types.xlsx'], 'excel-formulas-types.xlsx');
@@ -195,19 +379,25 @@
           && fixtureResults.B4.value === 14 && fixtureResults.total.value === 20, JSON.stringify(fixtureResults));
 
         // Перед експортом XLSX названо лише актуальні втрати поточної книги.
-        // Пакет 3.1: «1 234,5» з XLSX лишається тим, що було у файлі, і рахується так само, як уведене.
+        // «1,5» і «1 234,5» ідуть у XLSX числами, щоб Excel їх підсумовував; «12 34» і «044 123 456» — текст.
         const spacedBuffer = await api.exportArrayBuffer({ name: 'Числа', activeSheet: 0, sheets: [{
-          name: 'Числа', rows: 10, cols: 5, cellStyles: {}, colWidths: {}, condRules: [],
-          cellData: { A1: '1 234,5', A2: '1\u00a0234,5', A3: '1\u202f234,5', A4: '12 34', A5: '044 123 456', B1: '=SUM(A1:A5)' }
+          name: 'Числа', rows: 10, cols: 5, cellStyles: { C4: 'style-nf-text', E2: 'style-nf-cur-2-uah' }, colWidths: {}, condRules: [],
+          cellData: { A1: '1 234,5', A2: '1\u00a0234,5', A3: '1\u202f234,5', A4: '12 34', A5: '044 123 456', B1: '=SUM(A1:A5)', C1: '1,5', C2: '-0,25', C3: '2.5', C4: '1,5', C5: '1,2,3', D1: '=SUM(C1:C3)', E1: '1 234 567', E2: '1 234,5' }
         }] });
         const spacedSheets = (await api.importArrayBuffer(spacedBuffer)).payload.sheets;
         const spacedSum = typedResult('SUM(A1:A5)', spacedSheets, 0);
-        check('imported text with thousands spaces counts as in the grid', spacedSheets[0].cellData.A1 === '1 234,5' && spacedSheets[0].cellData.A2 === '1\u00a0234,5'
-          && spacedSheets[0].cellData.A3 === '1\u202f234,5' && spacedSum.kind !== 'error', JSON.stringify(spacedSheets[0].cellData));
+        const spacedData = spacedSheets[0].cellData;
+        const spacedStyles = spacedSheets[0].cellStyles;
+        const spacedXml = new TextDecoder().decode(new Uint8Array(spacedBuffer));
+        check('decimal commas are numbers in XLSX', /<c r="C1" s="0"><v>1\.5<\/v>/.test(spacedXml) && /<c r="C2" s="0"><v>-0\.25<\/v>/.test(spacedXml)
+          && /<f>SUM\(C1:C3\)<\/f><v>3\.75<\/v>/.test(spacedXml), spacedXml.match(/<c r="[CD][1-3]".*?<\/c>/g)?.join(' '));
+        check('grouped numbers are numbers in XLSX and keep their look', ['A1', 'A2', 'A3'].every(ref => spacedData[ref] === '1234.5' && spacedStyles[ref] === 'style-nf-num-1-t')
+          && spacedData.E1 === '1234567' && spacedStyles.E1 === 'style-nf-num-0-t' && spacedStyles.E2 === 'style-nf-cur-2-uah', JSON.stringify([spacedData, spacedStyles]));
+        check('text that only looks like a number stays text', spacedData.A4 === '12 34' && spacedData.A5 === '044 123 456' && spacedData.C4 === '1,5' && spacedData.C5 === '1,2,3', JSON.stringify(spacedData));
         frame.contentWindow.TablesWorkbookFile.applyWorkbookPayload({ type: 'art-tables-workbook', version: 5, name: 'Числа', activeSheet: 0, sheets: spacedSheets });
         const spacedValue = frame.contentWindow.evaluateFormula('SUM(A1:A5)');
         check('grouped numbers add up in the workbook', spacedValue === 3703.5, String(spacedValue));
-        check('no Excel cache for a sum of grouped numbers', spacedSum.kind === 'unknown', JSON.stringify(spacedSum));
+        check('a sum of grouped numbers is cached', spacedSum.kind === 'number' && spacedSum.value === 3703.5, JSON.stringify(spacedSum));
 
         check('lossless workbook has no export losses', Array.isArray(api.describeExportLosses?.(payload)) && api.describeExportLosses(payload).length === 0);
         const lossyPayload = {
@@ -221,6 +411,19 @@
         // Грошовий формат ₴ тепер експортується як numFmt, тож утратою лишається тільки умовне форматування.
         check('export losses name only conditional formatting (the UAH format is exported)', losses.length === 1
           && losses[0].includes('умовне форматування') && losses[0].includes('Бюджет'), losses.join(' | '));
+
+        // Одна недописана формула не має зіпсувати всієї книги для Excel.
+        const rejectedPayload = { type: 'art-tables-workbook', version: 2, name: 'Формули', activeSheet: 0, sheets: [
+          { name: 'Аркуш1', rows: 60, cols: 30, cellData: { A1: '=SUM(1', A2: '=ROUND(5.5)', A3: '=SUM(1,5;2)', A4: '0x10' }, cellStyles: {}, colWidths: {}, condRules: [] }] };
+        const rejectedBuffer = api.exportArrayBuffer(rejectedPayload);
+        const rejectedXml = new TextDecoder().decode(new Uint8Array(rejectedBuffer));
+        check('a formula Excel rejects is written as text', rejectedXml.includes('t="inlineStr"><is><t xml:space="preserve">=SUM(1</t>') && !rejectedXml.includes('<f>SUM(1</f>'));
+        check('a missing digit count and decimal commas are written for Excel', rejectedXml.includes('<f>ROUND(5.5,0)</f>') && rejectedXml.includes('<f>SUM(1.5,2)</f><v>3.5</v>'), rejectedXml.match(/<row r="[23]".*?<\/row>/g)?.join(' '));
+        check('hex-like text stays text', rejectedXml.includes('<t xml:space="preserve">0x10</t>'));
+        const rejectedLosses = api.describeExportLosses(rejectedPayload);
+        check('the export names the rejected formula', rejectedLosses.length === 1 && rejectedLosses[0].includes('Аркуш1!A1') && !rejectedLosses[0].includes('A2'), rejectedLosses.join(' | '));
+        const rejectedBack = await api.importArrayBuffer(rejectedBuffer, 'd.xlsx');
+        check('the rejected formula survives a round trip', rejectedBack.payload?.sheets?.[0]?.cellData?.A1 === '=SUM(1', JSON.stringify(rejectedBack.payload?.sheets?.[0]?.cellData));
 
         const win = frame.contentWindow;
         const doc = frame.contentDocument;

@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
 
 $services = @(
-  @{ Key = 'text'; Path = 'text'; Menu = @('file', 'edit', 'insert', 'view', 'help'); ActionFiles = @('text/ui/menu.js'); CommandFiles = @('text/js/app.js'); FilePickerFiles = @('text/ui/menu.js', 'text/ui/editor.js'); OptionalIds = @() },
+  @{ Key = 'text'; Path = 'text'; Menu = @('file', 'edit', 'insert', 'format', 'view', 'help'); ActionFiles = @('text/ui/menu.js'); CommandFiles = @('text/js/app.js'); FilePickerFiles = @('text/ui/menu.js', 'text/ui/editor.js'); OptionalIds = @() },
   @{ Key = 'tables'; Path = 'tables'; Menu = @('file', 'edit', 'insert', 'format', 'data', 'view', 'help'); ActionFiles = @('tables/js/ui.js'); CommandFiles = @('tables/js/app.js'); FilePickerFiles = @('tables/js/ui.js', 'tables/js/workbook-file.js', 'tables/js/xlsx-file.js'); OptionalIds = @('header') },
   @{ Key = 'paint'; Path = 'paint'; Menu = @('file', 'edit', 'view', 'help'); ActionFiles = @('paint/js/app.js'); CommandFiles = @('paint/js/app.js'); FilePickerFiles = @('paint/js/document.js'); OptionalIds = @() },
   @{ Key = 'slides'; Path = 'slides'; Menu = @('file', 'edit', 'insert', 'slide', 'view', 'help'); ActionFiles = @('slides/js/app.js'); CommandFiles = @('slides/js/app.js'); FilePickerFiles = @('slides/js/app.js'); OptionalIds = @('imageAltField', 'altEditField', 'pickImageFile', 'linkUrlField', 'linkSlideField', 'linkError', 'actionTargetField', 'actionStartHiddenField', 'actionError','tableRowsField', 'tableColsField', 'tableHeaderField', 'tableStyleField', 'tableResizeWarning', 'tableResizeConfirmField', 'tableCellFillField', 'tableCellColorField', 'tableCellAlignField', 'tableCellVAlignField', 'tableCellBoldField', 'tableCellClearField', 'tableApplyFillField', 'tableApplyColorField', 'tableApplyAlignField', 'tableApplyVAlignField', 'tableApplyBoldField', 'tableRowWeightField', 'tableColumnWeightField', 'chartTypeField', 'chartTitleField', 'chartLegendField', 'chartDataField', 'chartError', 'transitionType', 'transitionDuration', 'transitionApplyAll') },
@@ -677,12 +677,16 @@ $runtimeFiles = @(
   'tables/js/core.js',
   'tables/js/formula-engine.js',
   'tables/js/formula-functions.js',
+  'tables/js/formula-help.js',
   'tables/js/formula-parser.js',
   'tables/js/formula-references.js',
   'tables/js/model.js',
   'tables/js/named-ranges.js',
   'tables/js/chart-model.js',
   'tables/js/merge-model.js',
+  'tables/js/layout-model.js',
+  'tables/js/row-heights.js',
+  'tables/js/find.js',
   'tables/js/charts.js',
   'tables/js/xlsx-charts.js',
   'tables/js/storage.js',
@@ -691,6 +695,8 @@ $runtimeFiles = @(
   'tables/js/runtime.js',
   'tables/js/state.js',
   'tables/js/workbook.js',
+  'slides/js/animation-dialog.js',
+  'slides/js/animations.js',
   'slides/js/app.js',
   'slides/js/chart-controller.js',
   'slides/js/chart-element.js',
@@ -699,6 +705,7 @@ $runtimeFiles = @(
   'slides/js/modal-ui.js',
   'slides/js/object-commands.js',
   'slides/js/presentation-design.js',
+  'slides/js/present-tools.js',
   'slides/js/pptx-export.js',
   'slides/js/pptx-import.js',
   'slides/js/project.js',
@@ -708,7 +715,10 @@ $runtimeFiles = @(
   'slides/js/stage-renderer.js',
   'slides/js/table-controller.js',
   'slides/js/table-element.js',
+  'slides/js/find-dialog.js',
+  'slides/js/text-find.js',
   'slides/js/text-list.js',
+  'slides/js/text-scripts.js',
   'text/js/app.js',
   'text/js/runtime.js'
 )
@@ -952,7 +962,7 @@ if (Test-Path $vectorEditorPath) {
   $vectorEditor = Get-Content -Raw -Encoding UTF8 $vectorEditorPath
   # PNG і друк мають відповідати перевіреному SVG: приховані об'єкти не експортуються.
   Assert-True ($vectorEditor -match 'async exportPngBlob\(\)\s*\{\s*const svgMarkup = this\.exportSvgMarkup\(\)') 'vector/js/editor.js: PNG export must render the same SVG markup as SVG export'
-  Assert-True ($vectorEditor -match 'exportSvgNode\(\)[\s\S]*?\.filter\(\(obj\) => !obj\.hidden\)') 'vector/js/editor.js: SVG export must skip hidden objects'
+  Assert-True ($vectorEditor -match 'exportSvgNode\(\)[\s\S]*?\.filter\(\(obj\) => !this\.isHidden\(obj\)\)') 'vector/js/editor.js: SVG export must skip hidden objects'
 }
 
 $vectorAppPath = Join-Path $Root 'vector/js/app.js'
@@ -1024,6 +1034,7 @@ Assert-True ($vectorApp -match 'pushUndo\(\);\s*restorePayload\(parsed\.payload\
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'sw.js')) -match "'\./vector/js/svg-import\.js'") 'sw.js: svg-import.js must be cached for offline use'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-svg-import-behavior\.html') 'tests/run-browser-smoke.ps1: Vector SVG import smoke page must run'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-grouping-behavior\.html') 'tests/run-browser-smoke.ps1: Vector grouping smoke page must run'
+Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-layers-behavior\.html') 'tests/run-browser-smoke.ps1: Vector layers smoke page must run'
 # Скорочення звіряють клавішу через спільний помічник, інакше не працюють в українській розкладці.
 foreach ($shortcutFile in @('text/js/app.js', 'tables/js/app.js', 'slides/js/app.js', 'paint/js/app.js', 'vector/js/app.js', 'flowcharts/js/keyboard-shortcuts.js')) {
   $shortcutSource = Get-Content -Raw -Encoding UTF8 (Join-Path $Root $shortcutFile)
@@ -1036,7 +1047,7 @@ if (Test-Path $flowchartsIndexPath) {
   $flowchartsHtml = Get-Content -Raw -Encoding UTF8 $flowchartsIndexPath
   Assert-True ($flowchartsHtml -match 'src="js/core\.js"') "flowcharts/index.html: should load js/core.js as the shared domain layer"
   Assert-True ($flowchartsHtml -match 'src="js/ui\.js"') "flowcharts/index.html: should load js/ui.js as the shared UI helper layer"
-  foreach ($moduleName in @('svg-export', 'autosave', 'modals', 'editor-utils', 'status', 'colors', 'connection-selection', 'shape-selection', 'shape-arrange', 'shape-deletion', 'shape-text', 'shape-interactions', 'shape-factory', 'viewport', 'keyboard-shortcuts', 'history', 'menu-actions', 'flow-actions', 'title', 'shape-geometry', 'shape-placement', 'handles', 'routing', 'connections-dom')) {
+  foreach ($moduleName in @('svg-export', 'autosave', 'modals', 'editor-utils', 'status', 'colors', 'connection-selection', 'shape-selection', 'shape-arrange', 'shape-deletion', 'shape-text', 'shape-interactions', 'shape-factory', 'viewport', 'keyboard-shortcuts', 'history', 'menu-actions', 'flow-actions', 'title', 'shape-geometry', 'shape-placement', 'handles', 'mindmap', 'routing', 'connections-dom')) {
     Assert-True ($flowchartsHtml -match "src=""js/$moduleName\.js""") "flowcharts/index.html: should load js/$moduleName.js before editor.js"
     Assert-True ($flowchartsHtml -match "src=""js/$moduleName\.js""[\s\S]*src=""js/editor\.js""") "flowcharts/index.html: js/$moduleName.js must load before js/editor.js"
   }
@@ -1090,6 +1101,7 @@ $flowchartsModuleContracts = @{
   'flowcharts/js/shape-geometry.js' = 'window\.FlowchartsShapeGeometry\s*='
   'flowcharts/js/shape-placement.js' = 'window\.FlowchartsShapePlacement\s*='
   'flowcharts/js/handles.js' = 'window\.FlowchartsHandles\s*='
+  'flowcharts/js/mindmap.js' = 'window\.FlowchartsMindMap\s*='
   'flowcharts/js/routing.js' = 'window\.FlowchartsRouting\s*='
   'flowcharts/js/connections-dom.js' = 'window\.FlowchartsConnectionsDom\s*='
   'flowcharts/js/svg-export.js' = 'root\.FlowchartsSvgExport\s*='
@@ -1949,11 +1961,19 @@ if (Test-Path $toolbarPath) {
   Assert-True ($toolbar -notmatch "highlightNoColor[\s\S]{0,120}applyHighlight\('transparent'\)") "text/ui/toolbar.js: highlightNoColor must not also apply transparent highlight after clearing highlight"
 }
 
-# Пакет Б: нейтральна шапка й спокійні токени. Шапку описує лише shell-overrides.css.
+# Системні вікна браузера не мають зрозумілих назв дій: лише OfficeStorage.confirmAction або вікна редакторів.
+foreach ($script in Get-ChildItem -Path $Root -Filter *.js -File) { Assert-True ((Get-Content -Raw -Encoding UTF8 $script.FullName) -notmatch '(?<![\w.])(window\.)?(alert|prompt)\(|window\.confirm\(') "$($script.Name): use an own dialog instead of alert/prompt/confirm" }
+foreach ($service in $services) {
+  foreach ($script in Get-ChildItem -Path (Join-Path $Root $service.Path) -Filter *.js -File -Recurse) {
+    Assert-True ((Get-Content -Raw -Encoding UTF8 $script.FullName) -notmatch '(?<![\w.])(window\.)?(alert|prompt)\(|window\.confirm\(') "$($service.Path)/$($script.Name): use an own dialog instead of alert/prompt/confirm"
+  }
+}
+
+# Шапка в кольорі редактора й спокійні токени. Шапку описує лише shell-overrides.css.
 $tokens = Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'UI_TOKENS.css')
 Assert-True ($tokens -match '--office-font-weight-ui:\s*400' -and $tokens -match '--office-font-weight-strong:\s*600') 'UI_TOKENS.css: interface weights must stay 400 / 600'
 Assert-True ($tokens -match '--office-radius-sm:\s*3px' -and $tokens -match '--office-radius-md:\s*4px' -and $tokens -match '--office-radius-lg:\s*6px') 'UI_TOKENS.css: radii must stay 3 / 4 / 6 px'
-Assert-True ($tokens -match '\.office-header\s*\{[^}]*background:\s*var\(--office-color-bg-header\)[^}]*border-bottom:[^;]*var\(--office-accent\)') 'UI_TOKENS.css: header must be neutral with an accent strip'
+Assert-True ($tokens -match '\.office-header\s*\{[^}]*background:\s*var\(--office-color-bg-header\)' -and $tokens -match '--office-color-bg-header:\s*color-mix\(in srgb, var\(--office-accent\)') 'UI_TOKENS.css: header must be filled with the service accent'
 Assert-True ($tokens -notmatch 'Nunito') 'UI_TOKENS.css: Nunito is not shipped, use the system font stack'
 foreach ($service in $services) {
   $serviceName = $service.Path

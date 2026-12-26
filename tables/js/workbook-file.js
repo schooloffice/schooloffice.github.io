@@ -1,4 +1,8 @@
 // ---- Workbook file I/O ----
+// Версія 3 додала іменовані діапазони, 4 — діаграми та об'єднані клітинки, 5 — формати чисел
+// (клас style-nf-… у cellStyles), 6 — закріплення, приховані рядки й стовпці, перенесення,
+// вертикальне вирівнювання, шрифт і розмір. Старші файли відкриваються без них.
+const WORKBOOK_FILE_VERSION = 6;
 const WORKBOOK_MAX_SHEETS = 50;
 const WORKBOOK_MAX_TEXT_CHARS = 5 * 1024 * 1024;
 const WORKBOOK_MAX_NAME_LEN = 100;
@@ -59,7 +63,7 @@ function validateCellStyles(value, rows, cols) {
     const id = validateCellKey(key, rows, cols, 'Стилі клітинок');
     if (typeof src[key] !== 'string') throw new Error(`Стиль ${id}: очікувався текст`);
     const classes = src[key].split(/\s+/).filter(Boolean);
-    if (classes.some(cls => !ALLOWED_STYLE_CLASSES.has(cls) && !window.TablesNumberFormat?.isToken(cls))) throw new Error(`Стиль ${id}: недопустимий клас`);
+    if (classes.some(cls => !ALLOWED_STYLE_CLASSES.has(cls) && !TablesLayoutModel.isLayoutStyleToken(cls) && !window.TablesNumberFormat?.isToken(cls))) throw new Error(`Стиль ${id}: недопустимий клас`);
     if (classes.length) out[id] = [...new Set(classes)].join(' ');
   }
   return out;
@@ -112,6 +116,9 @@ function validateWorkbookSheet(value, usedNames, index) {
     condRules: validateCondRules(sheet.condRules, rows, cols),
     charts: normalizeSheetCharts(sheet.charts, rows, cols, { strict: true }),
     merges: normalizeSheetMerges(sheet.merges, rows, cols, { strict: true }),
+    freeze: TablesLayoutModel.normalizeSheetFreeze(sheet.freeze, rows, cols, { strict: true }),
+    hiddenRows: TablesLayoutModel.normalizeHiddenList(sheet.hiddenRows, 1, rows, { strict: true }),
+    hiddenCols: TablesLayoutModel.normalizeHiddenList(sheet.hiddenCols, 0, cols - 1, { strict: true }),
     rows,
     cols
   };
@@ -120,8 +127,8 @@ function validateWorkbookSheet(value, usedNames, index) {
 function validateWorkbookPayload(payload) {
   workbookObject(payload, 'Файл');
   if (payload.type && payload.type !== 'art-tables-workbook') throw new Error('Це не файл ПЛЮС Таблиць');
-  // Версія 3 додала іменовані діапазони, 4 — діаграми та об'єднані клітинки, 5 — формати чисел (клас style-nf-… у cellStyles); старші файли відкриваються без них.
-  if (payload.version != null && ![1, 2, 3, 4, 5].includes(Number(payload.version))) throw new Error('Непідтримувана версія файлу');
+  const version = payload.version == null ? 1 : Number(payload.version);
+  if (!Number.isInteger(version) || version < 1 || version > WORKBOOK_FILE_VERSION) throw new Error('Непідтримувана версія файлу');
 
   const usedNames = new Set();
   let validatedSheets;
@@ -139,6 +146,9 @@ function validateWorkbookPayload(payload) {
       condRules: payload.condRules,
       charts: payload.charts,
       merges: payload.merges,
+      freeze: payload.freeze,
+      hiddenRows: payload.hiddenRows,
+      hiddenCols: payload.hiddenCols,
       rows: payload.rows,
       cols: payload.cols
     }, usedNames, 0)];
@@ -171,7 +181,7 @@ async function exportWorkbook({ saveAs = false } = {}) {
         saved = snapshotState();
         const payload = {
           type: 'art-tables-workbook',
-          version: 5,
+          version: WORKBOOK_FILE_VERSION,
           name: workbookName,
           activeSheet,
           sheets,
@@ -246,6 +256,7 @@ function applyWorkbookPayload(rawPayload, file = null) {
 }
 
 window.TablesWorkbookFile = {
+  WORKBOOK_FILE_VERSION,
   exportWorkbook,
   applyWorkbookPayload,
   importWorkbookText,

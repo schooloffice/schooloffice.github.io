@@ -57,6 +57,9 @@
         <button class="menu-item" data-action="copy"><span><i class="oi oi-copy"></i> Копіювати</span><span class="shortcut">Ctrl+C</span></button>
         <button class="menu-item" data-action="paste"><span><i class="oi oi-clipboard-paste"></i> Вставити</span><span class="shortcut">Ctrl+V</span></button>
         <button class="menu-item" data-action="clear-selection"><span><i class="oi oi-eraser"></i> Очистити виділене</span><span class="shortcut">Del</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="find"><span><i class="oi oi-search"></i> Знайти…</span><span class="shortcut">Ctrl+F</span></button>
+        <button class="menu-item" data-action="replace"><span><i class="oi oi-replace"></i> Знайти й замінити…</span><span class="shortcut">Ctrl+H</span></button>
       </div>
     </div>
 
@@ -86,12 +89,21 @@
         <button class="menu-item" data-action="align-left"><span><i class="oi oi-text-align-start"></i> Ліворуч</span></button>
         <button class="menu-item" data-action="align-center"><span><i class="oi oi-text-align-center"></i> По центру</span></button>
         <button class="menu-item" data-action="align-right"><span><i class="oi oi-text-align-end"></i> Праворуч</span></button>
+        <button class="menu-item" data-action="valign-top"><span><i class="oi oi-align-start-horizontal"></i> Угорі клітинки</span></button>
+        <button class="menu-item" data-action="valign-middle"><span><i class="oi oi-align-center-horizontal"></i> Посередині висоти</span></button>
+        <button class="menu-item" data-action="valign-bottom"><span><i class="oi oi-align-end-horizontal"></i> Унизу клітинки</span></button>
+        <button class="menu-item" data-action="wrap-text"><span><i class="oi oi-text-wrap"></i> Переносити текст</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="toggle-border"><span><i class="oi oi-grid-3x3"></i> Межі</span></button>
         <button class="menu-item" data-action="merge-toggle"><span><i class="oi oi-table-cells-merge"></i> Об'єднати клітинки</span></button>
-        <button class="menu-item" data-action="unmerge-cells"><span><i class="oi oi-table"></i> Роз'єднати клітинки</span></button>
+        <button class="menu-item" data-action="unmerge-cells"><span><i class="oi oi-table-cells-split"></i> Роз'єднати клітинки</span></button>
         <button class="menu-item" data-action="clear-fill"><span><i class="oi oi-droplet-off"></i> Без заливки</span></button>
-        <button class="menu-item" data-action="clear-text-color"><span><i class="oi oi-type"></i> Стандартний колір тексту</span></button>
+        <button class="menu-item" data-action="clear-text-color"><span><i class="oi oi-baseline"></i> Стандартний колір тексту</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="hide-rows"><span><i class="oi oi-eye-off"></i> Приховати рядки</span></button>
+        <button class="menu-item" data-action="show-rows"><span><i class="oi oi-eye"></i> Показати рядки</span></button>
+        <button class="menu-item" data-action="hide-cols"><span><i class="oi oi-eye-off"></i> Приховати стовпці</span></button>
+        <button class="menu-item" data-action="show-cols"><span><i class="oi oi-eye"></i> Показати стовпці</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="cell-format"><span><i class="oi oi-hash"></i> Формат клітинок…</span><span class="shortcut">Ctrl+1</span></button>
         <button class="menu-item" data-action="cond-format"><span><i class="oi oi-wand-sparkles"></i> Умовне форматування…</span></button>
@@ -121,6 +133,11 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="view" role="menuitem" aria-haspopup="true" aria-expanded="false">Перегляд</button>
       <div class="menu-dropdown" data-menu="view" role="menu">
+        <button class="menu-item" data-action="freeze-row"><span><i class="oi oi-panel-top"></i> Закріпити верхній рядок</span></button>
+        <button class="menu-item" data-action="freeze-col"><span><i class="oi oi-panel-left"></i> Закріпити перший стовпець</span></button>
+        <button class="menu-item" data-action="freeze-at-cell"><span><i class="oi oi-pin"></i> Закріпити до активної клітинки</span></button>
+        <button class="menu-item" data-action="unfreeze"><span><i class="oi oi-pin-off"></i> Зняти закріплення</span></button>
+        <div class="menu-sep"></div>
         <button class="menu-item" data-action="zoom-90">90%</button>
         <button class="menu-item checked" data-action="zoom-100">100%</button>
         <button class="menu-item" data-action="zoom-115">115%</button>
@@ -131,6 +148,7 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="help" role="menuitem" aria-haspopup="true" aria-expanded="false">Допомога</button>
       <div class="menu-dropdown" data-menu="help" role="menu">
+        <button class="menu-item" data-action="functions"><span><i class="oi oi-sigma"></i> Довідка функцій…</span></button>
         <button class="menu-item" data-action="shortcuts"><span><i class="oi oi-keyboard"></i> Клавіатурні скорочення</span></button>
         <button class="menu-item" data-action="about"><span><i class="oi oi-info"></i> Про ПЛЮС Таблиці</span></button>
       </div>
@@ -157,7 +175,14 @@
       <button class="tb-btn" data-action="style-bold" title="Жирний (Ctrl+B)"><i class="oi oi-bold"></i></button>
       <button class="tb-btn" data-action="style-italic" title="Курсив (Ctrl+I)"><i class="oi oi-italic"></i></button>
       <button class="tb-btn" data-action="style-underline" title="Підкреслення (Ctrl+U)"><i class="oi oi-underline"></i></button>
-      <button class="tb-btn" data-action="style-strike" title="Закреслення"><i class="oi oi-strikethrough"></i></button>
+      <button class="tb-btn tb-extra" data-action="style-strike" title="Закреслення"><i class="oi oi-strikethrough"></i></button>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <div class="tb-group compact-group" role="group" aria-label="Шрифт">
+      <select id="cellFontSelect" class="tb-select cell-font-select" aria-label="Шрифт" title="Шрифт"></select>
+      <select id="cellSizeSelect" class="tb-select cell-size-select" aria-label="Розмір шрифту" title="Розмір шрифту"></select>
     </div>
 
     <div class="tb-sep"></div>
@@ -166,6 +191,10 @@
       <button class="tb-btn" data-action="align-left" title="Ліворуч"><i class="oi oi-text-align-start"></i></button>
       <button class="tb-btn" data-action="align-center" title="По центру"><i class="oi oi-text-align-center"></i></button>
       <button class="tb-btn" data-action="align-right" title="Праворуч"><i class="oi oi-text-align-end"></i></button>
+      <button class="tb-btn tb-extra" data-action="valign-top" title="Угорі клітинки"><i class="oi oi-align-start-horizontal"></i></button>
+      <button class="tb-btn tb-extra" data-action="valign-middle" title="Посередині висоти клітинки"><i class="oi oi-align-center-horizontal"></i></button>
+      <button class="tb-btn tb-extra" data-action="valign-bottom" title="Унизу клітинки"><i class="oi oi-align-end-horizontal"></i></button>
+      <button class="tb-chip tb-extra" data-action="wrap-text" title="Переносити текст у клітинці на нові рядки">Переносити</button>
       <button class="tb-btn" data-action="toggle-border" title="Межі"><i class="oi oi-grid-3x3"></i></button>
       <button class="tb-btn" data-action="merge-toggle" title="Об'єднати або роз'єднати клітинки"><i class="oi oi-table-cells-merge"></i></button>
     </div>
@@ -173,7 +202,7 @@
     <div class="tb-sep"></div>
 
     <div class="tb-group palette-wrap" role="group" aria-label="Текст">
-      <button class="tb-btn palette-toggle" data-palette="text" aria-expanded="false" title="Колір тексту"><i class="oi oi-type"></i></button>
+      <button class="tb-btn palette-toggle" data-palette="text" aria-expanded="false" title="Колір тексту"><i class="oi oi-baseline"></i></button>
       <div class="palette-popover" id="textPalette" hidden>
         <div class="palette-actions">
           <button id="textNoColor" class="palette-action">Стандартний</button>
@@ -215,9 +244,9 @@
     <div class="tb-group formula-group" role="group" aria-label="Функції">
       <button class="tb-chip" data-action="func-sum" title="Сума" aria-label="SUM: сума">SUM</button>
       <button class="tb-chip" data-action="func-avg" title="Середнє" aria-label="AVERAGE: середнє">AVERAGE</button>
-      <button class="tb-chip" data-action="func-max" title="Максимум" aria-label="MAX: максимум">MAX</button>
-      <button class="tb-chip" data-action="func-min" title="Мінімум" aria-label="MIN: мінімум">MIN</button>
-      <button class="tb-chip" data-action="func-count" title="Кількість чисел" aria-label="COUNT: кількість чисел">COUNT</button>
+      <button class="tb-chip tb-extra" data-action="func-max" title="Максимум" aria-label="MAX: максимум">MAX</button>
+      <button class="tb-chip tb-extra" data-action="func-min" title="Мінімум" aria-label="MIN: мінімум">MIN</button>
+      <button class="tb-chip tb-extra" data-action="func-count" title="Кількість чисел" aria-label="COUNT: кількість чисел">COUNT</button>
     </div>
 
     <div class="tb-sep"></div>
@@ -233,7 +262,7 @@
   <div class="formula-bar-wrap">
     <input class="name-box" id="activeCellRef" value="A1" aria-label="Адреса активної клітинки">
     <label class="fx-label" for="formulaBar">fx</label>
-    <input id="formulaBar" type="text" title="Число, текст або формула, наприклад =SUM(A1:A5)" autocomplete="off" maxlength="200">
+    <input id="formulaBar" type="text" title="Число, текст або формула, наприклад =SUM(A1:A5)" autocomplete="off" maxlength="32767">
   </div>
 
   <main class="workspace office-workspace office-workspace-focusable" tabindex="0">
@@ -351,6 +380,22 @@
     </div>
   </div>
 
+  <div id="functionHelpModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="functionHelpTitle">
+    <div class="modal-content cond-modal">
+      <h3 id="functionHelpTitle" class="modal-title">Довідка функцій</h3>
+      <p class="modal-text">Аргументи можна розділяти крапкою з комою або комою. У квадратних дужках — необов'язкові аргументи.</p>
+      <div class="cond-form">
+        <label class="cond-label" for="functionHelpSearch">Пошук</label>
+        <input id="functionHelpSearch" type="search" class="cond-select named-range-input" placeholder="назва або слово з опису" autocomplete="off">
+      </div>
+      <p id="functionHelpCount" class="named-range-hint" aria-live="polite"></p>
+      <ul class="cond-rule-list" id="functionHelpList" tabindex="0" aria-label="Перелік функцій"></ul>
+      <div class="modal-actions">
+        <button data-close-modal="functionHelpModal" class="modal-primary-btn">Закрити</button>
+      </div>
+    </div>
+  </div>
+
   <div id="cellFormatModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cellFormatTitle">
     <div class="modal-content cell-format-modal">
       <h3 id="cellFormatTitle" class="modal-title">Формат клітинок</h3>
@@ -453,11 +498,44 @@
     </div>
   </div>
 
+  <!-- Пошук і заміна -->
+  <div id="findModal" class="modal-overlay find-overlay" role="dialog" aria-modal="true" aria-labelledby="findTitle">
+    <div class="modal-content find-box">
+      <h3 id="findTitle" class="modal-title"><i class="oi oi-search" aria-hidden="true"></i> Знайти й замінити</h3>
+      <div class="find-fields">
+        <label class="find-field" for="findInput">Знайти
+          <input type="search" id="findInput" placeholder="Текст або число" data-autofocus autocomplete="off" spellcheck="false" maxlength="255">
+        </label>
+        <label class="find-field" for="replaceInput">Замінити на
+          <input type="text" id="replaceInput" placeholder="Новий текст" autocomplete="off" spellcheck="false" maxlength="255">
+        </label>
+        <label class="find-field" for="findScope">Де шукати
+          <select id="findScope">
+            <option value="sheet">На цьому аркуші</option>
+            <option value="book">В усій книзі</option>
+          </select>
+        </label>
+        <label class="find-option"><input type="checkbox" id="findMatchCase"> Враховувати регістр</label>
+      </div>
+      <p class="find-status" id="findStatus" role="status" aria-live="polite"></p>
+      <div class="modal-actions find-actions">
+        <button type="button" data-close-modal="findModal" class="modal-secondary-btn">Закрити</button>
+        <button type="button" id="findReplaceAll" class="modal-secondary-btn">Замінити всі</button>
+        <button type="button" id="findReplaceOne" class="modal-secondary-btn">Замінити</button>
+        <button type="button" id="findPrev" class="modal-secondary-btn">Назад</button>
+        <button type="button" id="findNext" class="modal-primary-btn">Далі</button>
+      </div>
+    </div>
+  </div>
+
   <div id="ariaAnnouncer" aria-live="polite" aria-atomic="true" class="sr-only"></div>
 
   <div id="rowHeaderMenu" class="office-context-menu" hidden aria-label="Дії з рядком">
     <button class="menu-item" data-context-action="insert-row-above"><span><i class="oi oi-between-horizontal-start"></i> Вставити рядок зверху</span></button>
     <button class="menu-item" data-context-action="insert-row-below"><span><i class="oi oi-between-horizontal-end"></i> Вставити рядок знизу</span></button>
+    <div class="menu-sep"></div>
+    <button class="menu-item" data-context-action="hide-rows"><span><i class="oi oi-eye-off"></i> Приховати рядки</span></button>
+    <button class="menu-item" data-context-action="show-rows"><span><i class="oi oi-eye"></i> Показати рядки</span></button>
     <div class="menu-sep"></div>
     <button class="menu-item danger" data-context-action="delete-row"><span><i class="oi oi-trash-2"></i> Видалити рядок</span></button>
   </div>
@@ -465,6 +543,9 @@
   <div id="colHeaderMenu" class="office-context-menu" hidden aria-label="Дії з колонкою">
     <button class="menu-item" data-context-action="insert-col-left"><span><i class="oi oi-between-vertical-start"></i> Вставити колонку ліворуч</span></button>
     <button class="menu-item" data-context-action="insert-col-right"><span><i class="oi oi-between-vertical-end"></i> Вставити колонку праворуч</span></button>
+    <div class="menu-sep"></div>
+    <button class="menu-item" data-context-action="hide-cols"><span><i class="oi oi-eye-off"></i> Приховати стовпці</span></button>
+    <button class="menu-item" data-context-action="show-cols"><span><i class="oi oi-eye"></i> Показати стовпці</span></button>
     <div class="menu-sep"></div>
     <button class="menu-item danger" data-context-action="delete-col"><span><i class="oi oi-trash-2"></i> Видалити колонку</span></button>
   </div>
@@ -483,7 +564,8 @@
     <button class="menu-item" data-context-action="delete-col"><span><i class="oi oi-trash-2" aria-hidden="true"></i> Видалити колонку</span></button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" data-context-action="merge-toggle"><span><i class="oi oi-table-cells-merge" aria-hidden="true"></i> Об'єднати клітинки</span></button>
-    <button class="menu-item" data-context-action="unmerge-cells"><span><i class="oi oi-table" aria-hidden="true"></i> Роз'єднати клітинки</span></button>
+    <button class="menu-item" data-context-action="unmerge-cells"><span><i class="oi oi-table-cells-split" aria-hidden="true"></i> Роз'єднати клітинки</span></button>
+    <button class="menu-item" data-context-action="open-hyperlink" hidden><span><i class="oi oi-link" aria-hidden="true"></i> Відкрити посилання</span><span class="shortcut">Ctrl+клац</span></button>
     <button class="menu-item" data-context-action="cell-format"><span><i class="oi oi-hash" aria-hidden="true"></i> Формат клітинок…</span><span class="shortcut">Ctrl+1</span></button>
     <button class="menu-item" data-context-action="sort-asc"><span><i class="oi oi-arrow-down-a-z" aria-hidden="true"></i> Сортувати A→Я / 1→9</span></button>
     <button class="menu-item" data-context-action="sort-desc"><span><i class="oi oi-arrow-down-z-a" aria-hidden="true"></i> Сортувати Я→A / 9→1</span></button>
@@ -500,11 +582,14 @@
   <script src="js/named-ranges.js"></script>
   <script src="js/chart-model.js"></script>
   <script src="js/merge-model.js"></script>
+  <script src="js/layout-model.js"></script>
   <script src="js/number-format.js"></script>
   <script src="js/core.js"></script>
   <script src="js/state.js"></script>
   <script src="js/column-sizing.js"></script>
   <script src="js/formula-bar.js"></script>
+  <script src="js/formula-help.js"></script>
+  <script src="js/row-heights.js"></script>
   <script src="js/grid-viewport.js"></script>
   <script src="js/grid.js"></script>
   <script src="js/clipboard.js"></script>
@@ -516,8 +601,10 @@
   <script src="js/ui.js"></script>
   <script src="js/sorting.js"></script>
   <script src="js/filter.js"></script>
+  <script src="js/find.js"></script>
   <script src="js/workbook-file.js"></script>
   <script src="js/xlsx-charts.js"></script>
+  <script src="js/xlsx-formula.js"></script>
   <script src="js/xlsx-file.js"></script>
   <script src="js/view-options.js"></script>
   <script src="js/cell-format-ui.js"></script>

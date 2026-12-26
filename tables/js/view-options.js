@@ -13,6 +13,7 @@ function setZoom(zoom) {
   metrics.rowH = cellHeight;
   metrics.headerH = headerHeight;
   TablesStructure?.hideInsertButtons?.();
+  syncGridLayout();
   layoutSheetCharts();
   const label = document.getElementById('zoomLabel');
   if (label) label.textContent = `${currentZoom}%`;

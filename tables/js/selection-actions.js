@@ -35,6 +35,10 @@ function applyFunc(name) {
     tR = b.rMin;
   }
 
+  // Результат не пишемо в прихований рядок чи стовпець: там його не видно, а дані пропали б.
+  while (TablesGridViewport.isRowHidden(tR)) tR++;
+  while (TablesGridViewport.isColHidden(tC)) tC++;
+
   ensureGridSize(Math.max(ROWS, tR), Math.max(COL_COUNT, tC + 1));
 
   if (tC >= COL_COUNT || tR > ROWS) {

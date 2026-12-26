@@ -12,7 +12,7 @@ function showInfoModal(titleOrText, maybeText) {
   openModal('msgModal');
 }
 
-function askConfirm(txt, cb, confirmText = 'Продовжити') {
+function askConfirm(txt, cb, confirmText) {
   const el = document.getElementById('confirmText');
   const yesBtn = document.getElementById('confirmBtnYes');
   if (el) el.innerText = txt;
@@ -63,6 +63,9 @@ function initHeaderContextMenus() {
       const th = event.target.closest?.(type === 'row' ? '#bodyRows .row-header[data-row]' : 'th.col-header[data-col]');
       if (th && surface.contains(th)) {
         const index = Number(type === 'row' ? th.dataset.row : th.dataset.col);
+        // Правий клік по одному з кількох виділених заголовків: дія стосується їх усіх.
+        const range = type === 'row' ? TablesStructure.getWholeRowSelectionRange() : TablesStructure.getWholeColSelectionRange();
+        if (range && range.end > range.start && index >= range.start && index <= range.end) return { type, index: null };
         if (type === 'row') { selStart = { c: 0, r: index }; selEnd = { c: COL_COUNT - 1, r: index }; setActive(active.c, index, getCellId(active.c, index), { keepSelection: true }); }
         else { selStart = { c: index, r: 1 }; selEnd = { c: index, r: ROWS }; setActive(index, active.r, getCellId(index, active.r), { keepSelection: true }); }
         renderSel();
@@ -104,6 +107,12 @@ function initCellContextMenu() {
     const td = e.target.closest?.('td[data-id]');
     if (td && inSelection(Number(td.dataset.c), Number(td.dataset.r))) e.preventDefault();
   }, true);
+  // Ctrl+клацання відкриває адресу HYPERLINK; звичайне, як завжди, лише виділяє клітинку.
+  surface.addEventListener('click', (e) => {
+    if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
+    const td = e.target.closest?.('td[data-id]');
+    if (td && TablesCalculation.openCellHyperlink(td.dataset.id)) e.preventDefault();
+  });
   window.TablesCellContextMenu = window.OfficeUI.bindContextMenu({
     surface,
     menu,
@@ -130,6 +139,7 @@ function initCellContextMenu() {
       const hide = (action, hidden) => { const item = el.querySelector(`[data-context-action="${action}"]`); if (item) item.hidden = hidden; };
       hide('merge-toggle', !multi || exact);
       hide('unmerge-cells', !hasMerge);
+      hide('open-hyperlink', !TablesCalculation.hyperlinkOfCell(getCellId(active.c, active.r)));
       hide('sort-asc', b.rMin === b.rMax);
       hide('sort-desc', b.rMin === b.rMax);
     },
@@ -187,9 +197,15 @@ function initFileNameUi() {
   });
 }
 
-function editWorkbookName() {
-  const next = window.prompt('Назва файлу:', workbookName);
-  if (next === null) return;
+async function editWorkbookName() {
+  const next = await window.OfficeStorage.confirmAction({
+    title: 'Назва таблиці',
+    message: 'Так називатиметься файл під час збереження.',
+    confirmText: 'Перейменувати',
+    danger: false,
+    input: workbookName
+  });
+  if (next === false) return;
   workbookName = normalizeFileName(next);
   updateFileNameUi();
   persistStateToStorage();
@@ -319,6 +335,8 @@ function dispatchUiAction(action) {
     case 'copy': TablesClipboard.runClipboardCommand('copy'); break;
     case 'paste': navigator.clipboard?.readText().then(text => { if (text) pasteToGrid(text, active.c, active.r); }).catch(() => showInfoModal('Браузер не дозволив вставлення з буфера обміну.')); break;
     case 'clear-selection': deleteSelection(); break;
+    case 'find': TablesFind.open('find'); break;
+    case 'replace': TablesFind.open('replace'); break;
     case 'insert-row-above': {
       const target = headerMenuState?.type === 'row' ? headerMenuState.index : (TablesStructure.getWholeRowSelectionRange()?.start || active.r);
       TablesStructure.insertRow(target);
@@ -359,6 +377,18 @@ function dispatchUiAction(action) {
     case 'align-left': applyAlignmentClass('style-align-left'); break;
     case 'align-center': applyAlignmentClass('style-align-center'); break;
     case 'align-right': applyAlignmentClass('style-align-right'); break;
+    case 'valign-top': applyVerticalAlign('style-valign-top'); break;
+    case 'valign-middle': applyVerticalAlign('style-valign-middle'); break;
+    case 'valign-bottom': applyVerticalAlign('style-valign-bottom'); break;
+    case 'wrap-text': toggleWrapText(); break;
+    case 'hide-rows': TablesStructure.hideSelectedLines('row'); break;
+    case 'show-rows': TablesStructure.showHiddenLines('row'); break;
+    case 'hide-cols': TablesStructure.hideSelectedLines('col'); break;
+    case 'show-cols': TablesStructure.showHiddenLines('col'); break;
+    case 'freeze-at-cell': TablesStructure.freezeAtActiveCell(); break;
+    case 'freeze-row': TablesStructure.setFreezePanes(1, freezePanes.cols); break;
+    case 'freeze-col': TablesStructure.setFreezePanes(freezePanes.rows, 1); break;
+    case 'unfreeze': TablesStructure.setFreezePanes(0, 0); break;
     case 'toggle-border': toggleStyle('style-border-all'); break;
     case 'merge-toggle': toggleMergeSelection(); break;
     case 'unmerge-cells': unmergeSelection(); break;
@@ -369,6 +399,8 @@ function dispatchUiAction(action) {
     case 'filter': TablesFilter.openFilterModal(); break;
     case 'clear-filter': TablesFilter.clearRowFilter(); break;
     case 'named-ranges': TablesNamedRanges.openDialog(); break;
+    case 'open-hyperlink': TablesCalculation.openCellHyperlink(getCellId(active.c, active.r)); break;
+    case 'functions': TablesFormulaHelp.openDialog(); break;
     case 'func-sum': applyFunc('SUM'); break;
     case 'func-avg': applyFunc('AVERAGE'); break;
     case 'func-max': applyFunc('MAX'); break;
@@ -388,6 +420,7 @@ Ctrl+O — відкрити .arttab
 Ctrl+N — нова таблиця
 Ctrl+P — друк
 Ctrl+Z / Ctrl+Y — скасувати / повернути
+Ctrl+F / Ctrl+H — знайти / знайти й замінити
 Delete — очистити виділені клітинки
 Enter / Tab — перехід між клітинками
 F2 — редагувати формулу в клітинці
@@ -404,7 +437,12 @@ F4 — тип посилання у формулі: A1 → $A$1 → A$1 → $A1`
 • рейтинг: RANK, LARGE, SMALL, COUNTBLANK; математика: ROUNDUP, ROUNDDOWN, TRUNC, SIGN, PRODUCT, SUMPRODUCT, RAND, RANDBETWEEN, PI, EXP, LN, LOG, LOG10
 • текст: LEN, LEFT, RIGHT, MID, CONCAT, CONCATENATE, TEXTJOIN, UPPER, LOWER, PROPER, TRIM, SUBSTITUTE, REPLACE, FIND, SEARCH, REPT, EXACT, TEXT ("0", "0.00", "#,##0", "0%", "dd.mm.yyyy")
 • дати: YEAR, MONTH, DAY, WEEKDAY, DATEDIF ("y", "m", "d")
-• фінансові функції PV, FV, PMT: сплачене — від'ємне, ставка — за період
+• статистика: STDEV, VAR, MODE, CORREL, QUARTILE, PERCENTILE, SUBTOTAL
+• тригонометрія й арифметика: SIN, COS, TAN, RADIANS, DEGREES, FACT, GCD, LCM, COMBIN, ROMAN та інші; степінь ^, з'єднання тексту &
+• посилання: ROW, COLUMN, CHOOSE, OFFSET, INDIRECT, HYPERLINK (http, https, mailto)
+• час і дата: TIME, HOUR, MINUTE, SECOND, EDATE, EOMONTH, DAYS, WEEKNUM, NETWORKDAYS
+• фінансові функції PV, FV, PMT, NPV, IRR, NPER, RATE: сплачене — від'ємне, ставка — за період
+• усі функції з описом: «Допомога → Довідка функцій…»
 • дати TODAY, NOW, DATE і формат дати
 • умовне форматування за правилом
 • вирівнювання за типом даних

@@ -44,7 +44,7 @@ function condCellNumber(id) {
   const s = String(raw);
   let n;
   if (s.startsWith('=')) {
-    try { calcDepth = 0; n = Number(evaluateFormula(s.substring(1))); }
+    try { calcDepth = 0; n = Number(evaluateFormula(s.substring(1), cellCoordinates(id))); }
     catch (_) { return null; }
   } else {
     n = Number(normalizeNumberText(s));
