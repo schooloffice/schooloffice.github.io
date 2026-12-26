@@ -1398,6 +1398,12 @@ body[data-office-service="tables"] .office-toolbar .tb-chip {
     left: calc(100% + 6px);
   }
 
+  body[data-office-service="slides"] .present-overlay .present-notes {
+    left: 56px;
+    right: 56px;
+    bottom: 0;
+  }
+
   /* З панеллю доповідача смуги ліворуч немає: слайд угорі, засоби під ним. */
   body[data-office-service="slides"] .present-overlay.presenter-mode .present-stage-wrap {
     align-items: start;

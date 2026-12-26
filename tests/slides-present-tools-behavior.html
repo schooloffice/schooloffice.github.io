@@ -139,6 +139,11 @@
       await open();
       key('d');
       stroke([100, 100], [200, 200]);
+      key('d', { repeat: true });
+      check('a held key does not flip the tool', tool(), 'pen');
+      const drag = new win.Event('dragstart', { bubbles: true, cancelable: true });
+      $('.present-stage').dispatchEvent(drag);
+      check('the browser does not drag pictures out of the slide', drag.defaultPrevented);
       key('d');
       check('the same key puts the pen away', tool(), null);
       key('Escape');
@@ -165,7 +170,7 @@
           .every(item => item.right <= slide.left + 1 || item.left >= slide.right - 1 || item.top >= slide.bottom - 1 || item.bottom <= slide.top + 1);
         return [inside, apart, clear];
       };
-      const sizes = [[1366, 768], [375, 667], [667, 375], [844, 390]];
+      const sizes = [[1366, 768], [375, 667], [667, 375], [844, 390], [1280, 600], [1024, 600], [760, 700], [700, 450]];
       for (const [width, height] of sizes) {
         frame.style.width = `${width}px`;
         frame.style.height = `${height}px`;
@@ -173,6 +178,16 @@
         await open();
         key('d');
         check(`tools fit ${width}×${height}`, fits(), [true, true, true]);
+        const slideNow = editorState.slides[editorState.presentationIndex];
+        const keptNotes = slideNow.notes;
+        slideNow.notes = 'Рядок нотаток\n'.repeat(8);
+        key('n');
+        const strip = $('#presentNotes').getBoundingClientRect();
+        const covered = [...overlay.querySelectorAll('.present-tools button')].map(node => node.getBoundingClientRect()).filter(item => item.width)
+          .some(item => item.right > strip.left + 1 && item.left < strip.right - 1 && item.bottom > strip.top + 1 && item.top < strip.bottom - 1);
+        check(`notes stay readable beside the tools ${width}×${height}`, [strip.height > 0, covered], [true, false]);
+        key('n');
+        slideNow.notes = keptNotes;
         key('p');
         await wait(60);
         check(`tools fit ${width}×${height} with the presenter panel`, fits(), [true, true, true]);

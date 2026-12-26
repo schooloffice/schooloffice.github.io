@@ -93,7 +93,7 @@
       const effect = (preset, cls, node, spid, inner = '') => `<p:par><p:cTn id="9" presetID="${preset}" presetClass="${cls}" nodeType="${node}"><p:childTnLst><p:set><p:cBhvr><p:cTn id="10" dur="1"/><p:tgtEl><p:spTgt spid="${spid}">${inner}</p:spTgt></p:tgtEl></p:cBhvr></p:set></p:childTnLst></p:cTn></p:par>`;
       const par = `<p:txEl><p:pRg st="0" end="0"/></p:txEl>`;
       const timing = `<p:timing ${p}><p:tnLst><p:par><p:cTn id="1" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2" nodeType="mainSeq"><p:childTnLst>${
-        effect(26, 'entr', 'clickEffect', ids[1])}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'path', 'clickEffect', ids[4])}${effect(27, 'emph', 'clickEffect', ids[1])}${effect(8, 'emph', 'clickEffect', ids[1])
+        effect(26, 'entr', 'clickEffect', ids[1])}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'entr', 'clickEffect', ids[3], par)}${effect(10, 'constructor', 'clickEffect', ids[4])}${effect(27, 'emph', 'clickEffect', ids[1])}${effect(8, 'emph', 'clickEffect', ids[1])
       }</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
       const slideXml = await rewrite.file('ppt/slides/slide1.xml').async('string');
       rewrite.file('ppt/slides/slide1.xml', slideXml.replace(/<p:timing[\s\S]*<\/p:timing>/, timing));
@@ -136,6 +136,9 @@
         { life: true, leaver: false, secret: true }, { life: true, leaver: false, secret: true },
         { life: false, leaver: false, secret: true }, { life: true, leaver: true, secret: true }
       ]);
+      const overlap = parsePresentationText(JSON.stringify({ slides: [{ id: 'o', elements: [{ ...box('o'), animations: [
+        { kind: 'out', effect: 'fade', start: 'click', duration: 1000, order: 1 }, { kind: 'in', effect: 'fade', start: 'with', duration: 500, order: 2 }] }] }] })).slides[0];
+      check('an entrance waits for the exit of the same object', buildAnimationTimeline(overlap).clicks[0].map(item => `${item.kind}:${item.start}@${item.delay}`), ['out:click@0', 'in:after@1000']);
       const paper = createSlideSnapshot(life);
       check('print and PDF show every object', [paper.childElementCount, [...paper.children].some(node => node.style.visibility)], [4, false]);
 

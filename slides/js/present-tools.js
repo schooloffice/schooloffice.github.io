@@ -203,6 +203,8 @@ export function createPresentTools({ overlay, wrap }) {
   };
   wrap.addEventListener('pointerup', release);
   wrap.addEventListener('pointercancel', release);
+  // Інакше протягування вказівки по зображенню починало б перенесення картинки браузером.
+  wrap.addEventListener('dragstart', event => event.preventDefault());
   wrap.addEventListener('pointerleave', () => { dot.hidden = true; });
 
   refresh();
@@ -247,9 +249,11 @@ export function createPresentTools({ overlay, wrap }) {
         return true;
       }
       const key = window.OfficeUI.shortcutKey(event);
+      if (!Object.hasOwn(TOOL_KEYS, key)) return false;
+      // Утримана клавіша не має вмикати й вимикати засіб по колу.
+      if (event.repeat) return true;
       if (key === 'e' && event.shiftKey) clearSlide();
-      else if (Object.hasOwn(TOOL_KEYS, key)) toggle(TOOL_KEYS[key]);
-      else return false;
+      else toggle(TOOL_KEYS[key]);
       return true;
     }
   };

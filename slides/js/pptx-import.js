@@ -895,9 +895,9 @@ function readTransition(doc, report) {
   const node = doc.getElementsByTagNameNS(NS.p, 'transition')[0];
   if (!node) return { type: 'none', duration: 'normal' };
   const effect = [...node.children].find(item => item.localName !== 'sndAc');
-  const kind = effect?.localName;
+  const kind = effect?.localName || '';
   const upward = ['push', 'pull', 'cover'].includes(kind) && effect.getAttribute('dir') === 'u';
-  const type = upward ? 'slide-up' : TRANSITION_KINDS[kind] || 'none';
+  const type = upward ? 'slide-up' : (Object.hasOwn(TRANSITION_KINDS, kind) && TRANSITION_KINDS[kind]) || 'none';
   if (type === 'none') {
     report.add('transitions');
     return { type: 'none', duration: 'normal' };

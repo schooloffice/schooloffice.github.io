@@ -77,7 +77,14 @@ export function buildAnimationTimeline(slide) {
       begin = end;
     }
     const duration = animation.effect === 'appear' ? 0 : animation.duration;
-    step.push({ id: element.id, kind: animation.kind, effect: animation.effect, start: animation.start, delay: begin, duration });
+    // Той самий об'єкт не може одночасно з'являтися й зникати: друга зміна чекає кінця першої.
+    let start = animation.start;
+    const busy = animation.kind === 'emphasis' ? null : step.find(item => item.id === element.id && item.kind !== 'emphasis');
+    if (start === 'with' && busy && busy.delay + busy.duration > begin) {
+      start = 'after';
+      begin = end;
+    }
+    step.push({ id: element.id, kind: animation.kind, effect: animation.effect, start, delay: begin, duration });
     end = Math.max(end, begin + duration);
   });
   return { auto, clicks };
@@ -148,6 +155,8 @@ const PRESETS = {
 };
 const EFFECT_BY_PRESET = { 1: 'appear', 10: 'fade', 2: 'fly', 23: 'zoom', 53: 'zoom' };
 const EMPHASIS_BY_PRESET = { 26: 'pulse', 8: 'spin' };
+// Ключі нижче приходять із чужого файла: «constructor» не має знайти нічого.
+const lookup = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined);
 const NEAREST_BY_PRESET = { 12: 'fly', 7: 'fly', 37: 'fly', 42: 'fly', 47: 'fly', 31: 'zoom', 17: 'zoom', 50: 'zoom', 55: 'zoom' };
 
 // Розмітка <p:timing> для слайда за послідовністю показу. shapeIds: ID об'єкта → { spid, shape }.
@@ -242,7 +251,7 @@ export function readAnimations(doc, shapeIds) {
     const nodeType = node.getAttribute('nodeType');
     if (nodeType === 'clickEffect') pendingClick = true;
     const targets = shapeIds.get(target?.getAttribute('spid')) || [];
-    const kind = KIND_BY_CLASS[node.getAttribute('presetClass')];
+    const kind = lookup(KIND_BY_CLASS, node.getAttribute('presetClass'));
     if (!kind || owner?.getAttribute('nodeType') !== 'mainSeq' || !targets.length) {
       result.lost += 1;
       return;
@@ -256,8 +265,8 @@ export function readAnimations(doc, shapeIds) {
       return;
     }
     const preset = node.getAttribute('presetID');
-    const exact = (kind === 'emphasis' ? EMPHASIS_BY_PRESET : EFFECT_BY_PRESET)[preset];
-    const effect = exact || (kind === 'emphasis' ? 'pulse' : NEAREST_BY_PRESET[preset] || 'fade');
+    const exact = lookup(kind === 'emphasis' ? EMPHASIS_BY_PRESET : EFFECT_BY_PRESET, preset);
+    const effect = exact || (kind === 'emphasis' ? 'pulse' : lookup(NEAREST_BY_PRESET, preset) || 'fade');
     if (!exact) result.changed += 1;
     const duration = clampAnimationDuration(readDuration(node) ?? NaN, DEFAULT_ANIMATION[kind].duration);
     fresh.forEach((id, index) => {

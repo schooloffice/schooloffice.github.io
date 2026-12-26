@@ -1534,6 +1534,7 @@ ol.shape-text-element {
 .present-overlay.presenter-mode {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .present-stage-wrap {
@@ -1823,6 +1824,20 @@ ol.shape-text-element {
 .present-overlay.presenter-mode .present-mode-toggle,
 .present-overlay.presenter-mode .present-nav.right {
   right: 298px;
+}
+
+/* Нотатки стоять над рядом засобів, а не під кнопками. */
+.present-overlay .present-notes {
+  bottom: 62px;
+}
+
+/* У невисокому вікні слайд поступається місцем ряду засобів під ним. */
+@media (min-height: 421px) and (max-height: 660px) {
+  .present-overlay .present-stage-wrap,
+  .present-overlay.presenter-mode .present-stage-wrap {
+    padding-top: .5rem;
+    padding-bottom: 62px;
+  }
 }
 
 /* Засоби показу: вказівка, перо, гумка. */
@@ -2161,6 +2176,14 @@ ol.shape-text-element {
     position: absolute;
     bottom: calc(100% + 6px);
     left: 0;
+  }
+
+  .present-overlay.presenter-mode .present-stage-wrap {
+    padding-bottom: 62px;
+  }
+
+  .present-overlay[data-active-tool="pen"] .present-notes {
+    bottom: 112px;
   }
 
   .present-overlay .present-nav:is(.left, .right),
