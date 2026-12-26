@@ -20,7 +20,11 @@ let condRules = []; // умовне форматування: [{ range:[cMin,rMi
 let sheetCharts = []; // діаграми активного аркуша (chart-model.js)
 let sheetMerges = []; // об'єднані клітинки активного аркуша: [[cMin,rMin,cMax,rMax]] (merge-model.js)
 
-let sheets = [];      // [{ name, cellData, cellStyles, colWidths, condRules, charts, merges, rows, cols }]
+let freezePanes = { rows: 0, cols: 0 }; // закріплені верхні рядки й ліві стовпці (layout-model.js)
+let hiddenRows = []; // приховані рядки, від 1
+let hiddenCols = []; // приховані стовпці, від 0
+
+let sheets = [];      // [{ name, cellData, cellStyles, colWidths, condRules, charts, merges, freeze, hiddenRows, hiddenCols, rows, cols }]
 let activeSheet = 0;
 // Іменовані діапазони книги (named-ranges.js): [{ name, sheet, range:[cMin,rMin,cMax,rMax] | null }]
 let workbookNames = [];
@@ -34,6 +38,9 @@ function makeSheet(name) {
     condRules: [],
     charts: [],
     merges: [],
+    freeze: { rows: 0, cols: 0 },
+    hiddenRows: [],
+    hiddenCols: [],
     rows: DEFAULT_ROWS,
     cols: DEFAULT_COL_COUNT
   };
@@ -57,6 +64,9 @@ function normalizeSheet(s) {
     condRules: Array.isArray(s?.condRules) ? s.condRules : [],
     charts: normalizeSheetFeature(s?.charts, rows, cols, window.TablesChartModel, 'normalizeSheetCharts'),
     merges: normalizeSheetFeature(s?.merges, rows, cols, window.TablesMergeModel, 'normalizeSheetMerges'),
+    freeze: window.TablesLayoutModel.normalizeSheetFreeze(s?.freeze, rows, cols),
+    hiddenRows: window.TablesLayoutModel.normalizeHiddenList(s?.hiddenRows, 1, rows),
+    hiddenCols: window.TablesLayoutModel.normalizeHiddenList(s?.hiddenCols, 0, cols - 1),
     rows,
     cols
   };
@@ -72,6 +82,9 @@ function syncActiveSheetFromGlobals() {
   s.condRules = condRules;
   s.charts = sheetCharts;
   s.merges = sheetMerges;
+  s.freeze = freezePanes;
+  s.hiddenRows = hiddenRows;
+  s.hiddenCols = hiddenCols;
   s.rows = ROWS;
   s.cols = COL_COUNT;
 }
@@ -87,6 +100,9 @@ function loadGlobalsFromSheet(i) {
   condRules = Array.isArray(s.condRules) ? s.condRules : [];
   sheetCharts = Array.isArray(s.charts) ? s.charts : [];
   sheetMerges = Array.isArray(s.merges) ? s.merges : [];
+  freezePanes = s.freeze || { rows: 0, cols: 0 };
+  hiddenRows = Array.isArray(s.hiddenRows) ? s.hiddenRows : [];
+  hiddenCols = Array.isArray(s.hiddenCols) ? s.hiddenCols : [];
   setGridSize(s.rows || DEFAULT_ROWS, s.cols || DEFAULT_COL_COUNT);
 }
 

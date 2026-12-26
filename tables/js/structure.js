@@ -11,6 +11,9 @@ function getWholeColSelectionRange() {
 
 function finishStructureChange() {
   rowFilter = null;
+  updateFilteredRows();
+  normalizeSheetLines();
+  moveSelectionToVisible();
   rebuildGrid();
   recalculateAll();
   persistStateToStorage();
@@ -50,6 +53,23 @@ function applyStructureToOtherSheets(opts) {
   shiftNamedRanges(modName, opts);
 }
 
+function shiftSheetLines(axis, at, delta) {
+  if (axis === 'row') {
+    hiddenRows = shiftHiddenList(hiddenRows, at, delta);
+    freezePanes = { ...freezePanes, rows: shiftFrozenCount(freezePanes.rows, 1, at, delta) };
+  } else {
+    hiddenCols = shiftHiddenList(hiddenCols, at, delta);
+    freezePanes = { ...freezePanes, cols: shiftFrozenCount(freezePanes.cols, 0, at, delta) };
+  }
+}
+
+// Межі 500×200, а також «хоч один рядок видимий» перевіряє та сама нормалізація, що й для файлів.
+function normalizeSheetLines() {
+  freezePanes = normalizeSheetFreeze(freezePanes, ROWS, COL_COUNT);
+  hiddenRows = normalizeHiddenList(hiddenRows, 1, ROWS);
+  hiddenCols = normalizeHiddenList(hiddenCols, 0, COL_COUNT - 1);
+}
+
 function activeShiftOpts(opts) {
   return Object.assign({ sheet: sheets[activeSheet]?.name, local: true }, opts);
 }
@@ -83,6 +103,7 @@ function insertRow(atRow, count = 1) {
   shiftConditionalRules({ rowAt, rowDelta: amount });
   sheetCharts = shiftSheetCharts(sheetCharts, { rowAt, rowDelta: amount }, { rows: Math.min(500, ROWS + amount), cols: COL_COUNT });
   sheetMerges = shiftSheetMerges(sheetMerges, { rowAt, rowDelta: amount }, { rows: Math.min(500, ROWS + amount), cols: COL_COUNT });
+  shiftSheetLines('row', rowAt, amount);
 
   if (active.r >= rowAt) active.r += amount;
   if (selStart.r >= rowAt) selStart.r += amount;
@@ -136,6 +157,7 @@ function deleteRow(atRow, count = 1) {
   shiftConditionalRules({ rowAt: deleteFrom, rowDelta: -amount });
   sheetCharts = shiftSheetCharts(sheetCharts, { rowAt: deleteFrom, rowDelta: -amount }, { rows: ROWS - amount, cols: COL_COUNT });
   sheetMerges = shiftSheetMerges(sheetMerges, { rowAt: deleteFrom, rowDelta: -amount }, { rows: ROWS - amount, cols: COL_COUNT });
+  shiftSheetLines('row', deleteFrom, -amount);
 
   active.r = clamp(active.r > deleteTo ? active.r - amount : active.r, 1, ROWS - amount);
   selStart.r = clamp(selStart.r > deleteTo ? selStart.r - amount : selStart.r, 1, ROWS - amount);
@@ -186,6 +208,7 @@ function insertColumn(atCol, count = 1) {
   shiftConditionalRules({ colAt, colDelta: amount });
   sheetCharts = shiftSheetCharts(sheetCharts, { colAt, colDelta: amount }, { rows: ROWS, cols: Math.min(200, COL_COUNT + amount) });
   sheetMerges = shiftSheetMerges(sheetMerges, { colAt, colDelta: amount }, { rows: ROWS, cols: Math.min(200, COL_COUNT + amount) });
+  shiftSheetLines('col', colAt, amount);
 
   if (active.c >= colAt) active.c += amount;
   if (selStart.c >= colAt) selStart.c += amount;
@@ -249,6 +272,7 @@ function deleteColumn(atCol, count = 1) {
   shiftConditionalRules({ colAt: deleteFrom, colDelta: -amount });
   sheetCharts = shiftSheetCharts(sheetCharts, { colAt: deleteFrom, colDelta: -amount }, { rows: ROWS, cols: COL_COUNT - amount });
   sheetMerges = shiftSheetMerges(sheetMerges, { colAt: deleteFrom, colDelta: -amount }, { rows: ROWS, cols: COL_COUNT - amount });
+  shiftSheetLines('col', deleteFrom, -amount);
 
   active.c = clamp(active.c > deleteTo ? active.c - amount : active.c, 0, COL_COUNT - amount - 1);
   selStart.c = clamp(selStart.c > deleteTo ? selStart.c - amount : selStart.c, 0, COL_COUNT - amount - 1);
@@ -260,77 +284,137 @@ function deleteColumn(atCol, count = 1) {
   finishStructureChange();
 }
 
+// ---- Приховати, показати, закріпити ----
+function commitSheetLines(message) {
+  moveSelectionToVisible();
+  rebuildGrid();
+  recalculateAll();
+  persistStateToStorage();
+  setSaveBadge();
+  saveToHistory();
+  announce(message);
+}
+
+function moveSelectionToVisible() {
+  ensureCellWithinBounds();
+  if (!isCellVisible(active.c, active.r)) {
+    active = nearestVisibleCell(active.c, active.r);
+    activeId = getCellId(active.c, active.r);
+    selStart = { ...active };
+    selEnd = { ...active };
+    setActive(active.c, active.r, activeId);
+  }
+}
+
+const LINE_WORDS = {
+  row: { all: 'Не можна приховати всі рядки аркуша.', none: 'На аркуші немає прихованих рядків.', hidden: 'Рядки приховано', shown: 'Рядки показано' },
+  col: { all: 'Не можна приховати всі стовпці аркуша.', none: 'На аркуші немає прихованих стовпців.', hidden: 'Стовпці приховано', shown: 'Стовпці показано' }
+};
+
+function selectedLines(axis) {
+  const b = getBounds();
+  return axis === 'row' ? rangeAsc(b.rMin, b.rMax) : rangeAsc(b.cMin, b.cMax);
+}
+
+function hideSelectedLines(axis) {
+  const hidden = axis === 'row' ? hiddenRows : hiddenCols;
+  const next = [...new Set([...hidden, ...selectedLines(axis)])].sort((a, b) => a - b);
+  if (next.length >= (axis === 'row' ? ROWS : COL_COUNT)) {
+    showInfoModal(LINE_WORDS[axis].all);
+    return false;
+  }
+  if (axis === 'row') hiddenRows = next;
+  else hiddenCols = next;
+  commitSheetLines(LINE_WORDS[axis].hidden);
+  return true;
+}
+
+// Приховане всередині виділення (або поруч із ним); якщо там нічого немає — усе приховане на аркуші.
+function showHiddenLines(axis) {
+  const hidden = axis === 'row' ? hiddenRows : hiddenCols;
+  if (!hidden.length) {
+    showInfoModal(LINE_WORDS[axis].none);
+    return false;
+  }
+  const lines = selectedLines(axis);
+  let from = lines[0];
+  let to = lines[lines.length - 1];
+  while (hidden.includes(from - 1)) from--;
+  while (hidden.includes(to + 1)) to++;
+  const near = hidden.some(index => index >= from && index <= to);
+  const next = near ? hidden.filter(index => index < from || index > to) : [];
+  if (axis === 'row') hiddenRows = next;
+  else hiddenCols = next;
+  commitSheetLines(LINE_WORDS[axis].shown);
+  return true;
+}
+
+function setFreezePanes(rows, cols) {
+  freezePanes = normalizeSheetFreeze({ rows, cols }, ROWS, COL_COUNT);
+  if (gridWrap) gridWrap.scrollTo(0, 0);
+  const wanted = freezePanes;
+  commitSheetLines(wanted.rows || wanted.cols ? 'Закріплено' : 'Закріплення знято');
+  const pinned = TablesGridViewport.frozen();
+  if (pinned.rows !== wanted.rows || pinned.cols !== wanted.cols) {
+    showInfoModal('Закріплена частина зайняла б майже весь екран, тож тут вона прокручується разом з аркушем. У файлі закріплення збережено: на більшому екрані воно запрацює.');
+  }
+}
+
+// Як в Excel: закріплюється все вище й лівіше активної клітинки.
+function freezeAtActiveCell() {
+  if (active.r === 1 && active.c === 0) {
+    showInfoModal('Виберіть клітинку: рядки над нею та стовпці ліворуч від неї буде закріплено. Наприклад, B2 закріплює перший рядок і перший стовпець.');
+    return;
+  }
+  setFreezePanes(active.r - 1, active.c);
+}
+
+// ---- Кнопки швидкої вставки на межі рядків і стовпців ----
 function updateInsertHover(e) {
   if (!gridWrap || !insertColBtn || !insertRowBtn) return;
   if (isResizing || isSelecting) return hideInsertButtons();
 
+  const viewport = TablesGridViewport;
   const wrapRect = gridWrap.getBoundingClientRect();
   const x = e.clientX - wrapRect.left;
   const y = e.clientY - wrapRect.top;
-  const contentX = x + gridWrap.scrollLeft;
-  const contentY = y + gridWrap.scrollTop;
   const tol = 6;
   const btnSize = 24;
-
-  let sumX = metrics.rowHeaderW;
-  const colBounds = [sumX];
-  for (let c = 0; c < COL_COUNT; c++) {
-    sumX += (colWidths[c] || 80);
-    colBounds.push(sumX);
-  }
-
-  let sumY = metrics.headerH;
-  const rowBounds = [sumY];
-  for (let r = 1; r <= ROWS; r++) {
-    sumY += metrics.rowH;
-    rowBounds.push(sumY);
-  }
+  const pinned = viewport.frozen();
+  // Місце у вікні → місце на аркуші: закріплена частина не прокручується.
+  const toSheet = (offset, pinnedSize, scroll) => (offset <= pinnedSize ? offset : offset + scroll);
+  const sheetX = toSheet(x - viewport.ROW_HEADER_WIDTH, viewport.colLeft(pinned.cols), gridWrap.scrollLeft);
+  const sheetY = toSheet(y - metrics.headerH, viewport.rowTop(pinned.rows + 1), gridWrap.scrollTop);
 
   hoverInsertColAt = null;
   hoverInsertRowAt = null;
 
-  if (contentY <= metrics.headerH + 2 && contentX > metrics.rowHeaderW + 6) {
-    let bestIdx = null;
-    let bestDist = 1e9;
-    for (let i = 0; i < colBounds.length; i++) {
-      const d = Math.abs(contentX - colBounds[i]);
-      if (d < bestDist) { bestDist = d; bestIdx = i; }
+  if (y <= metrics.headerH + 2 && x > viewport.ROW_HEADER_WIDTH + 6) {
+    const col = viewport.colAt(sheetX);
+    const before = sheetX - viewport.colLeft(col);
+    const after = viewport.colLeft(col + 1) - sheetX;
+    const distance = Math.min(before, after);
+    if (Math.abs(distance) <= tol) {
+      hoverInsertColAt = before <= after ? col : col + 1;
+      insertColBtn.style.left = `${gridWrap.scrollLeft + x + (before <= after ? -before : after) - btnSize / 2}px`;
+      insertColBtn.style.top = `${gridWrap.scrollTop + Math.max(4, Math.round((metrics.headerH - btnSize) / 2))}px`;
     }
-    if (bestIdx !== null && bestDist <= tol) {
-      hoverInsertColAt = bestIdx;
-      insertColBtn.style.left = `${colBounds[bestIdx] - gridWrap.scrollLeft - btnSize / 2}px`;
-      insertColBtn.style.top = `${Math.max(4, Math.round((metrics.headerH - btnSize) / 2))}px`;
-      insertColBtn.classList.remove('hidden');
-    } else {
-      insertColBtn.classList.add('hidden');
-    }
-  } else {
-    insertColBtn.classList.add('hidden');
   }
 
-  if (contentX <= metrics.rowHeaderW + 8 && contentY > metrics.headerH + 2) {
-    let bestIdx = null;
-    let bestDist = 1e9;
-    for (let i = 0; i < rowBounds.length; i++) {
-      const d = Math.abs(contentY - rowBounds[i]);
-      if (d < bestDist) { bestDist = d; bestIdx = i; }
+  if (x <= viewport.ROW_HEADER_WIDTH + 8 && y > metrics.headerH + 2) {
+    const row = viewport.rowAt(sheetY);
+    const before = sheetY - viewport.rowTop(row);
+    const after = viewport.rowTop(row + 1) - sheetY;
+    const distance = Math.min(before, after);
+    if (Math.abs(distance) <= tol) {
+      hoverInsertRowAt = before <= after ? row : row + 1;
+      insertRowBtn.style.left = `${gridWrap.scrollLeft + Math.round((viewport.ROW_HEADER_WIDTH - btnSize) / 2)}px`;
+      insertRowBtn.style.top = `${gridWrap.scrollTop + y + (before <= after ? -before : after) - btnSize / 2}px`;
     }
-    if (bestIdx !== null && bestDist <= tol) {
-      hoverInsertRowAt = bestIdx + 1;
-      insertRowBtn.style.left = `${Math.max(4, Math.round((metrics.rowHeaderW - btnSize) / 2))}px`;
-      insertRowBtn.style.top = `${rowBounds[bestIdx] - gridWrap.scrollTop - btnSize / 2}px`;
-      insertRowBtn.classList.remove('hidden');
-    } else {
-      insertRowBtn.classList.add('hidden');
-    }
-  } else {
-    insertRowBtn.classList.add('hidden');
   }
 
-  if (insertColBtn.classList.contains('hidden') && insertRowBtn.classList.contains('hidden')) {
-    hoverInsertColAt = null;
-    hoverInsertRowAt = null;
-  }
+  insertColBtn.classList.toggle('hidden', hoverInsertColAt === null);
+  insertRowBtn.classList.toggle('hidden', hoverInsertRowAt === null);
 }
 
 function hideInsertButtons() {
@@ -344,6 +428,10 @@ window.TablesStructure = {
   deleteColumn,
   deleteRow,
   finishStructureChange,
+  freezeAtActiveCell,
+  hideSelectedLines,
+  setFreezePanes,
+  showHiddenLines,
   getWholeColSelectionRange,
   getWholeRowSelectionRange,
   hideInsertButtons,

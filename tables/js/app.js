@@ -31,8 +31,11 @@ async function initTablesEditor() {
   TablesGridViewport.configure({
     container: gridWrap,
     onChange: view => {
-      rebuildGrid(view);
-      recalculateAll();
+      rebuildGrid({ layout: false, view });
+      recalculateAll({ layout: false });
+    },
+    onScroll: () => {
+      if (fillHandleEl?.classList.contains('is-frozen')) positionFillHandle();
     }
   });
 
@@ -78,9 +81,10 @@ async function initTablesEditor() {
     if (event.key !== 'Enter') return;
     event.preventDefault();
     const parsed = parseCellId(nameBox.value);
-    if (!parsed || parsed.r < 1 || parsed.r > ROWS || parsed.cIdx < 0 || parsed.cIdx >= COL_COUNT) {
+    if (!parsed || parsed.r < 1 || parsed.r > ROWS || parsed.cIdx < 0 || parsed.cIdx >= COL_COUNT || !isCellVisible(parsed.cIdx, parsed.r)) {
+      const hidden = parsed && parsed.r >= 1 && parsed.r <= ROWS && parsed.cIdx < COL_COUNT;
       nameBox.value = activeId;
-      announce('Адреса клітинки поза межами аркуша');
+      announce(hidden ? 'Ця клітинка в прихованому рядку або стовпці' : 'Адреса клітинки поза межами аркуша');
       return;
     }
     selStart = selEnd = { c: parsed.cIdx, r: parsed.r };
@@ -92,14 +96,7 @@ async function initTablesEditor() {
   document.addEventListener('mouseup', () => {
     isSelecting = false;
     if (isFilling) finishFill();
-    if (isResizing) {
-      isResizing = false;
-      resizeCol = null;
-      rebuildGrid(TablesGridViewport.range(ROWS, COL_COUNT));
-      recalculateAll();
-      flushStateToStorage();
-      saveToHistory();
-    }
+    if (isResizing) TablesColumnSizing.finishResize();
   });
 
   document.addEventListener('mousemove', (e) => {
@@ -135,7 +132,7 @@ async function initTablesEditor() {
 
   document.addEventListener('focusin', (e) => {
     const inp = e.target;
-    if (!(inp instanceof HTMLInputElement) || !inp.classList.contains('cell-input')) return;
+    if (!inp.classList?.contains('cell-input')) return;
     const td = inp.closest('td[data-id]');
     const id = td?.dataset.id;
     if (!id) return;
@@ -193,6 +190,11 @@ async function initTablesEditor() {
       if (key === 'p') {
         e.preventDefault();
         window.print();
+        return;
+      }
+      if ((key === 'f' || key === 'h') && !e.shiftKey && !e.altKey && !document.querySelector('.modal-overlay.active')) {
+        e.preventDefault();
+        TablesFind.open(key === 'h' ? 'replace' : 'find');
         return;
       }
       const toggle = { b: 'style-text-bold', i: 'style-text-italic', u: 'style-text-underline' }[key];

@@ -7,7 +7,7 @@
 
 const FILTER_OPS_NEEDS2 = { between: true };
 let filterWired = false;
-let filteredOutRows = new Set(); // рядки, сховані фільтром: їх не рахує SUBTOTAL
+let filteredRows = new Set(); // рядки, які ховає фільтр: їх не рахує SUBTOTAL
 
 function filterMatches(spec, raw) {
   const s = String(raw ?? '').trim();
@@ -44,24 +44,25 @@ function filterCellValue(col, row) {
   return raw;
 }
 
-// Оновлює перелік схованих рядків. Рушій читає його під час перерахунку, тож recalculateAll
-// викликає це до обчислення формул.
-function refreshFilteredOutRows() {
-  filteredOutRows = new Set();
+function isRowFiltered(row) {
+  return filteredRows.has(row);
+}
+
+// Закріплені рядки — це шапка, тож фільтр їх не ховає.
+// recalculateAll викликає це до обчислення формул.
+function updateFilteredRows() {
+  filteredRows = new Set();
   if (!rowFilter) return;
   const hidden = new Set();
-  for (let r = 1; r <= ROWS; r++) if (!filterMatches(rowFilter, filterCellValue(rowFilter.col, r))) hidden.add(r);
-  filteredOutRows = hidden;
+  for (let r = freezePanes.rows + 1; r <= ROWS; r++) {
+    if (!filterMatches(rowFilter, filterCellValue(rowFilter.col, r))) hidden.add(r);
+  }
+  filteredRows = hidden;
 }
 
 function applyRowFilter() {
-  for (let r = 1; r <= ROWS; r++) {
-    // Рядок беремо напряму: td об'єднання зареєстрований за якорем, а стоїть в іншому рядку.
-    const tr = rowEls[r];
-    if (!tr) continue;
-    if (!rowFilter) { tr.style.display = ''; continue; }
-    tr.style.display = filteredOutRows.has(r) ? 'none' : '';
-  }
+  // Рядок беремо напряму: td об'єднання зареєстрований за якорем, а стоїть в іншому рядку.
+  rowEls.forEach((tr, r) => { tr.style.display = filteredRows.has(r) ? 'none' : ''; });
 }
 
 function clearRowFilter() {
@@ -129,7 +130,7 @@ function openFilterModal() {
 
 window.TablesFilter = {
   applyRowFilter,
-  refreshFilteredOutRows,
+  updateFilteredRows,
   clearRowFilter,
   filterMatches,
   openFilterModal

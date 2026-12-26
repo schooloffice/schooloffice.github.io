@@ -92,12 +92,12 @@ function resolveSheetContext(name) {
     const key = String(name || '').trim().toLowerCase();
     const exported = exportWorkbookSheets.find(s => String(s.name).trim().toLowerCase() === key);
     if (!exported) throw formulaError(FORMULA_ERRORS.REF);
-    return { data: exported.cellData || {}, rows: exported.rows, cols: exported.cols, styles: exported.cellStyles };
+    return { data: exported.cellData || {}, rows: exported.rows, cols: exported.cols, styles: exported.cellStyles, hiddenRows: exported.hiddenRows };
   }
   const sh = findSheetByName(name);
   if (!sh) throw formulaError(FORMULA_ERRORS.REF);
-  if (sh === sheets[activeSheet]) return { data: cellData, rows: ROWS, cols: COL_COUNT };
-  return { data: sh.cellData, rows: sh.rows, cols: sh.cols };
+  if (sh === sheets[activeSheet]) return { data: cellData, rows: ROWS, cols: COL_COUNT, hiddenRows };
+  return { data: sh.cellData, rows: sh.rows, cols: sh.cols, hiddenRows: sh.hiddenRows };
 }
 
 // Клітинка, формулу якої зараз рахують ({ col, row }): потрібна для ROW() і COLUMN() без аргументів.
@@ -116,11 +116,11 @@ function derefNode(node) {
   throw formulaError(FORMULA_ERRORS.VALUE);
 }
 
-function collectSubtotalValues(node, skipErrors) {
+function collectSubtotalValues(node, skipErrors, skipHidden) {
   const start = node.type === 'range' ? node.start : node;
   const end = node.type === 'range' ? node.end : node;
   if (start.sheet) pushEvalContext(resolveSheetContext(start.sheet));
-  try { return subtotalRangeValues(start.col, start.row, end.col, end.row, skipErrors); }
+  try { return subtotalRangeValues(start.col, start.row, end.col, end.row, skipErrors, skipHidden); }
   finally { if (start.sheet) popEvalContext(); }
 }
 
@@ -515,7 +515,7 @@ function evaluateFormulaForExport(expr, workbookSheets, sheetIndex, workbookName
   exportWorkbookSheets = workbookSheets;
   exportMemory = new Map();
   exportWorkbookNames = Array.isArray(workbookNamedRanges) ? workbookNamedRanges : [];
-  pushEvalContext({ data: sheet.cellData || {}, rows: sheet.rows, cols: sheet.cols, styles: sheet.cellStyles });
+  pushEvalContext({ data: sheet.cellData || {}, rows: sheet.rows, cols: sheet.cols, styles: sheet.cellStyles, hiddenRows: sheet.hiddenRows });
   try {
     const src = String(expr || '').trim();
     let ast;

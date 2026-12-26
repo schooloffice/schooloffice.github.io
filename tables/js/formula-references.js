@@ -9,7 +9,7 @@ function popEvalContext() { __evalCtxStack.pop(); }
 function currentEvalContext() {
   return __evalCtxStack.length
     ? __evalCtxStack[__evalCtxStack.length - 1]
-    : { data: cellData, rows: ROWS, cols: COL_COUNT };
+    : { data: cellData, rows: ROWS, cols: COL_COUNT, hiddenRows };
 }
 
 // Повертає типізоване значення клітинки: number | string | null(порожня).
@@ -34,13 +34,14 @@ function getCellValueByIndex(col, row) {
 }
 
 // Значення діапазону для SUBTOTAL: без рядків, схованих фільтром, і без клітинок, де вже є
-// SUBTOTAL (інакше проміжні підсумки порахувалися б двічі).
-function subtotalRangeValues(startCol, startRow, endCol, endRow, skipErrors) {
+// SUBTOTAL (інакше проміжні підсумки порахувалися б двічі). skipHidden — коди 101–111: без рядків,
+// прихованих вручну.
+function subtotalRangeValues(startCol, startRow, endCol, endRow, skipErrors, skipHidden = false) {
   const ctx = currentEvalContext();
-  const hidden = ctx.data === cellData && typeof filteredOutRows !== 'undefined' ? filteredOutRows : null;
+  const hidden = ctx.data === cellData && typeof filteredRows !== 'undefined' ? filteredRows : null;
   const out = [];
   for (let r = Math.min(startRow, endRow); r <= Math.max(startRow, endRow); r++) {
-    if (hidden?.has(r)) continue;
+    if (hidden?.has(r) || (skipHidden && ctx.hiddenRows?.includes(r))) continue;
     for (let c = Math.min(startCol, endCol); c <= Math.max(startCol, endCol); c++) {
       const raw = String(ctx.data[indexToCol(c) + r] ?? '');
       if (raw.startsWith('=') && /\bSUBTOTAL\s*\(/i.test(raw.replace(/"[^"]*"/g, ''))) continue;

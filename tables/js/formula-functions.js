@@ -1184,7 +1184,7 @@ function zeroRate(rate) {
   return Math.abs(rate) < 1e-9 ? 0 : rate;
 }
 
-// Агрегати SUBTOTAL: коди 1–11; 101–111 — те саме (окремо схованих вручну рядків у ПЛЮС немає).
+// Агрегати SUBTOTAL: коди 1–11; 101–111 — те саме, але без рядків, прихованих вручну.
 const SUBTOTAL_AGGREGATES = {
   1: (v) => { if (!v.length) throw fnError(FORMULA_ERRORS.DIV0); return excelSum(v) / v.length; },
   2: v => v.length,
@@ -1258,7 +1258,7 @@ const PACKAGE_B2_FUNCTIONS = {
       if (node.type === 'err') throw fnError(node.value);
       if (!isReferenceNode(node)) throw fnError(FORMULA_ERRORS.VALUE);
       // COUNT і COUNTA рахують клітинки з помилками самі, решта підсумків помилку повертає.
-      values.push(...ctx.subtotalValues(node, kind === 2 || kind === 3));
+      values.push(...ctx.subtotalValues(node, kind === 2 || kind === 3, code > 100));
     }
     if (kind === 3) return values.filter(v => v !== null).length;
     return SUBTOTAL_AGGREGATES[kind](values.filter(isFormulaNumber));

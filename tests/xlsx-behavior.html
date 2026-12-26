@@ -241,6 +241,100 @@
         check('unknown custom formats stay General and are listed in the import warnings', !foreignStyles.A18 && !foreignStyles.A24
           && foreign.warnings.some(w => w.includes('0.0" кг"')) && foreign.warnings.some(w => w.includes('dddd')) && foreign.warnings.length === 2, foreign.warnings.join(' | '));
 
+        // Розкладка аркуша: закріплення, приховане, перенесення, вертикальне вирівнювання, шрифти.
+        const layoutSheet = (name, extra) => ({ name, rows: 60, cols: 30, cellData: {}, cellStyles: {}, colWidths: {}, condRules: [], ...extra });
+        const layoutPayload = {
+          type: 'art-tables-workbook', version: 6, name: 'Розкладка', activeSheet: 0,
+          sheets: [
+            layoutSheet('Обидва', {
+              cellData: { A1: 'Заголовок', A3: '1234.5', B5: 'Довгий текст', C7: 'x' },
+              cellStyles: {
+                A1: 'style-align-center style-valign-middle style-wrap style-font-times style-size-14 style-text-bold',
+                A3: 'style-nf-num-2-t style-valign-top style-size-10.5', B5: 'style-wrap', C7: 'style-valign-bottom style-font-courier'
+              },
+              colWidths: { 0: 180, 5: 120 }, merges: [[0, 1, 2, 1]], freeze: { rows: 2, cols: 1 }, hiddenRows: [2, 5, 9], hiddenCols: [3, 5]
+            }),
+            layoutSheet('Рядки', { cellData: { A1: '1' }, freeze: { rows: 1, cols: 0 } }),
+            layoutSheet('Стовпці', { cellData: { A1: '1' }, freeze: { rows: 0, cols: 27 } })
+          ]
+        };
+        const layoutBuffer = api.exportArrayBuffer(layoutPayload);
+        const layoutXml = new TextDecoder().decode(new Uint8Array(layoutBuffer));
+        const [layoutFirst, layoutRows, layoutCols] = layoutXml.match(/<worksheet[\s\S]*?<\/worksheet>/g);
+        check('frozen rows and columns export as a frozen pane', layoutFirst.includes('<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/><selection pane="bottomRight"/></sheetView></sheetViews>')
+          && layoutRows.includes('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>')
+          && layoutCols.includes('<pane xSplit="27" topLeftCell="AB1" activePane="topRight" state="frozen"/><selection pane="topRight"/>'), layoutFirst.slice(0, 500));
+        const layoutOrder = ['<sheetViews>', '<cols>', '<sheetData>', '<mergeCells'].map(tag => layoutFirst.indexOf(tag));
+        check('worksheet parts keep the CT_Worksheet order', layoutOrder.every((at, i) => at > 0 && (!i || at > layoutOrder[i - 1])), layoutOrder.join());
+        check('hidden columns export with a width', layoutFirst.includes('<col min="4" max="4" width="10.71" hidden="1" customWidth="1"/><col min="6" max="6" width="16.43" hidden="1" customWidth="1"/>')
+          && layoutFirst.includes('<col min="1" max="1" width="25.00" customWidth="1"/>'), layoutFirst.match(/<cols>.*<\/cols>/)?.[0]);
+        const layoutRowTags = [...layoutFirst.matchAll(/<row r="(\d+)"( hidden="1")?>/g)].map(match => match[1] + (match[2] ? 'h' : ''));
+        check('hidden rows export in ascending order, also without cells', layoutRowTags.join() === '1,2h,3,5h,7,9h' && layoutFirst.includes('<row r="2" hidden="1"></row>') && !/<row[^>]* ht=/.test(layoutFirst), layoutRowTags.join());
+        check('alignment and fonts export to styles.xml', layoutXml.includes('applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/>')
+          && layoutXml.includes('<alignment vertical="top"/>') && layoutXml.includes('<alignment wrapText="1"/>') && layoutXml.includes('<alignment vertical="bottom"/>')
+          && layoutXml.includes('<font><sz val="14"/><name val="Times New Roman"/><b/>') && layoutXml.includes('<sz val="10.5"/><name val="Calibri"/>')
+          && layoutXml.includes('<sz val="11"/><name val="Courier New"/>'), layoutXml.match(/<fonts[\s\S]*<\/fonts>/)?.[0]);
+        const layoutBack = await api.importArrayBuffer(layoutBuffer, 'Розкладка.xlsx');
+        const classSet = value => String(value || '').split(' ').sort().join(' ');
+        const strictLayout = frame.contentWindow.TablesWorkbookFile.validateWorkbookPayload(layoutBack.payload);
+        const sameLayout = strictLayout.sheets.every((sheet, i) => {
+          const source = layoutPayload.sheets[i];
+          return JSON.stringify([sheet.freeze, sheet.hiddenRows, sheet.hiddenCols, sheet.merges]) === JSON.stringify([source.freeze, source.hiddenRows || [], source.hiddenCols || [], source.merges || []])
+            && JSON.stringify(sheet.cellData) === JSON.stringify(source.cellData)
+            && Object.keys({ ...source.cellStyles, ...sheet.cellStyles }).every(ref => classSet(sheet.cellStyles[ref]) === classSet(source.cellStyles[ref]));
+        });
+        check('sheet layout round-trips with a merge and formats', sameLayout && layoutBack.payload.version === 6 && layoutBack.warnings.length === 0
+          && Math.abs(strictLayout.sheets[0].colWidths[5] - 120) <= 1 && Math.abs(strictLayout.sheets[0].colWidths[3] - 80) <= 1,
+          `${layoutBack.warnings.join(' | ')} ${JSON.stringify(strictLayout.sheets[0])}`);
+        const plainXml = new TextDecoder().decode(new Uint8Array(api.exportArrayBuffer(payload)));
+        check('workbook without layout fields exports none of them', !/<pane|<sheetViews|hidden=|wrapText|vertical=/.test(plainXml)
+          && [...plainXml.matchAll(/<sz val="([^"]*)"\/><name val="([^"]*)"\/>/g)].every(match => match[1] === '11' && match[2] === 'Calibri'));
+
+        // Чужий файл на кшталт LibreOffice: sheets — [назва, XML до sheetData, XML рядків].
+        const makeBook = (sheets, fonts, xfs) => makeZip({
+          '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+          'xl/workbook.xml': `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(([name], i) => `<sheet name="${name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+          'xl/_rels/workbook.xml.rels': `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`,
+          'xl/styles.xml': `<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts>${fonts.map(([name, size]) => `<font><sz val="${size}"/><name val="${name}"/><family val="2"/></font>`).join('')}</fonts><fills><fill/></fills><borders><border/></borders><cellXfs>${xfs.map(([font, alignment]) => `<xf numFmtId="0" fontId="${font}" fillId="0" borderId="0" applyAlignment="true"><alignment ${alignment}/></xf>`).join('')}</cellXfs></styleSheet>`,
+          ...Object.fromEntries(sheets.map(([, head, rows], i) => [`xl/worksheets/sheet${i + 1}.xml`, `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${head}<sheetData>${rows}</sheetData></worksheet>`]))
+        });
+        const paneXml = attributes => `<sheetViews><sheetView workbookViewId="0"><pane ${attributes}/></sheetView></sheetViews>`;
+        const strict = result => frame.contentWindow.TablesWorkbookFile.validateWorkbookPayload(result.payload).sheets;
+        const plainAlign = 'horizontal="general" vertical="bottom" textRotation="0" wrapText="false" indent="0" shrinkToFit="false"';
+        const libre = await api.importArrayBuffer(makeBook([
+          ['Закріплення', `${paneXml('xSplit="2" ySplit="70" topLeftCell="C71" activePane="bottomRight" state="frozenSplit"')}<cols><col min="1" max="1" width="11.5" hidden="false" customWidth="false"/><col min="2" max="2" width="0" hidden="true" customWidth="true"/><col min="5" max="16384" width="11.5" hidden="true"/></cols>`,
+            '<row r="1" hidden="false"><c r="A1" s="0"><v>1</v></c><c r="C1" s="1"><v>2</v></c><c r="D1" s="2"><v>3</v></c><c r="A2" s="3"/></row><row r="80" hidden="true"/><row r="600" hidden="true"/>'],
+          ['Розділення', paneXml('xSplit="2310" ySplit="1200" topLeftCell="C5"'), '<row r="1"><c r="A1" s="1"><v>1</v></c></row>']
+        ], [['Arial', 10], ['Comic Sans MS', 200], ['VERDANA', 12.3], ['Wingdings', 11]],
+        [[0, plainAlign], [1, 'vertical="center" wrapText="true"'], [2, 'vertical="justify"'], [3, plainAlign]]), 'libre.xlsx');
+        const [libreFirst, libreSplit] = strict(libre);
+        check('LibreOffice-like frozenSplit and hidden rows import', JSON.stringify([libreFirst.freeze, libreFirst.hiddenRows, libreFirst.rows]) === '[{"rows":70,"cols":2},[80],80]', JSON.stringify([libreFirst.freeze, libreFirst.hiddenRows, libreFirst.rows]));
+        check('hidden column range is cut at 200 columns and zero width becomes 80', libreFirst.cols === 200 && libreFirst.hiddenCols.length === 197
+          && libreFirst.hiddenCols[0] === 1 && libreFirst.hiddenCols[1] === 4 && libreFirst.hiddenCols[196] === 199 && libreFirst.colWidths[1] === 80, JSON.stringify([libreFirst.cols, libreFirst.hiddenCols.length, libreFirst.colWidths[1]]));
+        check('foreign fonts, sizes and alignment map to classes', libreFirst.cellStyles.A1 === 'style-valign-bottom style-font-arial style-size-10'
+          && libreFirst.cellStyles.C1 === 'style-valign-middle style-wrap style-size-72' && libreFirst.cellStyles.D1 === 'style-font-verdana style-size-12.5', JSON.stringify(libreFirst.cellStyles));
+        check('unknown font of a filled cell and a plain split are reported once', libre.warnings.length === 2 && libre.warnings.some(w => w.includes('Comic Sans MS'))
+          && libre.warnings.some(w => w.includes('розділення') && w.includes('Розділення')) && libreSplit.freeze.rows === 0 && libreSplit.freeze.cols === 0, libre.warnings.join(' | '));
+        const quietFonts = await api.importArrayBuffer(makeBook([['Ш', '', '<row r="1"><c r="A1" s="0"><v>1</v></c><c r="B1" s="1"><v>1</v></c><c r="C1" s="2"><v>1</v></c></row>']],
+          [['Liberation Sans', 11], ['Aptos Narrow', 11], ['Calibri', 11.2]], [[0, ''], [1, ''], [2, '']]), 'q.xlsx');
+        check('default fonts give neither classes nor warnings', quietFonts.warnings.length === 0 && Object.keys(strict(quietFonts)[0].cellStyles).length === 0, quietFonts.warnings.join(' | '));
+
+        // Некоректні значення: файл відкривається, зіпсоване відкидається.
+        const badSplits = ['xSplit="-1" ySplit="-5"', 'xSplit="NaN" ySplit="abc"', 'xSplit="1e9" ySplit="500"', 'xSplit="1.5" ySplit="Infinity"', 'xSplit="200" ySplit="3"'];
+        const badBook = await api.importArrayBuffer(makeBook([
+          ...badSplits.map((split, i) => [`Б${i}`, paneXml(`${split} state="frozen"`), '<row r="1"><c r="A1" s="0"><v>1</v></c></row>']),
+          ['Рядки', '', Array.from({ length: 60 }, (_, i) => `<row r="${i + 1}" hidden="1"/>`).join('')],
+          ['Стовпці', '<cols><col min="1" max="16384" width="0" hidden="1"/></cols>', '<row r="0" hidden="1"/><row r="-2" hidden="1"/><row r="x" hidden="1"/><row r="2.5" hidden="1"/><row hidden="1"/><row r="7" hidden="yes"/>'],
+          ['Ширини', '<cols><col min="x" max="3" hidden="1"/><col min="2" max="2" width="abc" hidden="1"/><col min="9" max="4" hidden="1"/><col min="300" max="16384" hidden="1"/></cols>', '']
+        ], [['', 'abc'], ['Arial', -4]], [[0, 'vertical="evil" wrapText="2"'], [1, '']]), 'bad.xlsx');
+        const badSheets = strict(badBook);
+        check('malformed splits are ignored with a warning', badSheets.slice(0, 5).map(sheet => `${sheet.freeze.rows}/${sheet.freeze.cols}`).join() === '0/0,0/0,0/0,0/0,3/0'
+          && badSplits.every((_, i) => badBook.warnings.some(w => w.includes('закріплення') && w.endsWith(`Б${i}`))) && badSheets.slice(0, 5).every(sheet => sheet.rows === 60 && sheet.cols === 30), badBook.warnings.join(' | '));
+        check('fully hidden rows or columns stay visible with a warning', badSheets[5].hiddenRows.length === 0 && badSheets[6].hiddenCols.length === 0 && badSheets[6].hiddenRows.length === 0
+          && badBook.warnings.some(w => w.includes('всіх рядків аркуша Рядки')) && badBook.warnings.some(w => w.includes('всіх стовпців аркуша Стовпці')) && badBook.warnings.length === 7, badBook.warnings.join(' | '));
+        check('malformed column ranges, widths, fonts and alignment are ignored', JSON.stringify([badSheets[7].hiddenCols, badSheets[7].colWidths, badSheets[7].cols]) === '[[1],{"1":64},30]'
+          && Object.keys(badSheets[0].cellStyles).length === 0, JSON.stringify(badSheets[7]));
+
         // Корпус сумісності: файли, створені Microsoft Excel, а не нашим exporter.
         const excelTypes = await api.importArrayBuffer(fixtureBuffers['excel-formulas-types.xlsx'], 'excel-formulas-types.xlsx');
         const typesSheet = excelTypes.payload.sheets[0];

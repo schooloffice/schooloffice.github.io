@@ -49,8 +49,16 @@ function openCellHyperlink(id) {
   return true;
 }
 
-function recalculateAll() {
-  if (typeof refreshFilteredOutRows === 'function') refreshFilteredOutRows();
+// Текст, який показує клітинка. Потрібен і для клітинок поза DOM.
+function cellDisplayText(id) {
+  const tokens = String(cellStyles[id] || '').split(/\s+/).filter(Boolean);
+  const classList = { contains: cls => tokens.includes(cls), [Symbol.iterator]: () => tokens[Symbol.iterator]() };
+  return formatDisplayValue(getCalculatedCellValue(id), { classList });
+}
+
+// layout: false — прокрутка: дані й формат не змінилися, тож висоти рядків ті самі.
+function recalculateAll({ layout = true } = {}) {
+  if (layout) updateFilteredRows(); // до обчислення: SUBTOTAL пропускає сховані рядки
   for (let r = 1; r <= ROWS; r++) {
     for (let c = 0; c < COL_COUNT; c++) {
       const id = getCellId(c, r);
@@ -99,15 +107,19 @@ function recalculateAll() {
   }
 
   applyConditionalFormatting();
-  if (typeof applyRowFilter === 'function') applyRowFilter();
+  if (layout) applyRowFilter();
+  if (layout) syncGridLayout();
+  else layoutRenderedCells();
 
   const fb = document.getElementById('formulaBar');
   if (fb && activeId) fb.value = cellData[activeId] || '';
   updateSelectionStats();
   renderSheetCharts();
+  window.TablesFind?.paint();
 }
 
 window.TablesCalculation = {
+  cellDisplayText,
   getCalculatedCellValue,
   hyperlinkOfCell,
   openCellHyperlink,
