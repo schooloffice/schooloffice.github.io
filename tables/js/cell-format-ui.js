@@ -81,7 +81,7 @@ function getSelectionStats() {
       let num = NaN;
       if (trimmed.startsWith('=')) {
         try {
-          num = Number(evaluateFormula(trimmed.substring(1)));
+          num = Number(evaluateFormula(trimmed.substring(1), { col: c, row: r }));
         } catch (_) {
           num = NaN;
         }

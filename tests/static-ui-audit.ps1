@@ -677,6 +677,7 @@ $runtimeFiles = @(
   'tables/js/core.js',
   'tables/js/formula-engine.js',
   'tables/js/formula-functions.js',
+  'tables/js/formula-help.js',
   'tables/js/formula-parser.js',
   'tables/js/formula-references.js',
   'tables/js/model.js',

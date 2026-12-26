@@ -25,12 +25,36 @@ function getCellValueByIndex(col, row) {
   const s = String(raw);
   if (s.startsWith('=')) {
     // Вкладена формула: рахуємо через спільний рушій (calcDepth ловить цикли).
-    return evaluateFormula(s.substring(1));
+    return rememberForExport('value', data, `${col},${row}`, () => evaluateFormula(s.substring(1), { col, row }, true));
   }
 
   const norm = normalizeNumberText(s);
   if (norm !== '' && Number.isFinite(Number(norm))) return Number(norm);
   return s; // текст
+}
+
+// Значення діапазону для SUBTOTAL: без рядків, схованих фільтром, і без клітинок, де вже є
+// SUBTOTAL (інакше проміжні підсумки порахувалися б двічі).
+function subtotalRangeValues(startCol, startRow, endCol, endRow, skipErrors) {
+  const ctx = currentEvalContext();
+  const hidden = ctx.data === cellData && typeof filteredOutRows !== 'undefined' ? filteredOutRows : null;
+  const out = [];
+  for (let r = Math.min(startRow, endRow); r <= Math.max(startRow, endRow); r++) {
+    if (hidden?.has(r)) continue;
+    for (let c = Math.min(startCol, endCol); c <= Math.max(startCol, endCol); c++) {
+      const raw = String(ctx.data[indexToCol(c) + r] ?? '');
+      if (raw.startsWith('=') && /\bSUBTOTAL\s*\(/i.test(raw.replace(/"[^"]*"/g, ''))) continue;
+      const depth = calcDepth;
+      try {
+        out.push(getCellValueByIndex(c, r));
+      } catch (error) {
+        if (!skipErrors || error?.message === FORMULA_ERRORS.CIRC) throw error;
+        calcDepth = depth;
+        out.push(error.message);
+      }
+    }
+  }
+  return out;
 }
 
 // Розгортає діапазон у плоский масив значень клітинок.

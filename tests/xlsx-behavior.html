@@ -85,6 +85,72 @@
         check('PMT caches the Excel-compatible number', !!pmtCache && Math.abs(Number(pmtCache[1]) + 299.70897104665477) < 1e-9 && !/ t="/.test(cellXml('B10')), cellXml('B10'));
         check('PMT with too few arguments keeps no cached value', cellXml('B11').includes('<f>PMT(C1/12,C2)</f>') && !cellXml('B11').includes('<v>'), cellXml('B11'));
 
+        // Пакет Б2: формули переживають XLSX і .arttab, нові назви мають префікс _xlfn.
+        {
+          const formulas = {
+            A5: '=STDEV.S(A1:A4)', A6: '=STDEV(A1:A4)', A7: '=MODE.SNGL(A1:A4)', A8: '=DAYS(46351,46300)', A9: '=NETWORKDAYS(46300,46351)',
+            A10: '=SUM(OFFSET(A1,0,0,2,1))', A11: '=INDIRECT("A"&2)', A12: '=HYPERLINK("https://example.com/?a=1&b=2","Сайт")', A13: '=ROMAN(499)', A14: '=ISEVEN(A2)',
+            A15: '=QUARTILE.INC(A1:A4;1)', A16: '=2^3^2', A17: '=SUBTOTAL(9,A1:A4)', A18: '=ROW()', A19: '=HYPERLINK("javascript:alert(1)","x")'
+          };
+          const b2 = { type: 'art-tables-workbook', version: 5, name: 'Б2', activeSheet: 0,
+            sheets: [{ name: 'Дані', rows: 60, cols: 30, colWidths: {}, condRules: [], cellStyles: {}, cellData: { A1: '1.5', A2: '2', A3: '2', A4: '9', ...formulas } }] };
+          const b2Buffer = api.exportArrayBuffer(b2);
+          const b2Xml = new TextDecoder().decode(new Uint8Array(b2Buffer));
+          const b2Cell = ref => (b2Xml.match(new RegExp(`<c r="${ref}"[^>]*>(?:(?!</c>).)*</c>`)) || [''])[0];
+          check('Excel 2010+ names get the _xlfn. prefix', ['_xlfn.STDEV.S(', '_xlfn.MODE.SNGL(', '_xlfn.DAYS(', '_xlfn.QUARTILE.INC('].every(name => b2Xml.includes(`<f>${name}`)));
+          check('classic names stay plain', !/_xlfn\.(?:STDEV\(|NETWORKDAYS|SUBTOTAL)/.test(b2Xml) && b2Cell('A9').includes('<f>NETWORKDAYS('), b2Cell('A9'));
+          check('semicolons become commas in the file', b2Cell('A15').includes('QUARTILE.INC(A1:A4,1)'), b2Cell('A15'));
+          check('new functions cache typed values', b2Cell('A10').includes('<v>3.5</v>') && / t="str"/.test(b2Cell('A13')) && / t="b"/.test(b2Cell('A14')) && b2Cell('A16').includes('<v>64</v>'));
+          check('ROW() without a known cell has no cached value', !b2Cell('A18').includes('<v>'), b2Cell('A18'));
+          const b2Back = (await api.importArrayBuffer(b2Buffer, 'b2.xlsx')).payload.sheets[0].cellData;
+          // Excel розділяє аргументи комою, тож «;» у файлі стає «,».
+          check('new formulas survive XLSX', Object.entries(formulas).every(([ref, formula]) => b2Back[ref] === formula.replace(/;/g, ',')),
+            Object.entries(formulas).filter(([ref, formula]) => b2Back[ref] !== formula.replace(/;/g, ',')).map(([ref]) => `${ref} ${b2Back[ref]}`).join(' | '));
+
+          const w = frame.contentWindow;
+          // Редактор вмикає обробники після асинхронного читання чернетки.
+          for (let i = 0; i < 200 && !w.TablesCellContextMenu; i++) await new Promise(resolve => setTimeout(resolve, 50));
+          const fileCopy = w.TablesWorkbookFile.validateWorkbookPayload(JSON.parse(JSON.stringify(b2)));
+          check('new formulas survive .arttab', Object.entries(formulas).every(([ref, formula]) => fileCopy.sheets[0].cellData[ref] === formula));
+
+          w.TablesWorkbookFile.applyWorkbookPayload(b2);
+          const input = ref => w.document.querySelector(`td[data-id="${ref}"] .cell-input`);
+          check('cells show the results', input('A16')?.value === '64' && input('A13')?.value === 'CDXCIX' && input('A18')?.value === '18' && input('A12')?.value === 'Сайт',
+            ['A16', 'A13', 'A18', 'A12'].map(ref => input(ref)?.value).join(' '));
+
+          // HYPERLINK відкривається лише Ctrl+клацанням і лише за безпечною адресою.
+          const opened = [];
+          const originalOpen = w.open;
+          w.open = (...args) => { opened.push(args); return null; };
+          const click = (ref, ctrlKey) => input(ref).dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey }));
+          click('A12', false);
+          click('A19', true);
+          click('A16', true);
+          check('plain click and unsafe addresses open nothing', opened.length === 0, JSON.stringify(opened));
+          click('A12', true);
+          w.open = originalOpen;
+          check('Ctrl+click opens a safe address without an opener', opened.length === 1 && opened[0][0] === 'https://example.com/?a=1&b=2' && /noopener/.test(opened[0][2]), JSON.stringify(opened));
+          check('unsafe link explains itself', /http, https/.test(input('A19').closest('td').title), input('A19').closest('td').title);
+
+          // SUBTOTAL не рахує рядків, схованих фільтром, а після зняття фільтра рахує знову.
+          w.TablesFilter.openFilterModal();
+          w.document.getElementById('filterOp').value = 'gt';
+          w.document.getElementById('filterV1').value = '1.9';
+          w.document.getElementById('filterApplyBtn').click();
+          check('SUBTOTAL skips filtered rows', input('A17')?.value === '13', input('A17')?.value);
+          w.TablesFilter.clearRowFilter();
+          check('SUBTOTAL recalculates when the filter is cleared', input('A17')?.value === '14.5', input('A17')?.value);
+
+          // Довідка функцій: відкривається з меню, шукає й показує опис.
+          w.document.querySelector('[data-action="functions"]').click();
+          const search = w.document.getElementById('functionHelpSearch');
+          search.value = 'stdev';
+          search.dispatchEvent(new w.Event('input', { bubbles: true }));
+          check('function help opens and searches', w.document.getElementById('functionHelpModal').classList.contains('active')
+            && w.document.querySelector('#functionHelpList strong')?.textContent.startsWith('STDEV('), w.document.getElementById('functionHelpCount').textContent);
+          w.closeModal('functionHelpModal');
+        }
+
         // Формати чисел: експорт → імпорт повертає ті самі формати й значення.
         const formatCases = [
           ['A1', '1234.5', 'style-nf-num-2-t'], ['A2', '0.256', 'style-nf-pct-1'], ['A3', '1234.5', 'style-nf-cur-2-uah'],

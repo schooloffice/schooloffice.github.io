@@ -131,6 +131,7 @@
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="help" role="menuitem" aria-haspopup="true" aria-expanded="false">Допомога</button>
       <div class="menu-dropdown" data-menu="help" role="menu">
+        <button class="menu-item" data-action="functions"><span><i class="oi oi-sigma"></i> Довідка функцій…</span></button>
         <button class="menu-item" data-action="shortcuts"><span><i class="oi oi-keyboard"></i> Клавіатурні скорочення</span></button>
         <button class="menu-item" data-action="about"><span><i class="oi oi-info"></i> Про ПЛЮС Таблиці</span></button>
       </div>
@@ -351,6 +352,22 @@
     </div>
   </div>
 
+  <div id="functionHelpModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="functionHelpTitle">
+    <div class="modal-content cond-modal">
+      <h3 id="functionHelpTitle" class="modal-title">Довідка функцій</h3>
+      <p class="modal-text">Аргументи можна розділяти крапкою з комою або комою. У квадратних дужках — необов'язкові аргументи.</p>
+      <div class="cond-form">
+        <label class="cond-label" for="functionHelpSearch">Пошук</label>
+        <input id="functionHelpSearch" type="search" class="cond-select named-range-input" placeholder="назва або слово з опису" autocomplete="off">
+      </div>
+      <p id="functionHelpCount" class="named-range-hint" aria-live="polite"></p>
+      <ul class="cond-rule-list" id="functionHelpList" tabindex="0" aria-label="Перелік функцій"></ul>
+      <div class="modal-actions">
+        <button data-close-modal="functionHelpModal" class="modal-primary-btn">Закрити</button>
+      </div>
+    </div>
+  </div>
+
   <div id="cellFormatModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cellFormatTitle">
     <div class="modal-content cell-format-modal">
       <h3 id="cellFormatTitle" class="modal-title">Формат клітинок</h3>
@@ -484,6 +501,7 @@
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" data-context-action="merge-toggle"><span><i class="oi oi-table-cells-merge" aria-hidden="true"></i> Об'єднати клітинки</span></button>
     <button class="menu-item" data-context-action="unmerge-cells"><span><i class="oi oi-table" aria-hidden="true"></i> Роз'єднати клітинки</span></button>
+    <button class="menu-item" data-context-action="open-hyperlink" hidden><span><i class="oi oi-link" aria-hidden="true"></i> Відкрити посилання</span><span class="shortcut">Ctrl+клац</span></button>
     <button class="menu-item" data-context-action="cell-format"><span><i class="oi oi-hash" aria-hidden="true"></i> Формат клітинок…</span><span class="shortcut">Ctrl+1</span></button>
     <button class="menu-item" data-context-action="sort-asc"><span><i class="oi oi-arrow-down-a-z" aria-hidden="true"></i> Сортувати A→Я / 1→9</span></button>
     <button class="menu-item" data-context-action="sort-desc"><span><i class="oi oi-arrow-down-z-a" aria-hidden="true"></i> Сортувати Я→A / 9→1</span></button>
@@ -505,6 +523,7 @@
   <script src="js/state.js"></script>
   <script src="js/column-sizing.js"></script>
   <script src="js/formula-bar.js"></script>
+  <script src="js/formula-help.js"></script>
   <script src="js/grid-viewport.js"></script>
   <script src="js/grid.js"></script>
   <script src="js/clipboard.js"></script>

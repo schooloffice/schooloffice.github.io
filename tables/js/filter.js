@@ -7,6 +7,7 @@
 
 const FILTER_OPS_NEEDS2 = { between: true };
 let filterWired = false;
+let filteredOutRows = new Set(); // рядки, сховані фільтром: їх не рахує SUBTOTAL
 
 function filterMatches(spec, raw) {
   const s = String(raw ?? '').trim();
@@ -37,10 +38,20 @@ function filterCellValue(col, row) {
   if (raw === undefined || raw === null || String(raw).trim() === '') return '';
   const s = String(raw);
   if (s.startsWith('=')) {
-    try { calcDepth = 0; return evaluateFormula(s.substring(1)); }
+    try { calcDepth = 0; return evaluateFormula(s.substring(1), { col, row }); }
     catch (_) { return ''; }
   }
   return raw;
+}
+
+// Оновлює перелік схованих рядків. Рушій читає його під час перерахунку, тож recalculateAll
+// викликає це до обчислення формул.
+function refreshFilteredOutRows() {
+  filteredOutRows = new Set();
+  if (!rowFilter) return;
+  const hidden = new Set();
+  for (let r = 1; r <= ROWS; r++) if (!filterMatches(rowFilter, filterCellValue(rowFilter.col, r))) hidden.add(r);
+  filteredOutRows = hidden;
 }
 
 function applyRowFilter() {
@@ -49,13 +60,13 @@ function applyRowFilter() {
     const tr = rowEls[r];
     if (!tr) continue;
     if (!rowFilter) { tr.style.display = ''; continue; }
-    tr.style.display = filterMatches(rowFilter, filterCellValue(rowFilter.col, r)) ? '' : 'none';
+    tr.style.display = filteredOutRows.has(r) ? 'none' : '';
   }
 }
 
 function clearRowFilter() {
   rowFilter = null;
-  applyRowFilter();
+  recalculateAll(); // показує рядки й перераховує SUBTOTAL
   announce('Фільтр знято');
 }
 
@@ -90,7 +101,7 @@ function onApplyFilter() {
   }
 
   rowFilter = { col: active.c, op, v1, v2 };
-  applyRowFilter();
+  recalculateAll(); // ховає рядки й перераховує SUBTOTAL
   showFilterError('');
   closeModal('filterModal');
   announce('Фільтр застосовано до стовпця ' + COLS[active.c]);
@@ -118,6 +129,7 @@ function openFilterModal() {
 
 window.TablesFilter = {
   applyRowFilter,
+  refreshFilteredOutRows,
   clearRowFilter,
   filterMatches,
   openFilterModal
