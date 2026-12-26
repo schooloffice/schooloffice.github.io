@@ -1956,7 +1956,9 @@ const ArtEditor = (() => {
       if (layout.columns > 1) return false;
       const content = document.createRange();
       content.selectNodeContents(item.cell);
-      return content.getBoundingClientRect().bottom <= rows[index].getBoundingClientRect().top + 1;
+      const box = content.getBoundingClientRect();
+      // Порожнє продовження не має розмірів: його нульові координати — не місце на аркуші.
+      return !box.height || box.bottom <= rows[index].getBoundingClientRect().top + 1;
     });
     const wanted = Math.max(first + 1, over);
     for (let index = wanted; index > first; index -= 1) if (allowed(index)) return { rows, header, index };

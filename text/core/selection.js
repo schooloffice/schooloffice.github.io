@@ -157,6 +157,9 @@ const ArtSelection = (() => {
     normalizeEditor(editor);
   }
 
+  // У відкритих файлах трапляються обидва теги того самого накреслення (див. queryState).
+  const SAME_TAGS = { strong: ['strong', 'b'], em: ['em', 'i'], s: ['s', 'strike'] };
+
   function toggleInlineTag(editor, tagName) {
     const range = getRange(editor);
     if (!range) return false;
@@ -164,7 +167,7 @@ const ArtSelection = (() => {
     const existing = _closestFormattingAncestor(
       editor,
       range.startContainer,
-      el => el.tagName?.toLowerCase() === tagName
+      el => (SAME_TAGS[tagName] || [tagName]).includes(el.tagName?.toLowerCase())
     );
 
     if (existing && (range.collapsed || existing.contains(range.commonAncestorContainer))) {

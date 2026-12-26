@@ -407,6 +407,7 @@
       const long = (rows, extra = '') => `<p>до</p><table><tbody><tr><th>Клас</th><th>Учень</th><th>Бал</th></tr>${Array.from({ length: rows }, (_, r) => `<tr><td>k${r + 1};</td><td>u${r + 1};</td><td>b${r + 1};</td></tr>`).join('')}</tbody></table>${extra}<p>кінець</p>`;
       const pagesOf = () => [...editor.querySelectorAll('.page-content')];
       const fits = () => pagesOf().every(content => content.scrollHeight <= content.clientHeight + 1) && !editor.querySelector('[data-art-oversize]');
+      const overfull = () => pagesOf().map((content, index) => `${index}:${content.scrollHeight}/${content.clientHeight}${content.hasAttribute('data-art-oversize') ? '!' : ''} rows ${content.querySelectorAll('tr').length}`).join(' ');
       const settled = async () => { await wait(300); await waitFor(() => { const count = pagesOf().length; return count === pagesOf().length; }, 'layout'); await wait(200); };
       const whole = rows => {
         const box = parse(html());
@@ -442,7 +443,7 @@
       table.placeCaret(later);
       await step('insert row on a later sheet', async () => { await run('row-below'); await settled(); });
       await settled();
-      check('the tall cell grows with the new row', [whole(72), parse(html()).querySelector('[rowspan]').rowSpan, fits()], [true, 71, true]);
+      check('the tall cell grows with the new row', [whole(72), parse(html()).querySelector('[rowspan]').rowSpan, fits() || overfull()], [true, 71, true]);
       table.placeCaret(cell('7-А'));
       await step('split a tall cell', async () => { await run('cells-split'); await settled(); });
       await settled();
