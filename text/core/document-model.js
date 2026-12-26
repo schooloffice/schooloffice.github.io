@@ -7,7 +7,8 @@
 // незалежно від того, як документ зараз розкладено по аркушах. Виділення зберігається
 // як логічні якорі — шлях від кореня цього потоку, а не від сторінкового DOM.
 const ArtDocumentModel = (() => {
-  const LAYOUT_ATTRIBUTES = ['data-art-split', 'data-art-flow-tail', 'data-art-continued', 'data-art-oversize', 'data-art-table-part', 'data-art-toc-stale', 'data-art-wide-indent'];
+  const LAYOUT_ATTRIBUTES = ['data-art-split', 'data-art-flow-tail', 'data-art-continued', 'data-art-oversize', 'data-art-table-part', 'data-art-toc-stale', 'data-art-wide-indent',
+    'data-art-cell-selected', 'data-art-table-active', 'data-art-table-cells', 'data-art-cell-cut'];
   const TEXT_BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE']);
   const LIST_BLOCKS = new Set(['UL', 'OL']);
   const MAX_ANCHOR_DEPTH = 64;
@@ -134,15 +135,13 @@ const ArtDocumentModel = (() => {
     }
   }
 
-  function _logicalHeaderRow(table) {
-    let first = table;
-    while (first?.getAttribute('data-art-table-part') === 'continued' && first.previousElementSibling?.tagName === 'TABLE') {
+  function _originalRow(repeated) {
+    let first = repeated.closest('table');
+    const index = [...first.rows].indexOf(repeated);
+    while (first.getAttribute('data-art-table-part') === 'continued' && first.previousElementSibling?.tagName === 'TABLE') {
       first = first.previousElementSibling;
     }
-    const head = first?.tHead?.rows?.[0];
-    if (head) return head;
-    const firstRow = (first?.tBodies?.[0] || first)?.rows?.[0];
-    return firstRow?.querySelector('th') ? firstRow : null;
+    return first.rows[index];
   }
 
   // Каретка в повтореному заголовку продовження таблиці — це справжній рядок заголовка.
@@ -153,7 +152,7 @@ const ArtDocumentModel = (() => {
       const repeated = at?.closest?.('tr[data-art-table-repeat]');
       if (!repeated) return;
       const cell = at.closest('th,td');
-      const original = _logicalHeaderRow(repeated.closest('table'))?.cells?.[cell ? cell.cellIndex : 0];
+      const original = _originalRow(repeated)?.cells?.[cell ? cell.cellIndex : 0];
       points[index] = original ? { parent: original, ref: original.firstChild } : null;
     });
   }
@@ -163,14 +162,17 @@ const ArtDocumentModel = (() => {
     while (node) {
       const next = node.nextElementSibling;
       if (node.tagName === 'TABLE' && next?.tagName === 'TABLE' && next.getAttribute('data-art-table-part') === 'continued') {
-        const body = node.tBodies[0] || node;
+        const body = node.tBodies[node.tBodies.length - 1] || node;
         const nextBody = next.tBodies[0];
+        const firstRow = nextBody?.rows[0];
         if (nextBody) _appendChildren(points, body, nextBody);
         _removeNode(points, next, { parent: body, ref: null });
+        ArtTable.healRowSpans(node, firstRow, (cell, owner) => _removeNode(points, cell, { parent: owner, ref: null }));
         continue;
       }
       node = next;
     }
+    container.querySelectorAll(`[${ArtTable.CONTINUED}]`).forEach(ArtTable.release);
   }
 
   // Переносна форма для файлу й чернетки: блок зображення стає <img> зі стилями розміру

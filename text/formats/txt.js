@@ -28,7 +28,8 @@ const ArtTxt = (() => {
   const TXT_BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE', 'LI', 'FIGURE']);
 
   // Рядки контейнера: кожен блок — окремий рядок (порожній блок — порожній рядок), <br> —
-  // перенос рядка, пункти списку — окремі рядки, рядок таблиці — клітинки через табуляцію.
+  // перенос рядка, пункти списку — окремі рядки, рядок таблиці — клітинки через табуляцію (місця, які поглинула
+  // об’єднана клітинка, порожні).
   // Горизонтальна лінія й розрив сторінки в TXT не пишуться. Табуляція всередині абзацу
   // (між назвою й номером пункту змісту) лишається.
   function _blockLines(container) {
@@ -51,9 +52,7 @@ const ArtTxt = (() => {
         flush();
       } else if (tag === 'TABLE') {
         flush();
-        node.querySelectorAll('tr').forEach(row => {
-          lines.push([...row.cells].map(cell => _blockLines(cell).join(' ').trim()).join('\t'));
-        });
+        ArtTable.textRows(node, cell => _blockLines(cell).join(' ').trim()).forEach(cells => lines.push(cells.join('\t')));
       } else if (tag === 'UL' || tag === 'OL') {
         flush();
         lines.push(..._blockLines(node));

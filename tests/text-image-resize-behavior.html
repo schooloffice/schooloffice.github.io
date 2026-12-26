@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Text image resize smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="textFrame" src="../text/index.html" title="ПЛЮС Текст"></iframe>
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('textFrame');
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await pause(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => {
+      checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+    };
+
+    async function run() {
+      await waitFor(() => frame.contentWindow.art?.editor && frame.contentDocument.querySelector('#editor .page-content'), 'Text boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const editor = doc.getElementById('editor');
+      const { history, editor: artEditor, formats } = win.art;
+      // Крок історії записується в requestAnimationFrame: на зайнятому комп'ютері самої паузи замало.
+      const wait = async ms => { await pause(ms); await new Promise(done => win.requestAnimationFrame(() => win.requestAnimationFrame(done))); };
+      const byId = id => doc.getElementById(id);
+      const page = () => editor.querySelector('.page-content');
+      const html = () => artEditor.getExportHTML().replace(/\u200b/g, '');
+      const parse = source => { const box = doc.createElement('div'); box.innerHTML = source; return box; };
+      const block = (index, root = parse(html())) => root.querySelectorAll('p,h1,h2,h3,h4,blockquote,li')[index];
+      const set = async source => {
+        [...editor.querySelectorAll('.page')].slice(1).forEach(sheet => sheet.remove());
+        page().innerHTML = source;
+        editor.dispatchEvent(new win.Event('input', { bubbles: true }));
+        await wait(80);
+        history.pushNow();
+      };
+      const textNode = text => {
+        const walker = doc.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) if (walker.currentNode.data.includes(text)) return walker.currentNode;
+        throw new Error(`No text «${text}»`);
+      };
+      // select('Абв', 1) — курсор; select('Абв', 0, 'где', 3) — від початку «Абв» до «где» + 3.
+      const select = async (from, start, to = from, end = start) => {
+        editor.focus();
+        const range = doc.createRange();
+        const point = (item, offset) => (typeof item === 'string' ? [textNode(item), textNode(item).data.indexOf(item) + offset] : [item, offset]);
+        range.setStart(...point(from, start));
+        range.setEnd(...point(to, end));
+        win.getSelection().removeAllRanges();
+        win.getSelection().addRange(range);
+        doc.dispatchEvent(new win.Event('selectionchange'));
+        await wait(30);
+      };
+      // Давня вада: легкий дотик до маркера зменшував зображення, показане меншим, ніж воно в документі.
+      const canvas = doc.createElement('canvas');
+      canvas.width = 600;
+      canvas.height = 300;
+      const source = `<p>текст</p><p><img src="${canvas.toDataURL()}" style="width:420px"></p><p>кінець</p>`;
+      const widthOf = () => parse(html()).querySelector('img').style.width;
+      const drag = async (dx, { dir = 'se', end = 'pointerup', id = 5 } = {}) => {
+        editor.querySelector('.art-image-block').click();
+        const handle = editor.querySelector(`.art-image-handle[data-dir="${dir}"]`);
+        const box = handle.getBoundingClientRect();
+        const send = (target, type, x) => target.dispatchEvent(new win.PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: box.top, bubbles: true, cancelable: true }));
+        send(handle, 'pointerdown', box.left);
+        if (dx !== null) send(doc, 'pointermove', box.left + dx);
+        send(doc, end, box.left + (dx || 0));
+        await wait(80);
+      };
+
+      artEditor.setView('page');
+      artEditor.setZoom(75);
+      await set(source);
+      check('the picture starts at its own width', widthOf(), '420px');
+      const count = history.getStats().entries;
+      await drag(1);
+      check('a light touch at 75% keeps the size', widthOf(), '420px');
+      await drag(null);
+      check('a touch without movement keeps the size', widthOf(), '420px');
+      check('a light touch is not a history step', history.getStats().entries, count);
+      await drag(-75);
+      check('a drag at 75% follows the finger', widthOf(), '320px');
+      history.undo();
+      await wait(80);
+      check('undo returns the size', widthOf(), '420px');
+      await drag(-60, { end: 'pointercancel' });
+      check('a cancelled gesture returns the size', widthOf(), '420px');
+
+      artEditor.setZoom(100);
+      frame.style.width = '375px';
+      artEditor.setView('flow');
+      await wait(300);
+      await set(source);
+      const shown = editor.querySelector('.art-image-frame').getBoundingClientRect().width;
+      check('a phone shows the picture smaller', shown < 400);
+      await drag(1);
+      check('a light touch in the flow view keeps the size', widthOf(), '420px');
+      await drag(-shown / 2);
+      check('a drag in the flow view changes the real size in proportion', widthOf(), '210px');
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = [...checks].sort((a, b) => a.ok - b.ok).map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.textImageResize = 'passed';
+    }).catch(error => {
+      document.body.dataset.textImageResize = 'failed';
+      const failed = checks.filter(item => !item.ok).map(item => `FAIL ${item.label} — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`);
+      result.textContent = `ERROR ${error.message}\n${failed.join('\n')}\n(passed ${checks.length - failed.length}, last: ${checks[checks.length - 1]?.label})`;
+    });
+  </script>
+</body>
+</html>

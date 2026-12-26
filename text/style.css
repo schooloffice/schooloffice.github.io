@@ -362,6 +362,58 @@ body {
 
 
 
+/* Вікно «Межі й заливка» */
+.table-line-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem 1rem;
+  width: 100%;
+}
+
+.table-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.table-swatch {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+}
+
+.table-swatch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.table-swatch span {
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgba(15, 23, 42, .18);
+  border-radius: 999px;
+  background: var(--swatch);
+}
+
+.table-swatch input:checked + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.table-swatch input:focus-visible + span {
+  outline: 3px solid var(--accent-d);
+  outline-offset: 2px;
+}
+
 /* ── Лінійка полів ─────────────────────────────────────────────────────── */
 .ruler {
   position: relative;
@@ -934,6 +986,13 @@ body {
   max-width: 100%;
 }
 
+/* Заливка — частина документа, тож має бути й на папері без «Фонової графіки» у вікні друку. */
+.page-content th,
+.page-content td {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
 .art-image-block {
   display: block;
   width: fit-content;
@@ -1021,6 +1080,7 @@ body {
   position: absolute;
   opacity: 0;
   pointer-events: none;
+  touch-action: none;
 }
 
 .art-sel-marker {
@@ -1668,6 +1728,12 @@ body {
     column-fill: balance;
   }
 
+  /* Відступ під останнім блоком на екрані ховається за краєм області тексту, а на папері не вміщався б
+     і давав зайву порожню сторінку. */
+  .page-content > :last-child {
+    margin-bottom: 0 !important;
+  }
+
   .page:last-child {
     page-break-after: avoid;
     break-after: avoid;
@@ -1699,7 +1765,8 @@ body {
     height: auto;
   }
 
-  .art-image-handle {
+  .art-image-handle,
+  .art-cell-handle {
     display: none !important;
   }
 }
@@ -1874,6 +1941,44 @@ body {
   .pages-wrap[data-view="flow"] [data-art-wide-indent~="first"] {
     text-indent: 0 !important;
   }
+}
+
+/* Виділення клітинок. Браузер виділяє текст підряд, а клітинки — прямокутник, тож звичне
+   підсвічування тексту в таблиці ховаємо, а колір накладаємо поверх заливки клітинки. */
+@media screen {
+  .page-content [data-art-cell-selected] {
+    background-image: linear-gradient(rgba(37, 99, 235, .24), rgba(37, 99, 235, .24));
+  }
+
+  .page-content table[data-art-table-cells] ::selection {
+    background: transparent;
+  }
+
+  /* Таблицю без меж видно, поки в ній стоїть курсор; на папір ці риски не йдуть. */
+  .page-content table[data-art-table-active] :is(td, th):is([style*="border: hidden"], [style*="border-style: hidden"]) {
+    outline: 1px dashed #cbd5e1;
+    outline-offset: -1px;
+  }
+}
+
+.art-cell-handle {
+  position: absolute;
+  z-index: 5;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  touch-action: none;
+  user-select: none;
+}
+
+.art-cell-handle::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .4);
 }
 
 /* Панель і вікно «Абзац» */

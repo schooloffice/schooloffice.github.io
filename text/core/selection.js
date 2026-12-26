@@ -157,6 +157,9 @@ const ArtSelection = (() => {
     normalizeEditor(editor);
   }
 
+  // У відкритих файлах трапляються обидва теги того самого накреслення (див. queryState).
+  const SAME_TAGS = { strong: ['strong', 'b'], em: ['em', 'i'], s: ['s', 'strike'] };
+
   function toggleInlineTag(editor, tagName) {
     const range = getRange(editor);
     if (!range) return false;
@@ -164,7 +167,7 @@ const ArtSelection = (() => {
     const existing = _closestFormattingAncestor(
       editor,
       range.startContainer,
-      el => el.tagName?.toLowerCase() === tagName
+      el => (SAME_TAGS[tagName] || [tagName]).includes(el.tagName?.toLowerCase())
     );
 
     if (existing && (range.collapsed || existing.contains(range.commonAncestorContainer))) {
@@ -305,8 +308,53 @@ const ArtSelection = (() => {
     return true;
   }
 
+  // ── Блоки в клітинці ──
+  const elementOf = node => (node?.nodeType === 1 ? node : node?.parentElement);
+  // Блок, який змінюють у клітинці, не може бути вищим за неї: інакше команда замінила б усю таблицю.
+  const CELL_TEXT = 'p,div,h1,h2,h3,h4,blockquote';
+
+  // Голий текст клітинки навколо node — у власний абзац.
+  function _wrapLoose(cell, node) {
+    let first = node;
+    while (first.previousSibling && !_isBlock(first.previousSibling)) first = first.previousSibling;
+    const p = document.createElement('p');
+    p.style.margin = '0pt 0px';
+    if (cell.style.textAlign) p.style.textAlign = cell.style.textAlign;
+    first.before(p);
+    while (p.nextSibling && !_isBlock(p.nextSibling)) p.append(p.nextSibling);
+    return p;
+  }
+
+  // Усі текстові блоки клітинки; голий текст отримує власний абзац.
+  function cellBlocks(cell) {
+    if (!cell.childNodes.length) cell.append(document.createElement('br'));
+    const single = ![...cell.children].some(_isBlock);
+    [...cell.childNodes].forEach(node => {
+      if (node.parentNode !== cell || _isBlock(node)) return;
+      if (single || node.textContent.trim()) _wrapLoose(cell, node);
+    });
+    return [...cell.children].filter(node => node.matches(CELL_TEXT));
+  }
+
+  // undefined — курсор поза клітинкою; null — у клітинці немає блока, який можна змінити.
+  function _blockInCell(editor) {
+    const range = getRange(editor);
+    const node = range?.startContainer;
+    let at = node?.nodeType === 1 ? node : node?.parentElement;
+    const cell = at?.closest('td,th');
+    if (!cell || !editor.contains(cell)) return undefined;
+    for (; at !== cell; at = at.parentElement) if (_isBlock(at)) return at;
+    if (!cell.childNodes.length) cell.append(document.createElement('br'));
+    let child = node;
+    if (node === cell) child = cell.childNodes[Math.min(range.startOffset, cell.childNodes.length - 1)];
+    else while (child.parentNode !== cell) child = child.parentNode;
+    if (_isBlock(child)) return child.matches(CELL_TEXT) ? child : null;
+    return _wrapLoose(cell, child);
+  }
+
   function setBlockTag(editor, tagName) {
-    const block = getCurrentBlock(editor);
+    const own = _blockInCell(editor);
+    const block = own === undefined ? getCurrentBlock(editor) : own;
     if (!block) return false;
     const page = getActivePageContent(editor);
     if (!page || block === page) return false;
@@ -333,7 +381,8 @@ const ArtSelection = (() => {
 
   function indent(editor, delta = 24) {
     if (ArtLists.shift(editor, true) || ArtFormat.shiftIndent(editor, delta)) return true;
-    const block = getCurrentBlock(editor);
+    const own = _blockInCell(editor);
+    const block = own === undefined ? getCurrentBlock(editor) : own;
     const page = getActivePageContent(editor);
     if (!block || !page || block === page) return false;
     const current = parseInt(block.style.marginLeft || '0', 10) || 0;
@@ -343,6 +392,8 @@ const ArtSelection = (() => {
 
   function outdent(editor, delta = 24) {
     if (ArtLists.shift(editor, false) || ArtFormat.shiftIndent(editor, -delta)) return true;
+    // Голий текст клітинки відступу не має.
+    if (elementOf(getRange(editor)?.startContainer)?.closest('td,th')) return false;
     const block = getCurrentBlock(editor);
     const page = getActivePageContent(editor);
     if (!block || !page || block === page) return false;
@@ -807,7 +858,7 @@ const ArtSelection = (() => {
     insertNode, insertBlockNode, insertHTML, insertText, insertParagraphAfter,
     toggleInlineTag, applyInlineStyle, clearInlineStyle, insertImage,
     wrapInLink, unwrap: _unwrap, placeCaretAfter: _placeCaretAfter, crossesBlocks: _rangeCrossesBlocks,
-    setBlockTag, setAlignment, indent, outdent, insertHorizontalRule,
+    setBlockTag, cellBlocks, setAlignment, indent, outdent, insertHorizontalRule,
     copy, cut, pastePlainText, queryState, getCurrentBlock, normalizeEditor, getRange
   };
 })();

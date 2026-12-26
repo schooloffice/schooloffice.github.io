@@ -783,7 +783,7 @@ const ArtRtf = (() => {
       const words = text ? _charFormat(cell, context) : '';
       return words ? `{${words} ${text}}` : text;
     };
-    return [...table.rows].map(row => `\\pard${_paragraphRtf('p')} ${[...row.cells].map(cellText).join('\\tab ')}\\par\n`).join('');
+    return ArtTable.textRows(table, cellText).map(cells => `\\pard${_paragraphRtf('p')} ${cells.join('\\tab ')}\\par\n`).join('');
   }
 
   // Чесний перелік того, чого файл .rtf не збереже. Редактор показує його до збереження.
@@ -793,7 +793,11 @@ const ArtRtf = (() => {
     const box = template.content;
     const notes = [];
     if (box.querySelector('img')) notes.push('зображень у файлі не буде');
-    if (box.querySelector('table')) notes.push('таблиці стануть звичайним текстом: кожен рядок — окремий абзац, між клітинками — табуляція');
+    if (box.querySelector('table')) {
+      const styled = [...box.querySelectorAll('td,th')].some(({ colSpan, rowSpan, style }) => colSpan > 1 || rowSpan > 1
+        || style.backgroundColor || ArtTable.SIDES.some(side => style[`border${side}Style`]));
+      notes.push(`таблиці стануть звичайним текстом: кожен рядок — окремий абзац, між клітинками — табуляція${styled ? '; об’єднання, межі й заливка клітинок не зберігаються' : ''}`);
+    }
     if (box.querySelector('[data-art-toc]')) notes.push('зміст стане звичайним текстом: номери сторінок у ньому більше не оновлюватимуться');
     return notes;
   }

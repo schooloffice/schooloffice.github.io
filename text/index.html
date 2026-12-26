@@ -545,6 +545,18 @@
     </button>
 
     <div class="menu-sep" role="separator"></div>
+    <div class="table-context-title" role="presentation">Клітинки</div>
+    <button class="menu-item" type="button" data-context-action="cells-merge" role="menuitem">
+      <span><i class="oi oi-table-cells-merge" aria-hidden="true"></i> Об’єднати</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="cells-split" role="menuitem">
+      <span><i class="oi oi-table" aria-hidden="true"></i> Роз’єднати</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="cells-format" role="menuitem">
+      <span><i class="oi oi-paint-bucket" aria-hidden="true"></i> Межі й заливка…</span>
+    </button>
+
+    <div class="menu-sep" role="separator"></div>
     <div class="table-context-title" role="presentation">Ширина колонки</div>
     <button class="menu-item" type="button" data-context-action="column-narrower" role="menuitem">
       <span><i class="oi oi-fold-horizontal" aria-hidden="true"></i> Зробити вужчою</span>
@@ -558,7 +570,7 @@
 
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item danger" type="button" data-context-action="table-delete" role="menuitem">
-      <span><i class="oi oi-table-cells-merge" aria-hidden="true"></i> Видалити таблицю…</span>
+      <span><i class="oi oi-trash-2" aria-hidden="true"></i> Видалити таблицю…</span>
     </button>
   </div>
 
@@ -743,6 +755,50 @@
       <div class="modal-actions">
         <button class="btn-secondary" type="button" data-close-modal="modalParagraph">Скасувати</button>
         <button class="btn-primary" type="submit" form="paragraphForm" data-paragraph-apply>Застосувати</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Межі й заливка таблиці -->
+  <div id="modalTableFormat" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTableFormatTitle">
+    <div class="modal-box">
+      <div class="modal-title" id="modalTableFormatTitle">
+        <i class="oi oi-paint-bucket" aria-hidden="true"></i>
+        Межі й заливка
+      </div>
+      <form id="tableFormatForm" class="page-setup" novalidate>
+        <label class="page-setup-field">
+          Застосувати до
+          <select name="tableScope" class="tb-select" data-autofocus>
+            <option value="cells">Виділені клітинки</option>
+            <option value="table">Уся таблиця</option>
+          </select>
+        </label>
+        <fieldset class="page-setup-group">
+          <legend>Межі</legend>
+          <label class="page-setup-radio"><input type="radio" name="tableBorders" value="keep" checked> Не змінювати</label>
+          <label class="page-setup-radio"><input type="radio" name="tableBorders" value="all"> Усі</label>
+          <label class="page-setup-radio"><input type="radio" name="tableBorders" value="outer"> Зовнішні</label>
+          <label class="page-setup-radio"><input type="radio" name="tableBorders" value="none"> Без меж</label>
+          <div class="table-line-options">
+            <div class="table-swatches" id="tableLineColors" role="radiogroup" aria-label="Колір меж"></div>
+            <label class="page-setup-field">
+              Товщина
+              <select name="tableLineWidth" id="tableLineWidth" class="tb-select"></select>
+            </label>
+          </div>
+          <p class="page-setup-note">«Зовнішні» змінює лише рамку: лінії всередині лишаються.</p>
+        </fieldset>
+        <fieldset class="page-setup-group">
+          <legend>Заливка</legend>
+          <label class="page-setup-radio"><input type="radio" name="tableFill" value="keep" checked> Не змінювати</label>
+          <label class="page-setup-radio"><input type="radio" name="tableFill" value="none"> Без заливки</label>
+          <div class="table-swatches" id="tableFillColors" role="radiogroup" aria-label="Колір заливки"></div>
+        </fieldset>
+      </form>
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" data-close-modal="modalTableFormat">Скасувати</button>
+        <button class="btn-primary" type="submit" form="tableFormatForm" data-table-format-apply>Застосувати</button>
       </div>
     </div>
   </div>
@@ -984,6 +1040,8 @@
         <kbd>Ctrl+K</kbd><span>Посилання</span>
         <kbd>Tab</kbd><span>Наступна клітинка таблиці; вкладений пункт списку</span>
         <kbd>Shift+Tab</kbd><span>Попередня клітинка таблиці; пункт на рівень вище</span>
+        <kbd>Shift+стрілки</kbd><span>Виділити текст або клітинки таблиці</span>
+        <kbd>Shift+F10</kbd><span>Дії з таблицею</span>
       </div>
       <div class="modal-actions modal-actions-spaced">
         <button class="btn-primary" data-autofocus data-close-modal="modalShortcuts">
@@ -1076,6 +1134,7 @@
   <script src="core/selection.js"></script>
   <script src="core/lists.js"></script>
   <script src="core/format.js"></script>
+  <script src="core/table.js"></script>
   <script src="core/sanitize.js"></script>
   <script src="core/storage.js"></script>
   <script src="formats/txt.js"></script>
@@ -1088,6 +1147,7 @@
   <script src="ui/find.js"></script>
   <script src="ui/insert.js"></script>
   <script src="ui/paragraph.js"></script>
+  <script src="ui/table.js"></script>
   <script src="ui/editor.js"></script>
   <script src="ui/page.js"></script>
   <script src="js/app.js"></script>

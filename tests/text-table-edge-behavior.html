@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Text table edge smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="textFrame" src="../text/index.html" title="ПЛЮС Текст"></iframe>
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('textFrame');
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await pause(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => {
+      checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+    };
+
+    async function run() {
+      await waitFor(() => frame.contentWindow.art?.editor && frame.contentDocument.querySelector('#editor .page-content'), 'Text boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const editor = doc.getElementById('editor');
+      const { history, editor: artEditor, formats } = win.art;
+      // Крок історії записується в requestAnimationFrame: на зайнятому комп'ютері самої паузи замало.
+      const wait = async ms => { await pause(ms); await new Promise(done => win.requestAnimationFrame(() => win.requestAnimationFrame(done))); };
+      const byId = id => doc.getElementById(id);
+      const page = () => editor.querySelector('.page-content');
+      const html = () => artEditor.getExportHTML().replace(/\u200b/g, '');
+      const parse = source => { const box = doc.createElement('div'); box.innerHTML = source; return box; };
+      const block = (index, root = parse(html())) => root.querySelectorAll('p,h1,h2,h3,h4,blockquote,li')[index];
+      const set = async source => {
+        [...editor.querySelectorAll('.page')].slice(1).forEach(sheet => sheet.remove());
+        page().innerHTML = source;
+        editor.dispatchEvent(new win.Event('input', { bubbles: true }));
+        await wait(80);
+        // Історія тримає 80 кроків: кожна перевірка рахує від нуля.
+        history.init(editor);
+      };
+      const textNode = text => {
+        const walker = doc.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) if (walker.currentNode.data.includes(text)) return walker.currentNode;
+        throw new Error(`No text «${text}»`);
+      };
+      // select('Абв', 1) — курсор; select('Абв', 0, 'где', 3) — від початку «Абв» до «где» + 3.
+      const select = async (from, start, to = from, end = start) => {
+        editor.focus();
+        const range = doc.createRange();
+        const point = (item, offset) => (typeof item === 'string' ? [textNode(item), textNode(item).data.indexOf(item) + offset] : [item, offset]);
+        range.setStart(...point(from, start));
+        range.setEnd(...point(to, end));
+        win.getSelection().removeAllRanges();
+        win.getSelection().addRange(range);
+        doc.dispatchEvent(new win.Event('selectionchange'));
+        await wait(30);
+      };
+      const { table, grid, modals } = win.art;
+      const undo = async () => { history.undo(); await wait(90); };
+      const steps = () => history.getStats().entries;
+      const key = async (name, init = {}) => {
+        const event = new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init });
+        editor.dispatchEvent(event);
+        doc.dispatchEvent(new win.Event('selectionchange'));
+        await wait(60);
+        return event.defaultPrevented;
+      };
+      const cell = text => [...editor.querySelectorAll('td,th')].filter(node => !node.closest('[data-art-table-repeat]')).find(node => node.textContent.replace(/\u200b/g, '').startsWith(text));
+      const pick = async (from, to) => {
+        editor.focus();
+        table.select(cell(from), cell(to));
+        await wait(30);
+      };
+      const caretIn = async text => { editor.focus(); table.placeCaret(cell(text)); await wait(30); };
+      const marked = () => [...editor.querySelectorAll('[data-art-cell-selected]')].map(node => node.textContent.replace(/\u200b/g, ''));
+      const run = async action => { const done = table.run(action); await wait(110); return done; };
+      // Один крок історії на команду, а скасування повертає документ точно.
+      const step = async (label, action) => {
+        history.pushNow();
+        const [before, count] = [html(), steps()];
+        await action();
+        const after = html();
+        check(`${label}: one history step`, [after !== before, steps() - count], [true, 1]);
+        await undo();
+        check(`${label}: undo restores the document`, html(), before);
+        history.redo();
+        await wait(90);
+        check(`${label}: redo repeats it`, html(), after);
+      };
+      const shape = (root = parse(html())) => [...root.querySelector('table').rows].map(row => [...row.cells].map(node => {
+        const spans = [node.rowSpan > 1 ? `r${node.rowSpan}` : '', node.colSpan > 1 ? `c${node.colSpan}` : ''].join('');
+        return `${node.textContent}${spans ? `:${spans}` : ''}`;
+      }).join('|'));
+      // Сітка без дірок і накладань: кожна комірка належить рівно одній клітинці.
+      const sound = tableNode => {
+        const taken = [...tableNode.rows].map(() => []);
+        let ok = true;
+        [...tableNode.rows].forEach((row, r) => {
+          let c = 0;
+          if (!row.cells.length) ok = false;
+          [...row.cells].forEach(node => {
+            while (taken[r][c]) c += 1;
+            for (let y = r; y < r + node.rowSpan; y += 1) for (let x = c; x < c + node.colSpan; x += 1) {
+              if (!taken[y] || taken[y][x]) ok = false;
+              else taken[y][x] = true;
+            }
+            c += node.colSpan;
+          });
+        });
+        const width = taken[0].length;
+        return ok && taken.every(row => row.length === width && Array.from(row).every(Boolean));
+      };
+      const simple = (rows, cols, header = false) => `<table><tbody>${Array.from({ length: rows }, (_, r) => `<tr>${Array.from({ length: cols }, (_, c) => {
+        const tag = header && !r ? 'th' : 'td';
+        return `<${tag}>${String.fromCharCode(65 + c)}${r + 1}</${tag}>`;
+      }).join('')}</tr>`).join('')}</tbody></table><p>після</p>`;
+
+      const settled = async () => { await wait(500); };
+      const tall = (rows, make) => `<table><tbody>${Array.from({ length: rows }, (_, r) => `<tr>${make(r)}</tr>`).join('')}</tbody></table><p>після</p>`;
+      const attributes = () => /data-art-cell|contenteditable/.test(html());
+      const heading = async tag => { byId('tbHeading').value = tag; byId('tbHeading').dispatchEvent(new win.Event('change', { bubbles: true })); await wait(110); };
+
+      // ── Стиль абзацу не виходить за клітинку ──
+      await set(simple(2, 2));
+      await pick('A1', 'B1');
+      await run('cells-merge');
+      await heading('h1');
+      check('a heading in a merged cell keeps the table', [shape(), parse(html()).querySelectorAll('td h1').length], [['A1B1:c2', 'A2|B2'], 1]);
+      await heading('h2');
+      check('another heading replaces the first one', [shape(), parse(html()).querySelectorAll('td h2').length, parse(html()).querySelectorAll('td h1').length], [['A1B1:c2', 'A2|B2'], 1, 0]);
+      await set(simple(2, 2));
+      await pick('A1', 'B2');
+      await heading('h1');
+      await heading('h2');
+      check('two headings on selected cells', [shape(), parse(html()).querySelectorAll('td > h2').length], [['A1|B1', 'A2|B2'], 4]);
+      await set('<table><tbody><tr><td><p>a</p><p>b</p></td><td>c<ul><li>d</li></ul></td></tr></tbody></table><p>x</p>');
+      table.select(editor.querySelectorAll('td')[0], editor.querySelectorAll('td')[1]);
+      await step('heading of selected cells', () => heading('h3'));
+      check('every paragraph of a cell becomes a heading, lists stay', [parse(html()).querySelectorAll('h3').length, parse(html()).querySelectorAll('td li').length, shape()], [3, 1, ['ab|cd']]);
+      await set('<table><tbody><tr><td>c<ul><li>d</li></ul></td><td>e</td></tr></tbody></table><p>x</p>');
+      await select('c', 1);
+      await heading('h2');
+      check('loose text next to a list', [parse(html()).querySelector('td h2')?.textContent, shape()], ['c', ['cd|e']]);
+
+      // ── Відступ ──
+      await set(simple(2, 2));
+      await pick('A1', 'B2');
+      doc.querySelector('[data-cmd="indent"]').click();
+      await wait(110);
+      check('indent moves the text of cells, not the table', [parse(html()).querySelector('table').style.marginLeft, [...parse(html()).querySelectorAll('td > p')].map(node => node.style.marginLeft)], ['', ['24px', '24px', '24px', '24px']]);
+      doc.querySelector('[data-cmd="outdent"]').click();
+      await wait(110);
+      check('outdent returns it', [...parse(html()).querySelectorAll('td > p')].map(node => node.style.marginLeft), ['', '', '', '']);
+
+      // ── Списки ──
+      await set('<table><tbody><tr><td><ul><li>a</li></ul></td><td>b</td></tr></tbody></table><p>x</p>');
+      table.select(editor.querySelectorAll('td')[0], editor.querySelectorAll('td')[1]);
+      doc.querySelector('[data-cmd="insertUnorderedList"]').click();
+      await wait(110);
+      check('a mixed selection becomes one kind of list', parse(html()).querySelectorAll('td ul > li').length, 2);
+      doc.querySelector('[data-cmd="insertUnorderedList"]').click();
+      await wait(110);
+      check('the second click removes both lists', [parse(html()).querySelectorAll('li').length, shape()], [0, ['a|b']]);
+
+      // ── Розриви й посилання з виділеними клітинками ──
+      await set(simple(3, 3));
+      await pick('A1', 'B2');
+      artEditor.insertPageBreak();
+      await wait(150);
+      check('a page break does not delete cells', shape(), ['A1|B1|C1', 'A2|B2|C2', 'A3|B3|C3']);
+      check('the page break is added', !!parse(html()).querySelector('hr'));
+      await set('<table><tbody><tr><td><br></td><td><br></td><td>C</td></tr></tbody></table><p>x</p>');
+      table.select(editor.querySelectorAll('td')[0], editor.querySelectorAll('td')[1]);
+      const link = async () => {
+        doc.querySelector('[data-menu-action="insert-link"]').click();
+        await wait(60);
+        byId('linkAddress').value = 'https://itnauka.org';
+        doc.querySelector('[data-link-apply]').click();
+        await wait(110);
+      };
+      await link();
+      check('a link in empty cells keeps the row', [parse(html()).querySelectorAll('td').length, parse(html()).querySelectorAll('td:first-child a').length], [3, 1]);
+      await set(simple(3, 3));
+      await pick('A1', 'B2');
+      await link();
+      check('a link covers only the selected cells', [...parse(html()).querySelectorAll('a')].map(node => node.textContent), ['A1', 'B1', 'A2', 'B2']);
+
+      // ── Введення з екранної клавіатури ──
+      const type = async (inputType, data = null) => {
+        const event = new win.InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true });
+        await key('Unidentified');
+        editor.dispatchEvent(event);
+        await wait(110);
+      };
+      await set(simple(2, 2));
+      await pick('A1', 'B1');
+      await type('deleteContentBackward');
+      check('screen keyboard Backspace clears all selected cells', shape(), ['|', 'A2|B2']);
+      await set(simple(2, 2));
+      await pick('A1', 'B1');
+      await type('insertParagraph');
+      check('screen keyboard Enter keeps the text', [shape(), marked()], [['A1|B1', 'A2|B2'], []]);
+      await pick('A1', 'B1');
+      editor.dispatchEvent(new win.CompositionEvent('compositionstart', { bubbles: true }));
+      check('a composed word goes to the first cell', [marked(), win.getSelection().toString()], [[], 'A1']);
+
+      // ── Потрійне клацання ──
+      await set('<table><tbody><tr><td><p>один</p><p>два</p></td><td>B</td></tr></tbody></table><p>x</p>');
+      await select('два', 0, editor.querySelectorAll('td')[1], 0);
+      editor.querySelector('td').lastElementChild.dispatchEvent(new win.MouseEvent('mouseup', { bubbles: true, detail: 3 }));
+      check('triple click keeps the paragraph only', [marked(), win.getSelection().toString().trim()], [[], 'два']);
+
+      // ── Сусідні об'єднання, що починаються в різних рядках ──
+      const stagger = (r, left, right) => `${r < 1 ? '<td>L0</td>' : r === 1 ? `<td rowspan="${left}">L</td>` : r > left ? `<td>l${r}</td>` : ''}${r ? r >= right ? `<td>m${r}</td>` : '' : `<td rowspan="${right}">M</td>`}<td>X${r}</td>`;
+      const source = tall(70, r => stagger(r, 60, 65));
+      await set(source);
+      await settled();
+      const before = shape(parse(source));
+      check('staggered merges are cut by sheets', editor.querySelectorAll('[data-art-cell-cont]').length > 2);
+      check('and the document keeps them', [JSON.stringify(shape()) === JSON.stringify(before), sound(parse(html()).querySelector('table')), attributes()], [true, true, false]);
+      const lefts = [...editor.querySelectorAll('table[data-art-table-part] tr:first-child')].map(row => [...row.cells].map(node => node.getBoundingClientRect().left));
+      check('continuations stand in the column order', lefts.every(row => row.every((x, index) => !index || x > row[index - 1])));
+
+      await set(`<table><tbody>${Array.from({ length: 5 }, (_, r) => `<tr>${stagger(r, 3, 3)}</tr>`).join('')}</tbody></table><p>x</p>`);
+      await pick('X0', 'X1');
+      await step('delete rows under staggered merges', () => run('row-delete'));
+      check('the moved cells keep their columns', [shape(), sound(parse(html()).querySelector('table'))], [['L:r2|M|X2', 'm3|X3', 'l4|m4|X4'], true]);
+
+      // ── Продовження без своєї клітинки ──
+      await set(`<p>перед</p>${tall(70, r => `${r ? '' : '<td rowspan="70">Високо</td>'}<td>Y${r}</td>`)}`);
+      await settled();
+      check('the tall cell takes several sheets', editor.querySelectorAll('[data-art-cell-cont]').length > 1);
+      const second = editor.querySelectorAll('.page')[1].querySelector('tr:not([data-art-table-repeat]):nth-of-type(5) td');
+      await select('перед', 0, second.firstChild, 1);
+      const removed = new win.DataTransfer();
+      editor.dispatchEvent(new win.ClipboardEvent('cut', { clipboardData: removed, bubbles: true, cancelable: true }));
+      await settled();
+      const rest = parse(html()).querySelector('table');
+      check('a lost merged cell does not grow into others', [[...rest.querySelectorAll('td')].filter(node => node.rowSpan > 1 && node.textContent.trim()).length, attributes()], [0, false]);
+      check('no cell stays locked', [...editor.querySelectorAll('[data-art-cell-cont]')].every(node => table.realCell(node) !== node));
+
+      // ── Заголовок, об'єднаний з усією таблицею ──
+      await set(tall(60, r => `${r ? '' : '<th rowspan="60">Клас</th>'}<${r ? 'td' : 'th'}>Z${r}</${r ? 'td' : 'th'}>`));
+      await settled();
+      check('a header merged with all rows is not repeated', [editor.querySelectorAll('.page').length > 1, editor.querySelectorAll('[data-art-table-repeat]').length], [true, 0]);
+      check('columns stay in place on every sheet', new Set([...editor.querySelectorAll('td')].filter(node => /^Z/.test(node.textContent)).map(node => Math.round(node.getBoundingClientRect().left))).size, 1);
+      check('its height survives', [parse(html()).querySelector('th').rowSpan, attributes()], [60, false]);
+
+      // ── Нерівні рядки ──
+      const ragged = '<table><tbody><tr><td>A</td></tr><tr><td>B</td><td>C</td></tr></tbody></table><p>x</p>';
+      await set(ragged);
+      await pick('A', 'C');
+      await step('merge in a ragged table', () => run('cells-merge'));
+      check('nothing is lost', shape(), ['ABC']);
+      await set(ragged);
+      await pick('A', 'C');
+      await run('row-below');
+      check('a ragged table gets a full grid', [sound(parse(html()).querySelector('table')), parse(html()).textContent.replace(/\s/g, '')], [true, 'ABCx']);
+
+      // ── Заголовок без заливки, недоступні ширини ──
+      await set(simple(2, 2, true));
+      await pick('A1', 'B1');
+      table.openDialog();
+      byId('tableFormatForm').elements.tableFill.value = 'none';
+      byId('tableFormatForm').requestSubmit();
+      await wait(110);
+      check('a header cell without fill is white', win.getComputedStyle(cell('A1')).backgroundColor, 'rgb(255, 255, 255)');
+      const item = action => doc.querySelector(`#tableContextMenu [data-context-action="${action}"]`);
+      await pick('A1', 'B1');
+      table.toggleMenu(byId('tableMenuButton'));
+      check('width of the whole table cannot change, with a reason', [item('column-wider').disabled, item('column-auto').disabled, !!item('column-wider').title], [true, true, true]);
+      table.hideMenu();
+      await caretIn('A2');
+      table.toggleMenu(byId('tableMenuButton'));
+      check('one column can', [item('column-wider').disabled, item('column-wider').title], [false, '']);
+      table.hideMenu();
+
+      // ── Вкладена таблиця, thead і tbody ──
+      await set(`<table><thead><tr><th>H1</th><th>H2</th></tr></thead><tbody><tr><td>${simple(2, 2).replace('<p>після</p>', '')}</td><td>K</td></tr></tbody></table><p>x</p>`);
+      await pick('B1', 'B2');
+      await step('merge in a nested table', () => run('cells-merge'));
+      check('only the inner table changes', [parse(html()).querySelectorAll('table').length, parse(html()).querySelector('table table td[rowspan]')?.textContent], [2, 'B1B2']);
+      table.select(cell('H1'), cell('H2'));
+      await wait(30);
+      await step('merge in thead', () => run('cells-merge'));
+      check('the header row merges', parse(html()).querySelector('th').colSpan, 2);
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = [...checks].sort((a, b) => a.ok - b.ok).map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.textTableEdge = 'passed';
+    }).catch(error => {
+      document.body.dataset.textTableEdge = 'failed';
+      const failed = checks.filter(item => !item.ok).map(item => `FAIL ${item.label} — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`);
+      result.textContent = `ERROR ${error.message}\n${failed.join('\n')}\n(passed ${checks.length - failed.length}, last: ${checks[checks.length - 1]?.label})`;
+    });
+  </script>
+</body>
+</html>

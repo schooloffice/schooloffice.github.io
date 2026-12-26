@@ -222,6 +222,8 @@ window.TextApp.boot = async () => {
     menu: ArtMenu, editor: ArtEditor, toolbar: ArtToolbar, modals: ArtModals, history: ArtHistory,
     page: ArtPage,
     find: ArtFind,
+    table: ArtTableUi,
+    grid: ArtTable,
     state: ArtState,
     storage: ArtTextStorage,
     formats: { docx: ArtDocx, rtf: ArtRtf, txt: ArtTxt }
