@@ -5,7 +5,7 @@
 // вкладення функцій, абсолютні посилання ($A$1) і однозначні коди помилок.
 //
 // Вузли AST:
-//   { type:'num', value }
+//   { type:'num', value, extraDigits? }   extraDigits — записано понад 15 значущих цифр
 //   { type:'str', value }
 //   { type:'ref', col, row, colAbs, rowAbs }   // col — індекс із 0
 //   { type:'range', start:refNode, end:refNode }
@@ -13,7 +13,13 @@
 //   { type:'binary', op, left, right }
 //   { type:'call', name, args:[node] }
 //   { type:'empty' }                           // пропущений аргумент функції
+//   inParens: true — вузол узято в дужки (див. evalBinary)
 //   { type:'name', name }                      // іменований діапазон (named-ranges.js)
+
+// Понад 15 значущих цифр: Excel решту відкидає ще під час введення.
+function hasExtraDigits(text) {
+  return String(text ?? '').replace(/[Ee].*$/, '').replace('.', '').replace(/^0+|0+$/g, '').length > 15;
+}
 
 function tokenizeFormula(src) {
   const s = String(src || '');
@@ -43,11 +49,11 @@ function tokenizeFormula(src) {
       throw new Error('Unexpected character: #');
     }
 
-    // Рядковий літерал "..."
+    // Рядковий літерал "..."; подвоєні лапки всередині — це одні лапки
     if (ch === '"') {
       let j = i + 1;
       let str = '';
-      while (j < n && s[j] !== '"') { str += s[j]; j++; }
+      while (j < n && (s[j] !== '"' || s[j + 1] === '"')) { str += s[j]; j += s[j] === '"' ? 2 : 1; }
       if (j >= n) throw new Error('Unterminated string');
       tokens.push({ type: 'str', value: str });
       i = j + 1;
@@ -211,7 +217,7 @@ function parseFormula(src) {
   function parsePrimary() {
     const t = peek();
 
-    if (t.type === 'num') { next(); return { type: 'num', value: t.value }; }
+    if (t.type === 'num') { next(); return { type: 'num', value: t.value, ...(hasExtraDigits(t.text) && { extraDigits: true }) }; }
     if (t.type === 'str') { next(); return { type: 'str', value: t.value }; }
     if (t.type === 'err') { next(); return { type: 'err', value: t.value }; }
 
@@ -219,7 +225,7 @@ function parseFormula(src) {
       next();
       const e = parseExpr();
       expectOp(')');
-      return e;
+      return { ...e, inParens: true };
     }
 
     if (t.type === 'ref') {

@@ -12,6 +12,13 @@ function currentEvalContext() {
     : { data: cellData, rows: ROWS, cols: COL_COUNT, hiddenRows };
 }
 
+// Число, записане текстом, або NaN. Лише десятковий запис: «0x10» і «0b11», які Number()
+// прочитав би як 16 і 3, для Excel — звичайний текст.
+function textToNumber(text) {
+  const s = normalizeNumberText(text);
+  return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/.test(s) ? Number(s) : NaN;
+}
+
 // Повертає типізоване значення клітинки: number | string | null(порожня).
 function getCellValueByIndex(col, row) {
   const ctx = currentEvalContext();
@@ -28,9 +35,8 @@ function getCellValueByIndex(col, row) {
     return rememberForExport('value', data, `${col},${row}`, () => evaluateFormula(s.substring(1), { col, row }, true));
   }
 
-  const norm = normalizeNumberText(s);
-  if (norm !== '' && Number.isFinite(Number(norm))) return Number(norm);
-  return s; // текст
+  const number = textToNumber(s);
+  return Number.isFinite(number) ? number : s;
 }
 
 // Значення діапазону для SUBTOTAL: без рядків, схованих фільтром, і без клітинок, де вже є
@@ -58,7 +64,7 @@ function subtotalRangeValues(startCol, startRow, endCol, endRow, skipErrors, ski
   return out;
 }
 
-// Розгортає діапазон у плоский масив значень клітинок.
+// Розгортає діапазон у плоский масив значень клітинок: за рядками, як Excel (важливо для CONCAT).
 function rangeToValues(startCol, startRow, endCol, endRow) {
   const out = [];
   const cMin = Math.min(startCol, endCol);
@@ -66,8 +72,8 @@ function rangeToValues(startCol, startRow, endCol, endRow) {
   const rMin = Math.min(startRow, endRow);
   const rMax = Math.max(startRow, endRow);
 
-  for (let c = cMin; c <= cMax; c++) {
-    for (let r = rMin; r <= rMax; r++) {
+  for (let r = rMin; r <= rMax; r++) {
+    for (let c = cMin; c <= cMax; c++) {
       out.push(getCellValueByIndex(c, r));
     }
   }
