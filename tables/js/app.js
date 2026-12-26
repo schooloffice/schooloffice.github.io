@@ -14,6 +14,13 @@ function createShellCommands() {
   };
 }
 
+// Поле, де Delete і Backspace редагують текст. Перемикачі, повзунки й кнопки сюди не входять.
+function isTextEditingTarget(el) {
+  if (!el) return false;
+  if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+  return el.tagName === 'INPUT' && !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(el.type);
+}
+
 // ---- Init ----
 async function initTablesEditor() {
   const draftRestored = await loadStateFromStorage();
@@ -210,10 +217,9 @@ async function initTablesEditor() {
       // (див. initNativeClipboard), яким не потрібен дозвіл на буфер обміну.
     }
 
-    // Delete / Backspace (avoid when formula bar or cell active)
+    // Delete / Backspace очищають клітинки, лише коли не редагують текст і не відкрито діалог.
     if (e.key === 'Delete' || e.key === 'Backspace') {
-      const activeEl = document.activeElement;
-      if (activeEl && (activeEl.id === 'formulaBar' || activeEl.classList?.contains('cell-input'))) return;
+      if (isTextEditingTarget(document.activeElement) || document.querySelector('.modal-overlay.active')) return;
       e.preventDefault();
       deleteSelection();
     }

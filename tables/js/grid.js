@@ -696,10 +696,12 @@ function handleKey(e, c, r) {
     e.preventDefault();
     const saved = history[historyIndex];
     if (saved) {
-      const prevData = safeParseJSON(saved.cellData, {});
+      // Перемикання аркуша не створює кроку історії, тож беремо аркуш, відкритий зараз, а не saved.activeSheet.
+      const prevData = safeParseJSON(saved.sheets, [])[activeSheet]?.cellData || {};
       const id = getCellId(c, r);
       const prev = prevData[id] ?? '';
-      cellData[id] = prev;
+      if (prev === '') delete cellData[id];
+      else cellData[id] = prev;
       if (inp) inp.value = prev;
       const fb = document.getElementById('formulaBar');
       if (fb && activeId === id) fb.value = prev;
