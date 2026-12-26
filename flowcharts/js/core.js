@@ -741,7 +741,9 @@
     }).filter((shape) => shape.id);
 
     const knownShapeIds = new Set(parsedShapes.map((shape) => shape.id));
-    const topicIds = new Set(parsedShapes.filter((shape) => shape.type === 'topic').map((shape) => shape.id));
+    // Якщо id у файлі повторюється, на полотні діє перший блок, тож і тип беремо його.
+    const typeById = new Map([...parsedShapes].reverse().map((shape) => [shape.id, shape.type]));
+    const topicIds = new Set([...typeById.keys()].filter((id) => typeById.get(id) === 'topic'));
     const parentOf = new Map();
     // Гілка карти знань веде від теми до теми; у теми один батько, і кіл немає.
     const acceptBranch = (from, to) => {

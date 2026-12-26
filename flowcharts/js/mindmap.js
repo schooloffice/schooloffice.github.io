@@ -130,6 +130,7 @@
       deselectAll,
       getSelectedShapes,
       saveSnapshot,
+      discardSnapshot,
       revertSnapshot,
       scheduleRefresh,
       openTextModal,
@@ -166,13 +167,16 @@
     }
 
     // Розставляє всі карти: спершу ту, яку змінили (anchorId), решту — нижче, якщо вона на них зайшла.
+    // Щойно вставлені карти (newIds) поступаються місцем тим, що вже були.
     // Повертає false, коли карта не вміщається в межі координат файла.
-    function layout(anchorId) {
+    function layout(anchorId, newIds = []) {
       const { nodes, roots } = syncLevels();
       const anchor = nodes.get(anchorId);
       const anchorRoot = anchor ? roots.find((root) => branchOf(root).includes(anchor)) : null;
       const queue = roots.filter((root) => root !== anchorRoot).sort((a, b) => boxOf(a.id).top - boxOf(b.id).top);
       if (anchorRoot) queue.unshift(anchorRoot);
+      const isNew = (root) => newIds.includes(root.id);
+      queue.sort((a, b) => isNew(a) - isNew(b));
 
       const cache = new Map([...nodes.keys()].map((id) => [id, boxOf(id)]));
       const box = (id) => cache.get(id);
@@ -204,7 +208,7 @@
         if (area.lastLeft + dx > limit || area.lastTop + dy > limit) fits = false;
         placed.push({ minX: area.minX + dx, minY: area.minY + dy, maxX: area.maxX + dx, maxY: area.maxY + dy });
         positions.forEach((pos, id) => target.set(id, { left: Math.round(pos.left + dx), top: Math.round(pos.top + dy) }));
-        if (root === anchorRoot) scroll = { dx, dy };
+        if (root === anchorRoot && !isNew(root)) scroll = { dx, dy };
       });
       if (!fits) return false;
       target.forEach((pos, id) => moveTo(elOf(id), pos.left, pos.top));
@@ -217,9 +221,15 @@
     }
 
     // Завершує дію, для якої вже взято знімок: розставляє карту або повертає все, якщо вона завелика.
-    function settle(anchorId) {
+    // keep — для видалення й перейменування: їх не відхиляємо, теми завеликої карти лишаються на місцях.
+    function settle(anchorId, { newIds, keep = false } = {}) {
       if (!state.shapes.some((shape) => shape.type === TOPIC)) return true;
-      if (layout(anchorId)) return true;
+      if (layout(anchorId, newIds)) return true;
+      if (keep) {
+        state.connections.filter(isBranch).forEach((conn) => updateConnection(conn.id));
+        scheduleRefresh();
+        return true;
+      }
       revertSnapshot();
       showMessage('Карта завелика для полотна. Почніть нову карту для частини тем.');
       return false;
@@ -268,10 +278,12 @@
     }
 
     // Під'єднує корінь карти id до теми parentId: колір нової гілки або колір гілки батька.
-    function attach(parentId, id) {
+    // keepColor — гілку повертають туди, звідки вирізали.
+    function attach(parentId, id, keepColor = false) {
       connectShapes(elOf(parentId), elOf(id), BRANCH);
       const { nodes } = forest();
       const parent = nodes.get(parentId);
+      if (keepColor && parent.level === 0) return;
       recolor(id, parent.level === 0 ? nextColor(parent, id) : shapeOf(parentId).color);
     }
 
@@ -414,6 +426,9 @@
           if (parentEl && !newParent) return false;
           if (reorder && dropped === orderSignature(node.parent)) return false;
 
+          const placement = () => [...tree.nodes.keys()].map((id) => `${boxOf(id).left},${boxOf(id).top}`).join(';');
+          const before = placement();
+          const scroll = { left: canvasContainer.scrollLeft, top: canvasContainer.scrollTop };
           saveSnapshot();
           if (newParent) {
             detach(node.id);
@@ -427,6 +442,13 @@
             shift(dx, dy);
           }
           if (!settle(node.id)) return false;
+          if (!newParent && placement() === before) {
+            // Край полотна повернув карту на місце: кроку в історії не потрібно.
+            discardSnapshot();
+            canvasContainer.scrollLeft = scroll.left;
+            canvasContainer.scrollTop = scroll.top;
+            return false;
+          }
           focusTopic(el);
           return true;
         },
@@ -492,12 +514,15 @@
     // Esc знімає вибір — після цього Tab знову переходить між елементами сторінки.
     function onKeydown(event) {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey) return;
-      if (document.querySelector('.modal.active, .menu-dropdown.open, .office-context-menu:not([hidden])')) return;
+      if (document.querySelector('.modal.active, .office-storage-confirm, .menu-dropdown.open, .office-context-menu:not([hidden])')) return;
       const active = document.activeElement;
       const node = selectedNode();
       const free = !active || active === document.body || active.classList.contains('office-workspace');
       let handled = true;
-      if (!node || !(free || active.id === node.id)) {
+      if (state.dragState?.el.isConnected && isTopic(state.dragState.el.id)) {
+        // Поки гілку тягнуть, карту міняє лише вказівник; Esc повертає її на місце.
+        if (event.key === 'Escape') state.dragState.cancel();
+      } else if (!node || !(free || active.id === node.id)) {
         // Тему у фокусі, але не вибрану, Enter чи пробіл спершу вибирає.
         if (event.altKey || !active || !isTopic(active.id) || (event.key !== 'Enter' && event.key !== ' ')) return;
         focusTopic(active);
@@ -505,12 +530,15 @@
         if (event.key === 'ArrowUp') moveSelected(-1);
         else if (event.key === 'ArrowDown') moveSelected(1);
         else return;
+      } else if (event.key === ' ' || (event.key === 'Tab' && event.shiftKey)) {
+        return; // пробіл із мишею рухає полотно
+      } else if (event.repeat && !event.key.startsWith('Arrow')) {
+        // Утримана клавіша не повинна додавати чи видаляти теми одну за одною.
       } else if (event.key === 'Tab') {
-        if (event.shiftKey) return;
         addChild();
       } else if (event.key === 'Enter') {
         addSibling();
-      } else if (event.key === 'F2' || event.key === ' ') {
+      } else if (event.key === 'F2') {
         openTextModal(elOf(node.id));
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         deleteSelected();

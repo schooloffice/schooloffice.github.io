@@ -35,6 +35,7 @@
       if (!els.length) return;
       const parentId = parentIdOf(shapeEls.find(Boolean).id);
       const ids = new Set(els.map((el) => el.id));
+      const hadTopics = state.shapes.some((shape) => shape.type === 'topic' && ids.has(shape.id));
       saveSnapshot?.();
 
       const toRemove = state.connections.filter((conn) => ids.has(conn.from) || ids.has(conn.to)).map((conn) => conn.id);
@@ -51,7 +52,7 @@
       clearConnectionSelection?.(false);
       updateConnectionBar?.();
       scheduleRefresh?.();
-      onDeleted?.(parentId);
+      onDeleted?.(parentId, hadTopics);
     }
 
     function performShapeDeletion(shapeEl) {

@@ -16,6 +16,7 @@
       syncColorPickerToCurrent,
       scheduleAutosave,
       setDirty,
+      isDirty,
       cancelTitleUpdate,
       syncTitleInput,
       renderTitle,
@@ -29,6 +30,8 @@
     // отримати розміри. Доти state.connections порожній, тож будь-яке читання стану
     // (новий знімок історії, збереження) спершу завершує відкладене відновлення.
     let pendingConnectionRestore = null;
+    // Те, що затер останній знімок: потрібне, коли розпочату дію відхилено.
+    let beforeSnapshot = null;
 
     function flushPendingRestore() {
       const restore = pendingConnectionRestore;
@@ -74,16 +77,33 @@
 
     function saveSnapshot() {
       state.undoStack.push(captureSnapshot());
-      if (state.undoStack.length > state.MAX_UNDO) state.undoStack.shift();
+      beforeSnapshot = {
+        dropped: state.undoStack.length > state.MAX_UNDO ? state.undoStack.shift() : null,
+        redoStack: state.redoStack,
+        dirty: !!isDirty?.(),
+      };
       state.redoStack = [];
       updateHistoryButtons();
       setDirty?.(true);
       scheduleAutosave?.();
     }
 
+    // Прибирає щойно взятий знімок, коли дія нічого не змінила: історія й «Не збережено» — як до неї.
+    function discardSnapshot() {
+      const snapshot = state.undoStack.pop();
+      if (beforeSnapshot) {
+        if (beforeSnapshot.dropped) state.undoStack.unshift(beforeSnapshot.dropped);
+        state.redoStack = beforeSnapshot.redoStack;
+        setDirty?.(beforeSnapshot.dirty);
+        beforeSnapshot = null;
+      }
+      updateHistoryButtons();
+      return snapshot;
+    }
+
     // Скасовує щойно розпочату дію без кроку в історії.
     function revertSnapshot() {
-      const snapshot = state.undoStack.pop();
+      const snapshot = discardSnapshot();
       if (snapshot) restoreSnapshot(snapshot);
     }
 
@@ -189,6 +209,7 @@
       updateHistoryButtons,
       saveSnapshot,
       restoreSnapshot,
+      discardSnapshot,
       revertSnapshot,
       undo,
       redo,

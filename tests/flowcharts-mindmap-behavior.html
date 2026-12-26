@@ -400,11 +400,139 @@
       app.frame.remove();
     }
 
+    // Випадки, які знайшло рев'ю: довге натискання, край полотна, утримані клавіші, дві карти, чужі файли.
+    async function edgeCases() {
+      const app = await openEditor(1366, 768);
+      const { win, doc, byText, key } = app;
+      const topic = (n, textRaw, left, top, color = '#2563eb') => ({ id: `shape-${n}`, type: 'topic', color, textRaw, left, top });
+      const branch = (from, to) => ({ id: `conn-shape-${from}-shape-${to}-branch`, from: `shape-${from}`, to: `shape-${to}`, type: 'branch' });
+      const select = el => { el.click(); el.focus(); };
+      const fire = (el, type, x, y, pointerId = 9) => el.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId, clientX: x, clientY: y }));
+      const center = el => { const box = el.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; };
+      const map = [topic(1, 'Центр', 600, 300), topic(2, 'А', 800, 260), topic(3, 'Б', 800, 340)];
+      const lines = [branch(1, 2), branch(1, 3)];
+      const openMap = () => app.open({ version: 2, shapes: map, connections: lines });
+
+      await openMap();
+      let el = byText('Центр');
+      let [x, y] = center(el);
+      const rest = app.snapshot();
+      fire(el, 'pointerdown', x, y);
+      await wait(750);
+      fire(el, 'pointermove', x + 40, y + 30);
+      fire(el, 'pointerup', x + 40, y + 30);
+      el.focus();
+      key('Backspace');
+      check('a long press ends the drag, and keys stay in the text window', app.modal('text-modal') && app.snapshot() === rest);
+      doc.getElementById('cancel-text').click();
+
+      // Другий палець на тій самій темі не починає нового перетягування.
+      el = byText('А');
+      [x, y] = center(el);
+      fire(el, 'pointerdown', x, y);
+      fire(el, 'pointermove', x + 30, y, 9);
+      fire(el, 'pointerdown', x + 30, y, 10);
+      fire(el, 'pointermove', x + 50, y, 10);
+      fire(el, 'pointerup', x + 50, y, 10);
+      fire(el, 'pointerup', x + 30, y, 9);
+      check('a second finger does not leave a topic out of place', app.snapshot() === rest);
+
+      // Клавіші під час перетягування: Tab не додає, Esc повертає.
+      [x, y] = center(el);
+      fire(el, 'pointerdown', x, y);
+      fire(el, 'pointermove', x + 30, y + 200);
+      key('Tab');
+      const added = app.shapes().length !== 3;
+      key('Escape');
+      fire(el, 'pointerup', x + 30, y + 200);
+      check('Tab is ignored and Esc cancels while dragging', !added && app.snapshot() === rest);
+
+      select(byText('А'));
+      for (const name of ['Enter', 'Tab', 'Delete']) key(name, { repeat: true });
+      check('held keys do not add or delete topics', app.snapshot() === rest);
+      const space = key(' ', { code: 'Space' });
+      check('Space on a topic pans the canvas instead of opening the text', !app.modal('text-modal') && space.defaultPrevented);
+      doc.body.dispatchEvent(new win.KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true }));
+
+      const chooser = doc.createElement('div');
+      chooser.className = 'office-storage-confirm';
+      doc.body.appendChild(chooser);
+      key('Tab');
+      chooser.remove();
+      check('the draft window blocks map keys', app.snapshot() === rest);
+
+      // Повторні дублювання й нові карти поступаються наявній.
+      const rootBefore = { left: byText('Центр').offsetLeft, top: byText('Центр').offsetTop };
+      const original = byText('Центр');
+      await oneStep(app, 'duplicating a whole map', () => { select(byText('Центр')); app.menu('duplicate-blocks'); }, () => app.shapes().length === 6);
+      const kept = doc.getElementById(original.id);
+      check('duplicating keeps the original map in place', kept.offsetLeft === rootBefore.left && kept.offsetTop === rootBefore.top && overlaps(app).length === 0, `${kept.offsetLeft},${kept.offsetTop} ${overlaps(app)}`);
+
+      await openMap();
+      const tile = doc.querySelector('.shape-button[data-shape="topic"]');
+      const [fromX, fromY] = center(tile);
+      const [toX, toY] = center(byText('Центр'));
+      fire(tile, 'pointerdown', fromX, fromY);
+      fire(tile, 'pointermove', fromX + 30, fromY + 10);
+      fire(tile, 'pointermove', toX, toY);
+      fire(tile, 'pointerup', toX, toY);
+      await wait(60);
+      check('a map dropped from the palette onto another does not overlap it', app.shapes().length === 4 && overlaps(app).length === 0
+        && byText('Центр').offsetLeft === rootBefore.left && byText('Центр').offsetTop === rootBefore.top, `${app.shapes().length} ${overlaps(app)}`);
+
+      // Край полотна повертає карту: без порожнього Undo і з цілим Redo.
+      await app.open({ version: 2, shapes: [topic(1, 'Край', 20, 300)], connections: [] });
+      select(byText('Край'));
+      key('Tab');
+      app.undo();
+      await waitUntil(() => app.shapes().length === 1);
+      await wait(60);
+      const atEdge = app.snapshot();
+      const canUndo = !doc.getElementById('undo-button').disabled;
+      await app.drag(byText('Край'), -15, 0);
+      check('a drag stopped by the canvas edge leaves history alone', app.snapshot() === atEdge && !doc.getElementById('redo-button').disabled && canUndo === !doc.getElementById('undo-button').disabled, app.snapshot());
+
+      // Завелика карта з чужого файлу: видаляти й перейменовувати можна, додавати — ні, redo лишається.
+      const chain = Array.from({ length: 40 }, (_, i) => topic(i + 1, 'Довга назва теми', 100 + i * 97, 300));
+      await app.open({ version: 2, shapes: [...chain, { id: 'shape-50', type: 'process', color: '#38bdf8', textRaw: 'Дія', left: 300, top: 900 }], connections: chain.slice(1).map((_, i) => branch(i + 1, i + 2)) });
+      select(doc.getElementById('shape-50'));
+      app.menu('delete-selected');
+      if (app.modal('message-modal')) app.closeMessage();
+      const blockGone = !doc.getElementById('shape-50');
+      select(doc.getElementById('shape-40'));
+      key('Delete');
+      const leafGone = !doc.getElementById('shape-40') && !app.message();
+      select(doc.getElementById('shape-39'));
+      key('F2'); app.type('Кінець');
+      check('an oversized map can still be trimmed and renamed', blockGone && leafGone && !!byText('Кінець') && !app.message(), `${blockGone} ${leafGone} ${app.message()}`);
+      app.undo();
+      await waitUntil(() => !byText('Кінець'));
+      await wait(80);
+      select(doc.getElementById('shape-39'));
+      key('Tab');
+      check('a refused action keeps redo', app.message().includes('завелика') && !doc.getElementById('redo-button').disabled, app.message());
+      app.closeMessage();
+
+      // Вирізати й вставити назад — той самий колір гілки.
+      await openMap();
+      select(byText('А'));
+      doc.querySelector('.color-option.color-cyan').click();
+      select(byText('А'));
+      app.menu('cut-blocks');
+      app.menu('paste-blocks');
+      check('cut and paste back keeps the branch colour', byText('А')?.dataset.color === '#06b6d4' && app.hasLine(byText('Центр'), byText('А')), byText('А')?.dataset.color);
+
+      const parsed = win.FlowchartCore.parseProject({ shapes: [topic(1, 'Я', 0, 0), { id: 'shape-8', type: 'process', left: 0, top: 0 }, topic(8, 'Х', 0, 0)], connections: [branch(1, 8)] });
+      check('parse: a repeated id keeps the type of its first block', parsed.connections.length === 0);
+      app.frame.remove();
+    }
+
     (async () => {
       await editing();
       await layoutChecks();
       await neutralAndFiles();
       await draftAndPhone();
+      await edgeCases();
     })().catch(error => check('scenario finished', false, error?.stack || error)).finally(() => {
       const failed = checks.some(item => !item.ok);
       result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.name}${item.ok || !item.detail ? '' : ` (${item.detail})`}`).join('\n') + `\n\n${failed ? 'FAILED' : 'PASSED'}`;

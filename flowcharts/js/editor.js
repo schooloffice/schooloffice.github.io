@@ -304,7 +304,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     smartWrapText,
     getDefaultText,
     onChanged: (el) => {
-      mindMap.settle(el.id);
+      mindMap.settle(el.id, { keep: true });
       updateConnectionBar();
     },
   }) || {};
@@ -522,6 +522,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     syncColorPickerToCurrent,
     scheduleAutosave,
     setDirty,
+    isDirty,
     cancelTitleUpdate: () => titleController.cancel?.(),
     syncTitleInput: () => titleController.syncInput?.(),
     renderTitle,
@@ -590,6 +591,11 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   function onShapePointerDown(e) {
     if (e.target.classList.contains('conn-handle')) return;
     if (e.button === 2) return;
+    if (state.dragState?.el.isConnected) {
+      // Другий палець не починає ще одного перетягування.
+      if (state.dragState.pointerId !== e.pointerId) { e.stopPropagation(); return; }
+      state.dragState.cancel();
+    }
     // Yield middle-button / Space-drag to the container so panning works even
     // when the press starts on a shape.
     if (viewport.isPanGesture?.(e)) return;
@@ -615,12 +621,12 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     const branchDrag = mindMap.isTopic(el.id) ? mindMap.beginDrag(el) : null;
     if (branchDrag) el.focus({ preventScroll: true }); // клавіші карти чекають фокус на темі
 
-    state.dragState = { el, offsetX: pt.x - el.offsetLeft, offsetY: pt.y - el.offsetTop };
+    state.dragState = { el, pointerId: e.pointerId, cancel: () => onUp({ type: 'pointercancel', pointerId: e.pointerId }), offsetX: pt.x - el.offsetLeft, offsetY: pt.y - el.offsetTop };
     try { el.setPointerCapture(e.pointerId); } catch { /* pointer вже неактивний */ }
     el.style.cursor = 'grabbing';
 
     const onMove = (ev) => {
-      if (!state.dragState) return;
+      if (!state.dragState || ev.pointerId !== e.pointerId) return;
       const pt2 = clientToCanvas(ev.clientX, ev.clientY);
       if (!moved) {
         const delta = Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY);
@@ -647,6 +653,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     };
 
     const onUp = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
       el.style.cursor = 'move';
       state.dragState = null;
       el.removeEventListener('pointermove', onMove);
@@ -727,6 +734,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     connectShapes,
     scheduleRefresh,
     closeModal,
+    onShapeAdded: (el) => !mindMap.isTopic(el.id) || mindMap.settle(el.id, { newIds: [el.id] }),
   }) || {};
   updateSnapButton = flowActions.updateSnapButton || updateSnapButton;
   const addShapeAt = flowActions.addShapeAt || (() => null);
@@ -765,8 +773,8 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     expandBranches: (els) => mindMap.expandBranches(els),
     descendantCount: (id) => mindMap.descendantCount(id),
     parentIdOf: (id) => mindMap.parentIdOf(id),
-    onDeleted: (parentId) => {
-      mindMap.settle(parentId);
+    onDeleted: (parentId, hadTopics) => {
+      if (hadTopics) mindMap.settle(parentId, { keep: true });
       const parentEl = parentId && document.getElementById(parentId);
       if (parentEl) mindMap.focusTopic(parentEl);
     },
@@ -790,6 +798,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     getSelectedShapes: () => getSelectedShapes(),
     saveSnapshot: (...args) => saveSnapshot(...args),
     revertSnapshot: () => revertSnapshot(),
+    discardSnapshot: () => history.discardSnapshot?.(),
     scheduleRefresh,
     openTextModal,
     deleteSelected,
@@ -1166,7 +1175,8 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   }
 
   // parentFor(shape) — тема, до якої приєднати вставлену гілку; без неї гілка стає окремою картою.
-  function pasteBlocks(data, offset, parentFor) {
+  // returning — «Вирізати» й одразу «Вставити»: гілка тієї самої теми зберігає колір.
+  function pasteBlocks(data, offset, parentFor, returning = false) {
     if (!data || !Array.isArray(data.shapes) || !data.shapes.length) return [];
     if (state.shapes.length + data.shapes.length > CLIPBOARD_MAX_SHAPES) {
       showMessageModal('Забагато блоків: вставка перевищила б ліміт схеми.');
@@ -1223,11 +1233,12 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
       updateConnection(added.id);
     });
     const tops = parsed.shapes
-      .map((shape, index) => ({ id: shape.id, parentId: parentFor?.(data.shapes[index]) }))
+      .map((shape, index) => ({ id: shape.id, parentId: parentFor?.(data.shapes[index]), from: data.shapes[index].parentId }))
       .filter(({ id }) => mindMap.isTopic(id) && !mindMap.parentIdOf(id));
     mindMap.syncLevels();
-    tops.filter(({ parentId }) => parentId && document.getElementById(parentId)).forEach(({ id, parentId }) => mindMap.attach(parentId, id));
-    if (tops.length && !mindMap.settle(tops[0].id)) return [];
+    tops.filter(({ parentId }) => parentId && document.getElementById(parentId)).forEach(({ id, parentId, from }) => mindMap.attach(parentId, id, returning && from === parentId));
+    const newIds = tops.map(({ id }) => id).filter((id) => !mindMap.parentIdOf(id));
+    if (tops.length && !mindMap.settle(tops[0].id, { newIds })) return [];
     clearConnectionSelection(false);
     if (tops.length === 1 && created.every((el) => mindMap.isTopic(el.id))) mindMap.focusTopic(document.getElementById(tops[0].id));
     else selectShapes(created);
@@ -1258,7 +1269,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     const offset = blockClipboard.nextOffset;
     const selected = getSelectedShapes();
     const targetId = selected.length === 1 && mindMap.isTopic(selected[0].id) ? selected[0].id : null;
-    const created = pasteBlocks(blockClipboard, offset, () => targetId);
+    const created = pasteBlocks(blockClipboard, offset, () => targetId, offset === 0);
     if (created.length) blockClipboard.nextOffset = offset + PASTE_OFFSET;
     return created;
   }

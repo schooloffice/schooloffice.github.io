@@ -17,6 +17,7 @@
       connectShapes,
       scheduleRefresh,
       closeModal,
+      onShapeAdded,
     } = options || {};
 
     function updateSnapButton() {
@@ -42,6 +43,7 @@
       if (base) window.FlowchartsEditorUtils.paintShape(newEl, base);
       const shape = state.shapes.find((item) => item.id === newEl.id);
       if (shape && base) shape.color = base;
+      if (onShapeAdded?.(newEl) === false) return null;
       selectShape?.(newEl);
       return newEl;
     }
@@ -60,6 +62,7 @@
       if (base) window.FlowchartsEditorUtils.paintShape(newEl, base);
       const shape = state.shapes.find((item) => item.id === newEl.id);
       if (shape && base) shape.color = base;
+      if (onShapeAdded?.(newEl) === false) return null;
       selectShape?.(newEl);
       scheduleRefresh?.();
       return newEl;
