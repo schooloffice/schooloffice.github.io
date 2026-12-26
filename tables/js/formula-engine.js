@@ -333,8 +333,6 @@ const COMPARISON_OPERATORS = new Set(['=', '<>', '<', '>', '<=', '>=']);
 const EXCEL_ERROR_VALUES = new Set([FORMULA_ERRORS.DIV0, FORMULA_ERRORS.REF, FORMULA_ERRORS.NAME, FORMULA_ERRORS.VALUE, FORMULA_ERRORS.NUM, FORMULA_ERRORS.NA]);
 const EXACT_CHECK_MAX_DEPTH = 40;
 const EXACT_CHECK_MAX_RANGE_CELLS = 10000;
-// «1,5» і «1 234,5» ПЛЮС читає як число, а в XLSX вони йдуть текстом.
-const COMMA_DECIMAL_RE = /^\s*-?\d+,\d+\s*$/;
 // Текст, рівність якого не залежить від мови системи.
 const PLAIN_TEXT_RE = /^[A-Za-zА-Яа-яІіЇїЄєҐґ0-9 ]*$/;
 // Критерій без дробів, дат, відсотків і слів, які Excel читає за мовою системи.
@@ -348,7 +346,6 @@ function cellIsExcelExact(ctx, col, row, depth) {
   if (raw === undefined || raw === null || String(raw) === '') return true;
   const text = String(raw);
   if (/^-?\d+(?:\.\d+)?$/.test(text) && !ctx.styles?.[id]) return true;
-  if (COMMA_DECIMAL_RE.test(text) || isGroupedNumberText(text)) return false;
   // Дата-текст із форматом дати стає в XLSX числом, а число з текстовим форматом — текстом.
   if (ISO_DATE_TEXT_RE.test(text) || /(?:^|\s)style-nf-text(?:\s|$)/.test(ctx.styles?.[id] || '')) return false;
   if (!text.startsWith('=')) return true;

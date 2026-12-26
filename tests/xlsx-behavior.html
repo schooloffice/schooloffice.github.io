@@ -379,19 +379,25 @@
           && fixtureResults.B4.value === 14 && fixtureResults.total.value === 20, JSON.stringify(fixtureResults));
 
         // Перед експортом XLSX названо лише актуальні втрати поточної книги.
-        // Пакет 3.1: «1 234,5» з XLSX лишається тим, що було у файлі, і рахується так само, як уведене.
+        // «1,5» і «1 234,5» ідуть у XLSX числами, щоб Excel їх підсумовував; «12 34» і «044 123 456» — текст.
         const spacedBuffer = await api.exportArrayBuffer({ name: 'Числа', activeSheet: 0, sheets: [{
-          name: 'Числа', rows: 10, cols: 5, cellStyles: {}, colWidths: {}, condRules: [],
-          cellData: { A1: '1 234,5', A2: '1\u00a0234,5', A3: '1\u202f234,5', A4: '12 34', A5: '044 123 456', B1: '=SUM(A1:A5)' }
+          name: 'Числа', rows: 10, cols: 5, cellStyles: { C4: 'style-nf-text', E2: 'style-nf-cur-2-uah' }, colWidths: {}, condRules: [],
+          cellData: { A1: '1 234,5', A2: '1\u00a0234,5', A3: '1\u202f234,5', A4: '12 34', A5: '044 123 456', B1: '=SUM(A1:A5)', C1: '1,5', C2: '-0,25', C3: '2.5', C4: '1,5', C5: '1,2,3', D1: '=SUM(C1:C3)', E1: '1 234 567', E2: '1 234,5' }
         }] });
         const spacedSheets = (await api.importArrayBuffer(spacedBuffer)).payload.sheets;
         const spacedSum = typedResult('SUM(A1:A5)', spacedSheets, 0);
-        check('imported text with thousands spaces counts as in the grid', spacedSheets[0].cellData.A1 === '1 234,5' && spacedSheets[0].cellData.A2 === '1\u00a0234,5'
-          && spacedSheets[0].cellData.A3 === '1\u202f234,5' && spacedSum.kind !== 'error', JSON.stringify(spacedSheets[0].cellData));
+        const spacedData = spacedSheets[0].cellData;
+        const spacedStyles = spacedSheets[0].cellStyles;
+        const spacedXml = new TextDecoder().decode(new Uint8Array(spacedBuffer));
+        check('decimal commas are numbers in XLSX', /<c r="C1" s="0"><v>1\.5<\/v>/.test(spacedXml) && /<c r="C2" s="0"><v>-0\.25<\/v>/.test(spacedXml)
+          && /<f>SUM\(C1:C3\)<\/f><v>3\.75<\/v>/.test(spacedXml), spacedXml.match(/<c r="[CD][1-3]".*?<\/c>/g)?.join(' '));
+        check('grouped numbers are numbers in XLSX and keep their look', ['A1', 'A2', 'A3'].every(ref => spacedData[ref] === '1234.5' && spacedStyles[ref] === 'style-nf-num-1-t')
+          && spacedData.E1 === '1234567' && spacedStyles.E1 === 'style-nf-num-0-t' && spacedStyles.E2 === 'style-nf-cur-2-uah', JSON.stringify([spacedData, spacedStyles]));
+        check('text that only looks like a number stays text', spacedData.A4 === '12 34' && spacedData.A5 === '044 123 456' && spacedData.C4 === '1,5' && spacedData.C5 === '1,2,3', JSON.stringify(spacedData));
         frame.contentWindow.TablesWorkbookFile.applyWorkbookPayload({ type: 'art-tables-workbook', version: 5, name: 'Числа', activeSheet: 0, sheets: spacedSheets });
         const spacedValue = frame.contentWindow.evaluateFormula('SUM(A1:A5)');
         check('grouped numbers add up in the workbook', spacedValue === 3703.5, String(spacedValue));
-        check('no Excel cache for a sum of grouped numbers', spacedSum.kind === 'unknown', JSON.stringify(spacedSum));
+        check('a sum of grouped numbers is cached', spacedSum.kind === 'number' && spacedSum.value === 3703.5, JSON.stringify(spacedSum));
 
         check('lossless workbook has no export losses', Array.isArray(api.describeExportLosses?.(payload)) && api.describeExportLosses(payload).length === 0);
         const lossyPayload = {

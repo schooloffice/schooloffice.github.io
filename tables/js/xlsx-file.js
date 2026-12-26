@@ -591,8 +591,17 @@
     return `<sheetViews><sheetView workbookViewId="0"><pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${colName(cols)}${rows + 1}" activePane="${pane}" state="frozen"/><selection pane="${pane}"/></sheetView></sheetViews>`;
   }
 
-  // Number() прочитав би «0x10» як 16, а для таблиці це звичайний текст.
-  const HEX_LIKE_TEXT_RE = /^\s*0[xbo]/i;
+  // «1 234,5» іде у файл числом 1234.5, тож пропуск між тисячами зберігаємо форматом числа.
+  function withGroupedNumberFormats(sheet) {
+    const cellStyles = { ...sheet.cellStyles };
+    Object.entries(sheet.cellData || {}).forEach(([ref, raw]) => {
+      if (!isGroupedNumberText(raw) || window.TablesNumberFormat.specFromClasses(cellStyles[ref] || '')) return;
+      const decimals = normalizeNumberText(raw).split('.')[1]?.length || 0;
+      const token = window.TablesNumberFormat.tokenOf({ kind: 'number', decimals, thousands: true });
+      cellStyles[ref] = `${cellStyles[ref] || ''} ${token}`.trim();
+    });
+    return { ...sheet, cellStyles };
+  }
 
   function sheetXml(sheet, styles, cacheFor = () => ({ kind: 'unknown' }), hasDrawing = false) {
     const styleMap = sheet.cellStyles || {};
@@ -607,11 +616,13 @@
       if (raw.startsWith('=')) cell = formulaCellXml(ref, s, raw.slice(1), cacheFor(raw.slice(1)));
       else {
         const dateSerial = isoToSerial(raw);
+        // Те саме правило, що й у формулах: «1,5» і «1 234,5» — числа, а «0x10» — текст.
+        const number = textToNumber(raw);
         const nfKind = window.TablesNumberFormat?.specFromClasses(styleMap[ref] || '')?.kind;
         const isDateStyle = nfKind === 'date' || nfKind === 'time';
         if (dateSerial != null && isDateStyle) cell = `<c r="${ref}" s="${s}"><v>${dateSerial}</v></c>`;
         else if (nfKind === 'text') cell = textCellXml(ref, s, raw);
-        else if (raw !== '' && !HEX_LIKE_TEXT_RE.test(raw) && Number.isFinite(Number(raw))) cell = `<c r="${ref}" s="${s}"><v>${Number(raw)}</v></c>`;
+        else if (Number.isFinite(number)) cell = `<c r="${ref}" s="${s}"><v>${number}</v></c>`;
         else cell = textCellXml(ref, s, raw);
       }
       if (!rows.has(coords.row)) rows.set(coords.row, []);
@@ -636,7 +647,7 @@
 
   function exportArrayBuffer(rawPayload) {
     const payload = window.TablesWorkbookFile?.validateWorkbookPayload ? window.TablesWorkbookFile.validateWorkbookPayload(rawPayload) : rawPayload;
-    const sheets = payload.sheets || [];
+    const sheets = (payload.sheets || []).map(withGroupedNumberFormats);
     const populatedCells = sheets.reduce((sum, sheet) => sum + new Set([
       ...Object.keys(sheet.cellData || {}), ...Object.keys(sheet.cellStyles || {})
     ]).size, 0);
