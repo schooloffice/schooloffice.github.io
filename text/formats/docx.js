@@ -229,13 +229,22 @@ const ArtDocx = (() => {
         return [
           new Paragraph({
             children: runsOf(own),
-            alignment: li.style.textAlign ? _alignment(li.style.textAlign) : undefined,
+            alignment: listAlignment(li),
+            spacing: spacingOf(li),
             bullet: ordered ? undefined : { level },
             numbering: ordered ? { reference: 'numbered-list', level, instance } : undefined
           }),
           ...nested.flatMap(child => listParagraphs(child, Math.min(8, level + 1)))
         ];
       });
+    }
+
+    // Пункт без власного вирівнювання має вирівнювання батьківського пункту або клітинки.
+    function listAlignment(li) {
+      for (let node = li; node && !/^T(?:R|ABLE)$/.test(node.tagName); node = node.parentElement) {
+        if (node.style?.textAlign) return _alignment(node.style.textAlign);
+      }
+      return undefined;
     }
 
     // Клітинка може містити кілька абзаців, заголовок або список — кожен із них
@@ -267,6 +276,8 @@ const ArtDocx = (() => {
         }
         flushLoose();
         const tag = block.tagName.toLowerCase();
+        // Абзац без власного вирівнювання має вирівнювання клітинки.
+        if (!['table', 'ul', 'ol'].includes(tag)) block.style.textAlign = block.style.textAlign || cell.style.textAlign;
         if (tag === 'table') paragraphs.push(tableFromNode(block), new Paragraph({ children: [new TextRun('')] }));
         else if (tag === 'ul' || tag === 'ol') paragraphs.push(...listParagraphs(block));
         else if (['h1', 'h2', 'h3', 'h4'].includes(tag)) paragraphs.push(para(block, { heading: HeadingLevel[`HEADING_${tag.slice(1)}`] }));
@@ -569,6 +580,7 @@ const ArtDocx = (() => {
     describeExportLimits,
     cssColorToHex: _cssColorToHex,
     cssToHalfPoints: _cssToHalfPoints,
+    cssToTwips: _cssToTwips,
     limits: {
       maxDomNodes: MAX_IMPORTED_DOM_NODES,
       maxTextChars: MAX_IMPORTED_TEXT_CHARS,

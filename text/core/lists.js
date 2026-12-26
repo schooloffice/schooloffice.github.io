@@ -19,6 +19,13 @@ const ArtLists = (() => {
     return node;
   }
 
+  // Пункт і абзац мають спільні вирівнювання й інтервали; відступи пункту дає його рівень.
+  function _copySpacing(from, to) {
+    ['textAlign', 'marginTop', 'marginBottom', 'lineHeight'].forEach(prop => {
+      if (from.style[prop]) to.style[prop] = from.style[prop];
+    });
+  }
+
   // Порожній рядок має <br>, інакше в нього не можна поставити курсор.
   function _fillBlank(block) {
     const own = ownNodes(block);
@@ -58,7 +65,12 @@ const ArtLists = (() => {
     if (!range) return [];
     const items = _selectedItems(editor);
     const start = _startElement(range);
-    const caretBlock = start?.closest(`${TEXT_BLOCKS},td,th`);
+    let caretBlock = start?.closest(`${TEXT_BLOCKS},td,th`);
+    // Після Tab курсор стоїть у самій клітинці, а не в її абзаці.
+    if (caretBlock && caretBlock === range.startContainer && /^T[DH]$/.test(caretBlock.nodeName)) {
+      const child = caretBlock.childNodes[Math.min(range.startOffset, caretBlock.childNodes.length - 1)];
+      if (child?.nodeType === 1 && child.matches(TEXT_BLOCKS)) caretBlock = child;
+    }
     return [...editor.querySelectorAll(`li,${TEXT_BLOCKS},td,th`)].filter(block => {
       if (block.nodeName === 'LI') return items.includes(block);
       if (block.closest('li,[data-art-toc],[contenteditable="false"],[data-art-table-repeat]')) return false;
@@ -164,7 +176,7 @@ const ArtLists = (() => {
     const hasBlocks = own.some(node => node.nodeType === 1 && node.matches(INNER_BLOCKS));
     const blocks = hasBlocks ? own : [_create('p', own)];
     if (!hasBlocks) {
-      if (li.style.textAlign) blocks[0].style.textAlign = li.style.textAlign;
+      _copySpacing(li, blocks[0]);
       _fillBlank(blocks[0]);
     }
     const rest = list.cloneNode(false);
@@ -189,7 +201,7 @@ const ArtLists = (() => {
   function _toItem(editor, block, tag, moved) {
     _joinParts(editor, block);
     const li = _create('li', [...block.childNodes]);
-    if (block.style.textAlign) li.style.textAlign = block.style.textAlign;
+    _copySpacing(block, li);
     _fillBlank(li);
     if (/^T[DH]$/.test(block.nodeName)) block.append(_create(tag, [li]));
     else if (block.previousElementSibling?.nodeName === tag.toUpperCase()) {
@@ -237,7 +249,7 @@ const ArtLists = (() => {
     const tail = range.cloneRange();
     tail.setEnd(li, li.childNodes.length);
     const next = _create('li', [tail.extractContents()]);
-    if (li.style.textAlign) next.style.textAlign = li.style.textAlign;
+    _copySpacing(li, next);
     _fillBlank(li);
     _fillBlank(next);
     li.after(next);
@@ -263,5 +275,5 @@ const ArtLists = (() => {
   const inList = editor => !!_caretItem(editor);
   const inNestedList = editor => !!_caretItem(editor)?.parentElement.closest('li');
 
-  return { toggle, shift, enter, atItemStart, inList, inNestedList };
+  return { toggle, shift, enter, atItemStart, inList, inNestedList, selectedBlocks: _selectedBlocks, keepSelection: _keepSelection };
 })();

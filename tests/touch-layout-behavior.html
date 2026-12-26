@@ -308,8 +308,12 @@
           }
           if (service === 'text') {
             resize(frame, viewports[0]);
+            // Вигляд перемикається за подією resize, тобто вже після цього кроку.
+            await waitForQuietDom(frame.contentDocument, 200, 3000);
             const page = frame.contentDocument.querySelector('.page').getBoundingClientRect();
             check('text 360: a whole line of the page is visible', page.left >= 0 && page.left + page.width * .88 <= 360, [`${Math.round(page.left)}..${Math.round(page.right)}`]);
+            const zoom = frame.contentWindow.art.state.get('zoom');
+            check('text 360: text is large enough to read', zoom >= 80, [`${zoom}%`]);
           }
           const desktop = { width: 1366, height: 768 };
           resize(frame, desktop);

@@ -165,6 +165,10 @@ body {
   color: var(--accent);
 }
 
+.menu-item.checked {
+  justify-content: flex-start;
+}
+
 .menu-item[disabled] {
   opacity: .4;
   pointer-events: none;
@@ -1789,5 +1793,123 @@ body {
 
   .ruler-handle-right {
     right: calc(var(--margin-right, 0px) - 18px);
+  }
+}
+
+.ruler[hidden] {
+  display: none;
+}
+
+/* Міжрядковий інтервал пункту не переходить на вкладені пункти: у файлі кожен пункт має свій. */
+.page-content li > ul,
+.page-content li > ol {
+  line-height: 1.7;
+}
+
+/* Зручний текст: рядки за шириною екрана, без полів паперу, колонок і колонтитулів. Лише вигляд:
+   друк і номери сторінок завжди рахуються за аркушами (ui/editor.js). */
+@media screen {
+  /* transform не змінює висоти: без цього під зменшеними аркушами лишалося б порожнє місце. */
+  .pages-wrap {
+    margin-bottom: var(--zoom-shrink, 0px);
+  }
+
+  .editor-scroll[data-view="flow"] {
+    padding: 0 0 3rem;
+    /* Смуга прокручування, що то з'являється, то зникає, змінювала б ширину рядка. */
+    overflow-y: scroll;
+  }
+
+  .pages-wrap[data-view="flow"],
+  .pages-wrap[data-view="flow"] .page {
+    --page-width: var(--flow-width, 794px) !important;
+    --page-pad-top: 16px !important;
+    --page-pad-right: 16px !important;
+    --page-pad-bottom: 16px !important;
+    --page-pad-left: 16px !important;
+  }
+
+  .pages-wrap[data-view="flow"] {
+    width: var(--page-width);
+    min-width: 0;
+    margin-left: max(0px, calc((100% - var(--page-width) * var(--zoom)) / 2));
+    margin-right: min(0px, calc((var(--zoom) - 1) * var(--page-width)));
+    transform-origin: top left;
+    transition: none;
+  }
+
+  .pages-wrap[data-view="flow"] .document-editor {
+    width: 100%;
+    gap: 12px;
+  }
+
+  .pages-wrap[data-view="flow"] .page {
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .pages-wrap[data-view="flow"] .page:last-child {
+    min-height: calc(70vh / var(--zoom));
+  }
+
+  .pages-wrap[data-view="flow"] .page > .page-content {
+    height: auto;
+    min-height: 3em;
+    column-count: auto !important;
+  }
+
+  .pages-wrap[data-view="flow"] .page::after,
+  .pages-wrap[data-view="flow"] .page-chrome {
+    display: none;
+  }
+
+  .pages-wrap[data-view="flow"] [data-art-wide-indent~="left"] {
+    margin-left: 20% !important;
+  }
+
+  .pages-wrap[data-view="flow"] [data-art-wide-indent~="right"] {
+    margin-right: 0 !important;
+  }
+
+  .pages-wrap[data-view="flow"] [data-art-wide-indent~="first"] {
+    text-indent: 0 !important;
+  }
+}
+
+/* Панель і вікно «Абзац» */
+.tb-glyph {
+  display: inline-block;
+  min-width: 1.25em;
+  text-align: center;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.menu-item .tb-glyph {
+  margin-right: 5px;
+}
+
+.tb-line-spacing {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tb-btn[hidden],
+.tb-line-spacing[hidden] {
+  display: none;
+}
+
+#paragraphForm .page-setup-margins {
+  align-items: end;
+}
+
+.paragraph-spacing {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 480px) {
+  .paragraph-spacing {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
