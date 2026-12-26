@@ -182,6 +182,9 @@ function importCSVText(text) {
   cellData = {};
   cellStyles = {};
   sheetMerges = [];
+  freezePanes = { rows: 0, cols: 0 };
+  hiddenRows = [];
+  hiddenCols = [];
 
   for (let r = 0; r < rows.length; r++) {
     for (let c = 0; c < rows[r].length; c++) {

@@ -57,6 +57,9 @@
         <button class="menu-item" data-action="copy"><span><i class="oi oi-copy"></i> Копіювати</span><span class="shortcut">Ctrl+C</span></button>
         <button class="menu-item" data-action="paste"><span><i class="oi oi-clipboard-paste"></i> Вставити</span><span class="shortcut">Ctrl+V</span></button>
         <button class="menu-item" data-action="clear-selection"><span><i class="oi oi-eraser"></i> Очистити виділене</span><span class="shortcut">Del</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="find"><span><i class="oi oi-search"></i> Знайти…</span><span class="shortcut">Ctrl+F</span></button>
+        <button class="menu-item" data-action="replace"><span><i class="oi oi-arrow-right-left"></i> Знайти й замінити…</span><span class="shortcut">Ctrl+H</span></button>
       </div>
     </div>
 
@@ -453,6 +456,36 @@
     </div>
   </div>
 
+  <!-- Пошук і заміна -->
+  <div id="findModal" class="modal-overlay find-overlay" role="dialog" aria-modal="true" aria-labelledby="findTitle">
+    <div class="modal-content find-box">
+      <h3 id="findTitle" class="modal-title"><i class="oi oi-search" aria-hidden="true"></i> Знайти й замінити</h3>
+      <div class="find-fields">
+        <label class="find-field" for="findInput">Знайти
+          <input type="search" id="findInput" placeholder="Текст або число" data-autofocus autocomplete="off" spellcheck="false" maxlength="255">
+        </label>
+        <label class="find-field" for="replaceInput">Замінити на
+          <input type="text" id="replaceInput" placeholder="Новий текст" autocomplete="off" spellcheck="false" maxlength="255">
+        </label>
+        <label class="find-field" for="findScope">Де шукати
+          <select id="findScope">
+            <option value="sheet">На цьому аркуші</option>
+            <option value="book">В усій книзі</option>
+          </select>
+        </label>
+        <label class="find-option"><input type="checkbox" id="findMatchCase"> Враховувати регістр</label>
+      </div>
+      <p class="find-status" id="findStatus" role="status" aria-live="polite"></p>
+      <div class="modal-actions find-actions">
+        <button type="button" data-close-modal="findModal" class="modal-secondary-btn">Закрити</button>
+        <button type="button" id="findReplaceAll" class="modal-secondary-btn">Замінити всі</button>
+        <button type="button" id="findReplaceOne" class="modal-secondary-btn">Замінити</button>
+        <button type="button" id="findPrev" class="modal-secondary-btn">Назад</button>
+        <button type="button" id="findNext" class="modal-primary-btn">Далі</button>
+      </div>
+    </div>
+  </div>
+
   <div id="ariaAnnouncer" aria-live="polite" aria-atomic="true" class="sr-only"></div>
 
   <div id="rowHeaderMenu" class="office-context-menu" hidden aria-label="Дії з рядком">
@@ -500,6 +533,7 @@
   <script src="js/named-ranges.js"></script>
   <script src="js/chart-model.js"></script>
   <script src="js/merge-model.js"></script>
+  <script src="js/layout-model.js"></script>
   <script src="js/number-format.js"></script>
   <script src="js/core.js"></script>
   <script src="js/state.js"></script>
@@ -516,6 +550,7 @@
   <script src="js/ui.js"></script>
   <script src="js/sorting.js"></script>
   <script src="js/filter.js"></script>
+  <script src="js/find.js"></script>
   <script src="js/workbook-file.js"></script>
   <script src="js/xlsx-charts.js"></script>
   <script src="js/xlsx-file.js"></script>

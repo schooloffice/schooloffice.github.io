@@ -401,7 +401,7 @@
         win.URL.createObjectURL = origCreateUrl;
         win.HTMLAnchorElement.prototype.click = origAnchorClick;
       }
-      checks.push(['.arttab stores number formats in file version 5', savedProject?.version === 5 && savedProject.sheets[0].cellStyles.P1.includes('style-nf-cur-2-uah')
+      checks.push(['.arttab stores number formats in file version 6', savedProject?.version === 6 && savedProject.sheets[0].cellStyles.P1.includes('style-nf-cur-2-uah')
         && savedProject.sheets[0].cellStyles.P4 === 'style-nf-frac-1']);
       win.TablesWorkbookFile.applyWorkbookPayload(JSON.parse(JSON.stringify(savedProject)));
       await wait(50);

@@ -195,6 +195,11 @@ async function initTablesEditor() {
         window.print();
         return;
       }
+      if ((key === 'f' || key === 'h') && !e.shiftKey && !e.altKey && !document.querySelector('.modal-overlay.active')) {
+        e.preventDefault();
+        TablesFind.open(key === 'h' ? 'replace' : 'find');
+        return;
+      }
       const toggle = { b: 'style-text-bold', i: 'style-text-italic', u: 'style-text-underline' }[key];
       if (toggle && !e.shiftKey && !e.altKey && !document.activeElement?.closest('[role="dialog"], .modal')) {
         e.preventDefault();

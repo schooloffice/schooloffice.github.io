@@ -113,6 +113,8 @@ const ALL_LOCAL_ASSETS = [
   './tables/js/charts.js',
   './tables/js/chart-model.js',
   './tables/js/merge-model.js',
+  './tables/js/layout-model.js',
+  './tables/js/find.js',
   './tables/js/conditional-formatting.js',
   './tables/js/clipboard.js',
   './tables/js/column-sizing.js',

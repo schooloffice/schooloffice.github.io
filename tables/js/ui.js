@@ -325,6 +325,8 @@ function dispatchUiAction(action) {
     case 'copy': TablesClipboard.runClipboardCommand('copy'); break;
     case 'paste': navigator.clipboard?.readText().then(text => { if (text) pasteToGrid(text, active.c, active.r); }).catch(() => showInfoModal('Браузер не дозволив вставлення з буфера обміну.')); break;
     case 'clear-selection': deleteSelection(); break;
+    case 'find': TablesFind.open('find'); break;
+    case 'replace': TablesFind.open('replace'); break;
     case 'insert-row-above': {
       const target = headerMenuState?.type === 'row' ? headerMenuState.index : (TablesStructure.getWholeRowSelectionRange()?.start || active.r);
       TablesStructure.insertRow(target);
@@ -394,6 +396,7 @@ Ctrl+O — відкрити .arttab
 Ctrl+N — нова таблиця
 Ctrl+P — друк
 Ctrl+Z / Ctrl+Y — скасувати / повернути
+Ctrl+F / Ctrl+H — знайти / знайти й замінити
 Delete — очистити виділені клітинки
 Enter / Tab — перехід між клітинками
 F2 — редагувати формулу в клітинці

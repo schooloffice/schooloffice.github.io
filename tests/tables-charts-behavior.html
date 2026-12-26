@@ -162,7 +162,7 @@
         win.URL.createObjectURL = originalCreateObjectURL;
         win.HTMLAnchorElement.prototype.click = originalAnchorClick;
       }
-      check('.arttab saves charts as file version 5', saved?.version === 5 && saved.sheets[0].charts?.length === 1
+      check('.arttab saves charts as file version 6', saved?.version === 6 && saved.sheets[0].charts?.length === 1
         && saved.sheets[0].charts[0].title === 'Успішність' && json(saved.sheets[0].charts[0].series[0].values) === '[2,3,2,4]', json(saved?.sheets?.[0]?.charts));
       frames()[0].focus();
       frames()[0].dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
