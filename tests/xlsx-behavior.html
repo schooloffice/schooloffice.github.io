@@ -61,7 +61,8 @@
               A1: '10', A2: '4', A3: 'Текст',
               B1: '=A1/A2', B2: '=A1>A2', B3: '=IF(A1>A2,"більше","менше")', B4: '=A1/0',
               B5: '=ROUND(A1/3,2)', B6: '=AVG(A1:A2)', B7: '=SUM(Підсумок!A1:A2)', B8: '=A3', B9: '=A3>A1',
-              B10: '=PMT(C1/12,C2,C3)', B11: '=PMT(C1/12,C2)', C1: '0.05', C2: '36', C3: '10000'
+              B10: '=PMT(C1/12,C2,C3)', B11: '=PMT(C1/12,C2)',
+              B12: '=FLOOR(A1)', B13: '=MOD(-7;3)', B14: '=ROUND(-2.5;0)', B15: '=AVERAGE(A3)', B16: '=COUNTIF(A1:A3;"ТЕКСТ")', B17: '=A3="ТЕКСТ"', B18: '=FLOOR(A1;4)', B19: '=IF(A1=10;"так ""х""";1)', C1: '0.05', C2: '36', C3: '10000'
             } },
             { name: 'Підсумок', rows: 60, cols: 30, colWidths: {}, condRules: [], cellStyles: {}, cellData: { A1: '1', A2: '2' } }
           ]
@@ -72,9 +73,13 @@
         check('comparison caches a boolean', / t="b"/.test(cellXml('B2')) && /<v>1<\/v>/.test(cellXml('B2')), cellXml('B2'));
         check('text formula caches a typed string', / t="str"/.test(cellXml('B3')) && cellXml('B3').includes('<v>більше</v>') && / t="str"/.test(cellXml('B8')) && cellXml('B8').includes('<v>Текст</v>'), `${cellXml('B3')} ${cellXml('B8')}`);
         check('formula error caches an Excel error code', / t="e"/.test(cellXml('B4')) && cellXml('B4').includes('<v>#DIV/0!</v>'), cellXml('B4'));
-        check('formulas with different Excel semantics keep no cached value', cellXml('B5').includes('<f>ROUND(A1/3,2)</f>') && !cellXml('B5').includes('<v>')
-          && cellXml('B6').includes('<f>AVG(A1:A2)</f>') && !cellXml('B6').includes('<v>')
-          && cellXml('B9').includes('<f>A3&gt;A1</f>') && !cellXml('B9').includes('<v>'), `${cellXml('B5')} ${cellXml('B6')} ${cellXml('B9')}`);
+        check('formulas with different Excel semantics keep no cached value', cellXml('B6').includes('<f>AVG(A1:A2)</f>') && !cellXml('B6').includes('<v>')
+          && cellXml('B12').includes('<f>FLOOR(A1)</f>') && !cellXml('B12').includes('<v>'), `${cellXml('B6')} ${cellXml('B12')}`);
+        check('doubled quotes in a formula are exported', cellXml('B19').includes('<f>IF(A1=10,&quot;так &quot;&quot;х&quot;&quot;&quot;,1)</f>'), cellXml('B19'));
+        check('formulas that now match Excel are cached', cellXml('B5').includes('<v>3.33</v>') && / t="b"[^>]*>.*<v>1<\/v>/.test(cellXml('B9'))
+          && cellXml('B13').includes('<v>2</v>') && cellXml('B14').includes('<v>-3</v>') && cellXml('B15').includes('<v>#DIV/0!</v>')
+          && cellXml('B16').includes('<v>1</v>') && cellXml('B17').includes('<v>1</v>') && cellXml('B18').includes('<v>8</v>'),
+          ['B5', 'B9', 'B13', 'B14', 'B15', 'B16', 'B17', 'B18'].map(cellXml).join(' '));
         check('cross-sheet formula is cached from the exported workbook', /<f>SUM\(Підсумок!A1:A2\)<\/f><v>3<\/v>/.test(cellXml('B7')), cellXml('B7'));
         check('no formula is cached as a made-up zero', !/<f>[^<]*<\/f><v>0<\/v>/.test(cacheXml));
         check('workbook asks spreadsheet programs to recalculate on load', /<calcPr[^>]*fullCalcOnLoad="1"/.test(cacheXml));
