@@ -1728,6 +1728,12 @@ body {
     column-fill: balance;
   }
 
+  /* Відступ під останнім блоком на екрані ховається за краєм області тексту, а на папері не вміщався б
+     і давав зайву порожню сторінку. */
+  .page-content > :last-child {
+    margin-bottom: 0 !important;
+  }
+
   .page:last-child {
     page-break-after: avoid;
     break-after: avoid;
