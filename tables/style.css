@@ -311,8 +311,13 @@ body {
 }
 
 /* Повторений клас: shell-overrides.css задає .tb-select спільну ширину. */
-.toolbar .tb-select.cell-font-select.cell-font-select { min-width: 0; width: 138px; }
-.toolbar .tb-select.cell-size-select.cell-size-select { min-width: 0; width: 66px; }
+.toolbar .tb-select.cell-font-select.cell-font-select { min-width: 0; width: 112px; }
+.toolbar .tb-select.cell-size-select.cell-size-select { min-width: 0; width: 58px; }
+
+/* На ноутбуці панель має вміститися без прокрутки: ці команди там беруть із меню «Формат» і «Вставка». */
+@media (min-width: 1024px) and (max-width: 1799px) {
+  .toolbar .tb-extra.tb-extra { display: none; }
+}
 
 .palette-wrap {
   position: relative;
@@ -460,6 +465,9 @@ body {
   left: 0;
   z-index: 15;
 }
+
+/* Номер високого рядка їде разом із рядком. */
+#grid tbody tr:not(.frozen-row) > th.row-header { top: auto; }
 
 #grid thead th.row-header {
   left: 0;
@@ -775,9 +783,12 @@ textarea.cell-input {
 #grid td.style-valign-bottom { vertical-align: bottom; }
 
 /* Діаграми на аркуші */
-.sheet-chart-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 6; }
+/* Шар без власного z-index: діаграма над закріпленою частиною має бути вищою за її клітинки. */
+.sheet-chart-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.sheet-chart.sheet-chart.over-frozen { z-index: 18; }
 .sheet-chart {
   position: absolute;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   background: var(--panel);

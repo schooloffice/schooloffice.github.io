@@ -220,8 +220,9 @@ function rebuildGrid({ layout = true, view: requestedView = null } = {}) {
   applyRowGeometry(view);
   metrics.headerH = Math.round(thCorner.getBoundingClientRect().height) || metrics.headerH;
 
-  // Restore selection visuals
+  // Restore selection visuals. Undo, інший аркуш чи файл могли сховати активну клітинку.
   ensureCellWithinBounds();
+  if (layout && (hiddenRows.includes(active.r) || hiddenCols.includes(active.c))) moveSelectionToVisible();
   renderSel();
 
   // Populate raw values (computed will be shown after recalc)
@@ -236,10 +237,14 @@ function rebuildGrid({ layout = true, view: requestedView = null } = {}) {
     if (input) {
       refocusCell(input);
       // Прокрутка не чіпає того, що людина бачить у полі; інакше формула показує результат, доки не натиснуто F2.
-      if (!layout) input.value = focusedInput.value;
+      if (!layout) {
+        input.value = focusedInput.value;
+        growEditedCell(parsed.cIdx, parsed.r);
+      }
       else if (input.value.startsWith('=')) input.value = cellDisplayText(focusedInput.id);
       try { input.setSelectionRange(focusedInput.start, focusedInput.end); } catch { }
     } else if (!layout) {
+      syncGridLayout(); // висота рядка за введеним текстом
       // Клітинку, яку редагували, прокрутили за межі вікна: введене стає кроком історії вже зараз.
       flushStateToStorage();
       setSaveBadge();
@@ -275,6 +280,12 @@ function applyRowGeometry(view = TablesGridViewport.range(ROWS, COL_COUNT)) {
 // Після зміни тексту, формату чи масштабу: елементи клітинок, висоти рядків і все, що від них залежить.
 function syncGridLayout() {
   if (!rowEls.length) return;
+  // Частини об'єднання по різні боки закріплення міняють вид поля лише разом.
+  if (mergeMirrors.some(({ input, span }) => (input.tagName === 'TEXTAREA') !== describeCellLayout(cellStyles[getCellId(span.col, span.row)]).wrap)) {
+    rebuildGrid();
+    recalculateAll({ layout: false });
+    return;
+  }
   rowEls.forEach((tr, r) => cellTd[r].forEach((td, c) => syncCellElement(td, c, r)));
   if (TablesGridViewport.refresh()) {
     applyRowGeometry();
@@ -293,8 +304,11 @@ function syncCellElement(td, c, r) {
   const current = cellInp[r]?.[c];
   if (!current || (current.tagName === 'TEXTAREA') === layout.wrap) return;
   const next = createCellInput(td.dataset.id, c, r, layout.wrap);
-  next.value = current.value;
   const focused = document.activeElement === current;
+  // Не з поля: input уже викинув розриви рядків, які є в моделі.
+  const raw = String(cellData[td.dataset.id] ?? '');
+  if (!focused) next.value = cellDisplayText(td.dataset.id);
+  else next.value = raw.startsWith('=') ? current.value : raw;
   cellInp[r][c] = next;
   isRebuildingGrid = true;
   current.replaceWith(next);
@@ -632,7 +646,8 @@ function visibleStep(c, r, dc, dr) {
     const next = mergeStep(sheetMerges, at.c, at.r, dc, dr, COL_COUNT, ROWS);
     if (next.c === at.c && next.r === at.r) return { c, r };
     if (isCellVisible(next.c, next.r)) return next;
-    at = next;
+    // Приховане об'єднання веде до якоря, а рух має лишитися у своєму стовпці чи рядку.
+    at = dc ? { c: next.c, r: at.r } : { c: at.c, r: next.r };
   }
 }
 

@@ -187,6 +187,54 @@
       win.redo();
       check('redo works while a cell keeps the focus', model().cellData.D5 === '7', model().cellData.D5);
 
+      // ---- Приховане й закріплене в інших командах ----
+      await open([sheet({ cellData: { A1: '2', B1: '=A1*2', C1: 'x' }, hiddenCols: [1] })]);
+      select('A1', 'C1');
+      check('copying over a hidden column takes results, not formulas', win.serializeSelectionToTsv() === '2\t4\tx', win.serializeSelectionToTsv());
+      await open([sheet({ cellData: { A1: '5', A2: '9', A3: '1', A4: 'важливе' }, hiddenRows: [2, 4] })]);
+      select('A1', 'A3');
+      win.applyFunc('SUM');
+      check('a function result skips the hidden row', model().cellData.A4 === 'важливе' && model().cellData.A5 === '=SUM(A1:A3)', json(model().cellData));
+      select('A1', 'A3');
+      win.sortSelection();
+      check('sorting leaves hidden rows in place', json([1, 2, 3].map(r => model().cellData[`A${r}`])) === '["1","9","5"]', json(model().cellData));
+      await open([sheet({ cellData: { A3: 'x' } })]);
+      pickLines('row', 3);
+      action('hide-rows');
+      win.undo();
+      pickLines('row', 3);
+      win.redo();
+      check('redo of hiding moves the selection to a visible cell', !doc.querySelector('td.selected-cell')?.dataset.id.endsWith('3') && !!doc.querySelector('td.selected-cell'), doc.querySelector('td.selected-cell')?.dataset.id);
+      await open([sheet({ merges: [[0, 2, 2, 2]], hiddenRows: [2] })]);
+      input('C1').focus();
+      input('C1').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      check('ArrowDown over a hidden merge stays in its column', doc.activeElement === input('C3'), doc.activeElement?.id);
+      await open([sheet({ cellData: { A1: longText }, merges: [[0, 1, 0, 3]], freeze: { rows: 1, cols: 0 } })]);
+      select('A1');
+      action('wrap-text');
+      const parts = [...doc.querySelectorAll('td.merged-cell .cell-input')];
+      check('wrapping a merge across the freeze line changes both parts', parts.length === 2 && parts.every(part => part.tagName === 'TEXTAREA' && part.value === longText), json(parts.map(part => part.tagName)));
+      await open([sheet({ cellData: { A1: 'a\nb' } })]);
+      select('A1');
+      action('wrap-text');
+      check('wrapping shows the line break kept in the model', input('A1').value === 'a\nb', json(input('A1').value));
+      await open([sheet({ rows: 500, cols: 30, cellStyles: { A3: 'style-wrap' } })]);
+      input('A3').focus();
+      input('A3').value = longText.repeat(2);
+      input('A3').dispatchEvent(new win.Event('input', { bubbles: true }));
+      const grown = rect(cell('A3')).height;
+      await scrollTo(0, 30 * 4);
+      const kept = rect(cell('A3')).height;
+      await scrollTo(0, 9000);
+      await scrollTo(0, 0);
+      check('scrolling away from an edited wrapped cell keeps its row height', grown > 100 && near(kept, grown) && near(rect(cell('A3')).height, grown), json([grown, kept, rect(cell('A3')).height]));
+      await open([sheet({ cellData: { A1: 'м', B1: 'n', A2: 'x', B2: '2', A3: 'y', B3: '3' }, freeze: { rows: 1, cols: 0 } })]);
+      select('A1', 'B3');
+      win.makeChart();
+      await wait(100);
+      const chartBox = rect(doc.querySelector('.sheet-chart'));
+      check('a chart beside a frozen header stays reachable', !!doc.elementFromPoint(chartBox.left + 40, chartBox.top + 12)?.closest('.sheet-chart'));
+
       // ---- Файл .arttab, чернетка, XLSX ----
       const full = sheet({
         cellData: { A1: longText, B2: '5', C3: 'x' }, cellStyles: { A1: 'style-wrap style-valign-top', B2: 'style-font-times style-size-14.5' },

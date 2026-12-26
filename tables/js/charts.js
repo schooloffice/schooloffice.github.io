@@ -152,6 +152,9 @@ function positionChartView(view, chart) {
   view.frame.style.top = `${Math.round(chartTopAt(chart.anchor[1]))}px`;
   view.frame.style.width = `${chart.size[0]}px`;
   view.frame.style.height = `${chart.size[1]}px`;
+  // Діаграму, що починається в закріпленій частині, прокруткою з-під неї не витягти, тож вона лежить зверху.
+  const pinned = TablesGridViewport.frozen();
+  view.frame.classList.toggle('over-frozen', chart.anchor[0] < pinned.cols || chart.anchor[1] <= pinned.rows);
 }
 
 function updateChartView(view, chart) {
