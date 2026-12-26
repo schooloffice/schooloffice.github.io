@@ -1,6 +1,7 @@
 import { LIMITS, STAGE_HEIGHT, STAGE_WIDTH } from './constants.js';
 import { readAnimations } from './animations.js';
 import { normalizePresentation } from './project.js';
+import { normalizeScripts } from './text-scripts.js';
 
 // PPTX Import Lite (пілот): власний читач обмеженої підмножини PresentationML без сторонніх
 // бібліотек. ZIP розпаковується нативним DecompressionStream із лімітами, XML — DOMParser без DTD.
@@ -510,7 +511,7 @@ function inheritedXfrm(node, chain) {
 
 // --- Текст -------------------------------------------------------------------------------------
 
-const ALIGN = { l: 'left', ctr: 'center', r: 'right', just: 'left', dist: 'left' };
+const ALIGN = { l: 'left', ctr: 'center', r: 'right', just: 'justify', justLow: 'justify', dist: 'justify', thaiDist: 'justify' };
 
 function fontFamilyKey(typeface) {
   const name = String(typeface || '');
@@ -590,6 +591,8 @@ function readText(node, chain, scope, ctx, report, styleNode) {
 
   const paragraphs = [];
   const runs = [];
+  const scripts = [];
+  let contentLength = 0;
   let links = find(nonVisualProps(node), 'p:cNvPr', 'a:hlinkClick') ? 1 : 0;
   let fields = 0;
   let nested = false;
@@ -608,6 +611,11 @@ function readText(node, chain, scope, ctx, report, styleNode) {
       const rPr = child(item, 'a:rPr');
       if (item.localName === 'fld') fields += 1;
       if (child(rPr, 'a:hlinkClick')) links += 1;
+      const baseline = value ? runProp(rPr, level, props => attrNum(props, 'baseline')) : 0;
+      if (baseline) {
+        const start = contentLength + text.length;
+        scripts.push({ start, end: start + value.length, type: baseline > 0 ? 'super' : 'sub' });
+      }
       text += value;
       if (!value.trim()) continue;
       const typeface = runProp(rPr, level, props => child(props, 'a:latin')?.getAttribute('typeface') || null) || '+mn-lt';
@@ -617,12 +625,14 @@ function readText(node, chain, scope, ctx, report, styleNode) {
         bold: !!runProp(rPr, level, flag('b')),
         italic: !!runProp(rPr, level, flag('i')),
         underline: !!runProp(rPr, level, props => (props?.hasAttribute('u') ? props.getAttribute('u') !== 'none' : null)),
+        strike: !!runProp(rPr, level, props => (props?.hasAttribute('strike') ? props.getAttribute('strike') !== 'noStrike' : null)),
         color: runProp(rPr, level, props => colorOf(child(props, 'a:solidFill'), scope), fontRefColor) || '#000000',
         font: fontFamilyKey(typeface === '+mj-lt' ? scope.theme.fonts.major : typeface === '+mn-lt' ? scope.theme.fonts.minor : typeface)
       });
     }
     const hasText = !!text.trim();
     if (hasText && level > 0) nested = true;
+    contentLength += text.length + 1;
     paragraphs.push({
       text,
       hasText,
@@ -639,7 +649,7 @@ function readText(node, chain, scope, ctx, report, styleNode) {
   const textParagraphs = paragraphs.filter(item => item.hasText);
   const bullets = textParagraphs.map(item => ({ bullet: item.bullet, weight: 1 }));
   const aligns = textParagraphs.map(item => ({ align: item.align, weight: 1 }));
-  const mixed = ['size', 'bold', 'italic', 'underline', 'color', 'font'].some(key => new Set(runs.map(run => run[key])).size > 1)
+  const mixed = ['size', 'bold', 'italic', 'underline', 'strike', 'color', 'font'].some(key => new Set(runs.map(run => run[key])).size > 1)
     || new Set(aligns.map(item => item.align)).size > 1
     || new Set(bullets.map(item => item.bullet)).size > 1;
   if (mixed) report.add('mixedText');
@@ -648,12 +658,14 @@ function readText(node, chain, scope, ctx, report, styleNode) {
   const lineSpacing = textParagraphs[0]?.lineSpacing;
   return {
     content,
+    scripts: normalizeScripts(scripts, content),
     style: {
       fontSize: Math.round((majority(runs, 'size') ?? 18) * fontScale * ctx.pointScale * 10) / 10,
       color: majority(runs, 'color') || '#000000',
       bold: !!majority(runs, 'bold'),
       italic: !!majority(runs, 'italic'),
       underline: !!majority(runs, 'underline'),
+      strike: !!majority(runs, 'strike'),
       align: ALIGN[majority(aligns, 'align')] || 'left',
       fontFamily: majority(runs, 'font') || 'sans',
       lineHeight: lineSpacing ? Math.min(3, Math.max(0.8, round2(1.2 * lineSpacing / 100000))) : 1.2,
@@ -737,11 +749,12 @@ function convertShape(node, scope, ctx, report) {
       type: 'shape',
       shape: geometry === 'ellipse' ? 'circle' : 'rect',
       content: text?.content || '',
+      scripts: text?.scripts || [],
       style: { ...(text?.style || {}), fill: fill || 'transparent', stroke: stroke || 'transparent' }
     };
   }
   // Порожній placeholder чи напис у показі PowerPoint не видно — не створюємо порожній блок.
-  return text ? { ...base, type: 'text', content: text.content, style: text.style } : null;
+  return text ? { ...base, type: 'text', content: text.content, scripts: text.scripts, style: text.style } : null;
 }
 
 function imageMime(bytes) {

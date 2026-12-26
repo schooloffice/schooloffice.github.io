@@ -710,7 +710,10 @@ $runtimeFiles = @(
   'slides/js/stage-renderer.js',
   'slides/js/table-controller.js',
   'slides/js/table-element.js',
+  'slides/js/find-dialog.js',
+  'slides/js/text-find.js',
   'slides/js/text-list.js',
+  'slides/js/text-scripts.js',
   'text/js/app.js',
   'text/js/runtime.js'
 )
