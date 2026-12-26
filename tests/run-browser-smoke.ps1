@@ -233,6 +233,10 @@ function Assert-NoUncaughtPageErrors {
   }
 }
 
+# Windows Server у GitHub Actions просить «менше руху», і анімації там не програються.
+# Сторінки, що перевіряють цей режим, вмикають його самі.
+$MotionArgument = '--force-prefers-no-reduced-motion'
+
 function Invoke-ChromeRun {
   param(
     [string[]]$ArgumentList,
@@ -305,6 +309,7 @@ function Invoke-SmokePageOnce {
   try {
     $baseArguments = @(
       '--headless=new',
+      $MotionArgument,
       '--disable-gpu',
       '--disable-crash-reporter',
       '--no-first-run',
@@ -328,6 +333,7 @@ function Invoke-SmokePageOnce {
       $fallbackCache = Join-Path $fallbackProfile 'cache'
       $fallbackArguments = @(
         '--headless=new',
+        $MotionArgument,
         '--disable-crash-reporter',
         '--no-first-run',
         '--use-angle=swiftshader',
@@ -436,6 +442,7 @@ function Invoke-LiveSmokePageOnce {
   $debugPort = Get-FreeTcpPort
   $capture = Start-SafeProcess $chromePath (@(
     '--headless=new',
+    $MotionArgument,
     '--disable-gpu',
     '--disable-crash-reporter',
     '--no-first-run',
