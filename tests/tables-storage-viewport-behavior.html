@@ -108,6 +108,48 @@
       checks.push(check('computed formulas remain values rather than protected raw formulas',
         win.TablesCalculation.getCalculatedCellValue(`${lastColumn}500`) === 42));
 
+      // Дотик: рух прокручує й не чіпає виділення, утримання виділяє діапазон.
+      win.TablesWorkbookFile.importWorkbookText(JSON.stringify({
+        type: 'art-tables-workbook', version: 2, name: 'Дотик', activeSheet: 0,
+        sheets: [{ name: 'Аркуш1', rows: 60, cols: 30, cellData: { A1: '1', A2: '=' + Array(120).fill('A1').join('+') }, cellStyles: {}, colWidths: {}, condRules: [] }]
+      }));
+      await wait(250);
+      checks.push(check('a formula over 200 characters is calculated', win.TablesCalculation.getCalculatedCellValue('A2') === 120));
+      const gridWrap = doc.getElementById('gridWrap');
+      gridWrap.scrollTo(0, 0);
+      await wait(250);
+      const cell = id => doc.querySelector(`td[data-id="${id}"]`);
+      const center = id => { const box = cell(id).getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
+      const touch = (type, target, at) => {
+        const point = new win.Touch({ identifier: 1, target: cell(target), clientX: at.x, clientY: at.y });
+        const event = new win.TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [point], changedTouches: [point] });
+        cell(target).dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const selected = () => [...doc.querySelectorAll('td.in-range')].map(td => td.dataset.id).join();
+      const before = selected();
+      touch('touchstart', 'B8', center('B8'));
+      const scrollBlocked = ['B7', 'B5', 'B3'].map(id => touch('touchmove', 'B8', center(id))).some(Boolean);
+      touch('touchend', 'B8', center('B3'));
+      checks.push(check('finger swipe scrolls and keeps the selection', !scrollBlocked && selected() === before && before !== ''));
+
+      touch('touchstart', 'B3', center('B3'));
+      await wait(500);
+      const dragBlocked = touch('touchmove', 'B3', center('C4'));
+      touch('touchend', 'B3', center('C4'));
+      checks.push(check('long press and drag selects a range', dragBlocked && selected() === 'B3,C3,B4,C4'));
+
+      const cellMenu = doc.getElementById('cellContextMenu');
+      touch('touchstart', 'C3', center('C3'));
+      await wait(500);
+      touch('touchend', 'C3', center('C3'));
+      checks.push(check('long press inside a range opens the menu and keeps the range', !cellMenu.hidden && selected() === 'B3,C3,B4,C4'));
+      win.TablesCellContextMenu.close();
+
+      touch('touchstart', 'D5', center('D5'));
+      touch('touchend', 'D5', center('D5'));
+      checks.push(check('tap selects one cell for typing', selected() === 'D5' && doc.activeElement?.id === 'inp_D5'));
+
       await win.TablesStorage.clearStateFromStorage();
       const cleared = await win.OfficeStorage.createDraftStore({ app: 'tables', key: 'tables' }).load();
       checks.push(check('clearStateFromStorage writes a shared-store tombstone', cleared === null));

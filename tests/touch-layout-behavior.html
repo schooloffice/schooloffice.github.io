@@ -142,6 +142,33 @@
       await checkPalettes(frame, service, viewport);
     }
 
+    // Сенсорний екран: умову «hover: none» вмикаємо в самих стилях, бо Chrome у тесті має мишу.
+    async function checkSlideCards(frame) {
+      const doc = frame.contentDocument;
+      const force = rules => [...rules].forEach(rule => {
+        if (rule.media && /hover: none/.test(rule.media.mediaText)) rule.media.mediaText = 'all';
+        if (rule.cssRules) force(rule.cssRules);
+      });
+      [...doc.styleSheets].forEach(sheet => force(sheet.cssRules));
+      const list = doc.getElementById('slideList');
+      for (let i = 0; i < 3; i += 1) list.querySelector('.slide-card.active .slide-card-actions button:nth-child(3)').click();
+      const box = node => node.getBoundingClientRect();
+      for (const viewport of [viewports[0], viewports[3]]) {
+        resize(frame, viewport);
+        await waitForQuietDom(doc, 200, 3000);
+        list.querySelector('.slide-card.active .slide-card-actions button:nth-child(3)').click();
+        await waitForQuietDom(doc, 200, 3000);
+        const label = `slides ${viewport.width} touch`;
+        const thumb = box(list.querySelector('.slide-card.active .slide-thumb'));
+        const buttons = [...list.querySelectorAll('.slide-card.active .mini-btn')].map(box);
+        const area = box(list);
+        check(`${label}: slide buttons do not cover the thumbnail`, buttons.length === 4 && thumb.width > 100
+          && buttons.every(b => b.width >= MIN && b.height >= MIN && (b.left >= thumb.right || b.right <= thumb.left || b.top >= thumb.bottom || b.bottom <= thumb.top)));
+        check(`${label}: only the selected slide has buttons`, [...list.querySelectorAll('.mini-btn')].filter(node => node.getClientRects().length).length === 4);
+        if (viewport.width < 760) check(`${label}: a new slide is scrolled into view`, buttons.every(b => b.right <= area.right + 1 && b.left >= area.left - 1));
+      }
+    }
+
     // Панель прокручується, тож список кольорів не має обрізатися нею — також і на комп'ютері.
     async function checkPalettes(frame, service, viewport) {
       const doc = frame.contentDocument;
@@ -174,6 +201,7 @@
             check('slides: dialog shows its icon', /\boi-/.test(doc.querySelector('#modalIcon .oi')?.className || ''));
             doc.getElementById('modalConfirm').click();
           }
+          if (service === 'slides') await checkSlideCards(frame);
           if (service === 'text') {
             resize(frame, viewports[0]);
             const page = frame.contentDocument.querySelector('.page').getBoundingClientRect();

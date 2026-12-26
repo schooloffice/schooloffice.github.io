@@ -253,7 +253,10 @@
       else if (type === 'inlineStr') value = Array.from(cell.getElementsByTagNameNS('*', 't')).map(t => t.textContent || '').join('');
       else if (type === 'b') value = raw === '1' ? 'TRUE' : 'FALSE';
       // Дата й час лишаються числом-серіалом (як в Excel); формат змінює лише показ.
-      if (String(value).length > 200) value = String(value).slice(0, 200);
+      if (String(value).length > MAX_CELL_LEN) {
+        value = String(value).slice(0, MAX_CELL_LEN);
+        warnings.add(`текст клітинок, довший за ${MAX_CELL_LEN} символів (решту обрізано)`);
+      }
       if (value !== '') data[coords.ref] = String(value);
       if (value !== '' && style.unknownFormat) warnings.add(`числовий формат ${style.unknownFormat} (показано як Загальний)`);
       if (style.classes) cellStyles[coords.ref] = style.classes;

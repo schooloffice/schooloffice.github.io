@@ -15,6 +15,7 @@ export function renderSlideList({
   renderWorkspace,
   setStatusRight
 }) {
+  const scrollLeft = host.scrollLeft;
   host.innerHTML = '';
   state.slides.forEach((slide, index) => {
     const card = document.createElement('div');
@@ -71,7 +72,10 @@ export function renderSlideList({
 
     const title = document.createElement('div');
     title.className = 'slide-card-title';
-    title.textContent = `Слайд ${index + 1}`;
+    const titleWord = document.createElement('span');
+    titleWord.className = 'slide-card-title-word';
+    titleWord.textContent = 'Слайд ';
+    title.append(titleWord, String(index + 1));
     titleWrap.append(dragHandle, title);
 
     const cardActions = document.createElement('div');
@@ -98,6 +102,19 @@ export function renderSlideList({
     card.append(head, thumbButton);
     host.appendChild(card);
   });
+  revealActiveInStrip(host, scrollLeft);
+}
+
+// На телефоні список — горизонтальна смуга: вибраний слайд разом із кнопками має бути видно.
+function revealActiveInStrip(host, scrollLeft) {
+  if (host.scrollWidth <= host.clientWidth) return;
+  host.scrollLeft = scrollLeft;
+  const card = host.querySelector('.slide-card.active');
+  if (!card) return;
+  const area = host.getBoundingClientRect();
+  const box = card.getBoundingClientRect();
+  if (box.right > area.right) host.scrollLeft += box.right - area.right + 6;
+  else if (box.left < area.left) host.scrollLeft += box.left - area.left - 6;
 }
 
 export function renderSlideThumbnail(host, slideId = state.currentSlideId) {

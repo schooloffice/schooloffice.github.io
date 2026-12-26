@@ -14,7 +14,7 @@ function insertChar(char) {
   }
 
   const newVal = val.slice(0, start) + char + val.slice(end);
-  if (newVal.length > 200) return;
+  if (newVal.length > MAX_CELL_LEN) return;
 
   bar.value = newVal;
   cellData[activeId] = newVal;
@@ -66,7 +66,7 @@ function computeReferenceCycle(value, pos) {
 function cycleReferenceType(input) {
   if (!input) return false;
   const result = computeReferenceCycle(input.value, input.selectionStart);
-  if (!result || result.value.length > 200) return false;
+  if (!result || result.value.length > MAX_CELL_LEN) return false;
 
   input.value = result.value;
   cellData[activeId] = result.value;

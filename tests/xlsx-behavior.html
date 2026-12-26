@@ -42,6 +42,16 @@
         check('basic formatting round-trip', imported.payload.sheets[0].cellStyles.A1.includes('style-text-bold') && imported.payload.sheets[0].cellStyles.A1.includes('style-bg-yellow'));
         check('generated workbook has no unsupported warnings', imported.warnings.length === 0);
 
+        // Довгий текст і довга формула не обрізаються; понад межу Excel — з попередженням.
+        const longText = 'Довгий текст '.repeat(100);
+        const longFormula = `=${Array.from({ length: 120 }, () => 'A2').join('+')}`;
+        const longBook = data => ({ type: 'art-tables-workbook', version: 2, name: 'Довге', activeSheet: 0,
+          sheets: [{ name: 'Дані', rows: 60, cols: 30, colWidths: {}, condRules: [], cellStyles: {}, cellData: data }] });
+        const longBack = await api.importArrayBuffer(api.exportArrayBuffer(longBook({ A1: longText, A2: '2', A3: longFormula })), 'd.xlsx');
+        const longCells = longBack.payload.sheets[0].cellData;
+        check('text and formulas over 200 characters survive XLSX', longCells.A1 === longText && longCells.A3 === longFormula && longBack.warnings.length === 0,
+          `${longCells.A1?.length} ${longCells.A3?.length}`);
+
         // Кешовані значення формул: типізований результат або жодного <v>, але не вигаданий 0.
         // ZIP записано без стиснення, тож XML аркушів читається прямо з байтів.
         const cachePayload = {
@@ -132,6 +142,15 @@
           all.forEach(item => { out.set(item, at); at += item.length; });
           return out.buffer;
         };
+        const hugeBack = await api.importArrayBuffer(makeZip({
+          '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+          'xl/workbook.xml': '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Дані" sheetId="1" r:id="rId1"/></sheets></workbook>',
+          'xl/_rels/workbook.xml.rels': '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+          'xl/worksheets/sheet1.xml': `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${'я'.repeat(32800)}</t></is></c></row></sheetData></worksheet>`
+        }), 'h.xlsx');
+        check('text over the Excel limit is cut with a warning', hugeBack.payload.sheets[0].cellData.A1.length === 32767
+          && hugeBack.warnings.some(warning => warning.includes('32767')), hugeBack.warnings.join(', '));
+
         const xlsxFormats = [
           [0, ''], [1, ''], [2, ''], [3, ''], [4, ''], [9, ''], [10, ''], [11, ''], [12, ''], [13, ''], [14, ''], [15, ''], [20, ''], [21, ''], [22, ''], [37, ''], [49, ''],
           [164, '0.0" кг"'], [165, '[$€-407] #,##0.00'], [166, 'yyyy\\-mm\\-dd'], [167, '#,##0.00\\ [$₴-422]'], [168, '0.00E+00'], [169, 'hh:mm'], [170, 'dddd'], [171, '0.0%'], [172, '@']

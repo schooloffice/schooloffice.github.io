@@ -51,7 +51,7 @@ async function initTablesEditor() {
   if (fb) {
     fb.addEventListener('input', (e) => {
       const v = String(e.target.value || '');
-      if (v.length > 200) e.target.value = v.substring(0, 200);
+      if (v.length > MAX_CELL_LEN) e.target.value = v.substring(0, MAX_CELL_LEN);
       cellData[activeId] = e.target.value;
       setDirty(true);
       persistStateToStorage();
@@ -323,83 +323,97 @@ function initTouchSupport() {
   const tableEl = document.getElementById('grid');
   if (!tableEl) return;
 
-  let touchStartC = null;
-  let touchStartR = null;
-  let lastTouchC   = null;
-  let lastTouchR   = null;
-  let isDragging   = false;
-  let tapTimer     = null;
-  let lastTapId    = null;
-  const DRAG_THRESHOLD_PX = 10;
-  let touchStartX  = 0;
-  let touchStartY  = 0;
+  // Рух пальцем прокручує аркуш (це робить браузер), утримання починає виділення діапазону.
+  const LONG_PRESS_MS = 400;
+  const MOVE_THRESHOLD_PX = 10;
+  let press = null;      // дотик, що ще може стати натисканням або утриманням
+  let selecting = null;  // виділення після утримання: { c, r, moved, x, y }
+  let tapTimer = null;
+  let lastTapId = null;
 
-  // Визначаємо TD під пальцем за координатами
   function tdFromPoint(x, y) {
-    // Ховаємо верхній шар, щоб elementFromPoint знайшов TD під ним
-    const el = document.elementFromPoint(x, y);
-    if (!el) return null;
-    return el.closest('td[data-id]');
+    return document.elementFromPoint(x, y)?.closest('td[data-id]') || null;
+  }
+
+  function cancelPress() {
+    clearTimeout(press?.timer);
+    press = null;
+  }
+
+  function startLongPress() {
+    const { c, r, id, x, y } = press;
+    press = null;
+    selecting = { c, r, moved: false, x, y };
+    if (document.activeElement?.classList.contains('cell-input')) document.activeElement.blur();
+    // Утримання всередині вже виділеного діапазону зберігає його: меню стосується всіх клітинок.
+    const b = getBounds();
+    if (c >= b.cMin && c <= b.cMax && r >= b.rMin && r <= b.rMax) return;
+    selStart = selEnd = { c, r };
+    setActive(c, r, id, { keepSelection: true });
   }
 
   tableEl.addEventListener('touchstart', (e) => {
+    cancelPress();
+    selecting = null;
+    if (e.touches.length !== 1) return;
     const touch = e.touches[0];
-    touchStartX = touch.clientX;
-    touchStartY = touch.clientY;
-    isDragging  = false;
-
     const td = tdFromPoint(touch.clientX, touch.clientY);
     if (!td) return;
-
-    touchStartC = parseInt(td.dataset.c, 10);
-    touchStartR = parseInt(td.dataset.r, 10);
-    lastTouchC  = touchStartC;
-    lastTouchR  = touchStartR;
-
-    // Починаємо виділення одразу
-    selStart = { c: touchStartC, r: touchStartR };
-    selEnd   = { c: touchStartC, r: touchStartR };
-    setActive(touchStartC, touchStartR, td.dataset.id, { keepSelection: true });
-    renderSel();
+    press = {
+      c: Number(td.dataset.c), r: Number(td.dataset.r), id: td.dataset.id,
+      x: touch.clientX, y: touch.clientY, timer: null
+    };
+    // У клітинці, яку вже редагують, утримання лишається за браузером: курсор, вставка, лупа.
+    if (!td.contains(document.activeElement)) press.timer = setTimeout(startLongPress, LONG_PRESS_MS);
   }, { passive: true });
 
   tableEl.addEventListener('touchmove', (e) => {
     const touch = e.touches[0];
-    const dx = touch.clientX - touchStartX;
-    const dy = touch.clientY - touchStartY;
-
-    if (!isDragging && (Math.abs(dx) > DRAG_THRESHOLD_PX || Math.abs(dy) > DRAG_THRESHOLD_PX)) {
-      isDragging = true;
-    }
-
-    if (!isDragging) return;
-
-    const td = tdFromPoint(touch.clientX, touch.clientY);
-    if (!td) return;
-
-    const c = parseInt(td.dataset.c, 10);
-    const r = parseInt(td.dataset.r, 10);
-
-    // Оновлюємо виділення тільки якщо клітинка змінилась
-    if (c === lastTouchC && r === lastTouchR) return;
-    lastTouchC = c;
-    lastTouchR = r;
-
-    // Розтягуємо виділення від startCell до поточної
-    selStart = { c: touchStartC, r: touchStartR };
-    selEnd   = { c, r };
-    renderSel();
-
-    // Не дозволяємо скролити сторінку під час виділення
-    e.preventDefault();
-  }, { passive: false });
-
-  tableEl.addEventListener('touchend', (e) => {
-    if (isDragging) {
-      // Завершили drag-виділення
-      isDragging = false;
+    if (press && (e.touches.length > 1 || Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > MOVE_THRESHOLD_PX)) cancelPress();
+    if (e.touches.length > 1) {
+      // Pinch-zoom — блокуємо тільки на таблиці
+      e.preventDefault();
       return;
     }
+    if (!selecting) return;
+
+    e.preventDefault();
+    const td = tdFromPoint(touch.clientX, touch.clientY);
+    if (!td) return;
+    const c = Number(td.dataset.c);
+    const r = Number(td.dataset.r);
+    if (!selecting.moved) {
+      if (c === selecting.c && r === selecting.r) return;
+      selecting.moved = true;
+      selStart = { c: selecting.c, r: selecting.r };
+      setActive(selecting.c, selecting.r, getCellId(selecting.c, selecting.r), { keepSelection: true });
+    }
+    if (selEnd.c === c && selEnd.r === r) return;
+    selEnd = { c, r };
+    renderSel();
+  }, { passive: false });
+
+  tableEl.addEventListener('touchcancel', () => {
+    cancelPress();
+    selecting = null;
+  });
+
+  // Android під час утримання відкриває власне меню й виділяє текст клітинки — це завадило б виділенню.
+  tableEl.addEventListener('contextmenu', (e) => {
+    if (selecting || press?.timer) e.preventDefault();
+  });
+
+  tableEl.addEventListener('touchend', (e) => {
+    if (selecting) {
+      const { c, r, moved, x, y } = selecting;
+      selecting = null;
+      e.preventDefault();
+      if (!moved) window.TablesCellContextMenu?.open({ c, r }, x, y);
+      return;
+    }
+    const tapped = !!press;
+    cancelPress();
+    if (!tapped) return;
 
     // Простий tap — фокус на клітинку + відкрити клавіатуру
     const touch = e.changedTouches[0];
@@ -439,11 +453,6 @@ function initTouchSupport() {
       e.preventDefault();
       inp.focus();
     }
-  }, { passive: false });
-
-  // Pinch-zoom — блокуємо тільки на таблиці
-  tableEl.addEventListener('touchmove', (e) => {
-    if (e.touches.length > 1) e.preventDefault();
   }, { passive: false });
 }
 

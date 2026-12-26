@@ -206,7 +206,7 @@ function evaluateFormula(expr) {
   try {
     const src = String(expr || '').trim();
     if (src === '') { calcDepth--; return 0; }
-    if (src.length > MAX_CELL_LEN) throw formulaError(FORMULA_ERRORS.VALUE);
+    if (src.length > MAX_FORMULA_LEN) throw formulaError(FORMULA_ERRORS.VALUE);
 
     const ast = parseFormula(src);
     const out = normalizeFormulaResult(evalScalar(ast));

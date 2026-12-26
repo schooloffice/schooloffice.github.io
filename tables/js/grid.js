@@ -282,8 +282,8 @@ function createGridCell(c, r, span = null) {
 
   inp.addEventListener('input', (e) => {
     const v = String(e.target.value || '');
-    if (v.length > 200) {
-      e.target.value = v.substring(0, 200);
+    if (v.length > MAX_CELL_LEN) {
+      e.target.value = v.substring(0, MAX_CELL_LEN);
     }
     cellData[id] = e.target.value;
     setDirty(true);
