@@ -573,6 +573,7 @@ try {
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-paragraph-behavior.html" 'data-text-paragraph="passed"' 'Text paragraph smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-paragraph-formats-behavior.html" 'data-text-paragraph-formats="passed"' 'Text paragraph formats smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-table-behavior.html" 'data-text-table="passed"' 'Text table smoke'
+  Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-table-edge-behavior.html" 'data-text-table-edge="passed"' 'Text table edge smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-image-resize-behavior.html" 'data-text-image-resize="passed"' 'Text image resize smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-table-formats-behavior.html" 'data-text-table-formats="passed"' 'Text table formats smoke'
   Invoke-LiveSmokePage "http://127.0.0.1:$Port/tests/text-view-behavior.html" 'data-text-view="passed"' 'Text view smoke'

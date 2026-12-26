@@ -33,17 +33,22 @@ const ArtTableUi = (() => {
     _bindPointer();
     _bindDialog();
     _editor.addEventListener('beforeinput', _handleBeforeInput);
+    // Введення складеного слова (екранна клавіатура) не можна скасувати, лише підготувати йому місце.
+    _editor.addEventListener('compositionstart', () => leaveSelection({ replace: true }));
     // Перетягування виділених клітинок браузером розірвало б таблицю.
     _editor.addEventListener('dragstart', event => { if (selectedCells()) event.preventDefault(); });
   }
 
   // ── Логічна таблиця ──
+  // Маркери каретки, які пагінатор тимчасово ставить поруч із таблицею, пропускаємо.
   function _sibling(table, step) {
-    const own = step > 0 ? table.nextElementSibling : table.previousElementSibling;
-    if (own) return own;
+    const [next, first] = step > 0 ? ['nextElementSibling', 'firstElementChild'] : ['previousElementSibling', 'lastElementChild'];
+    const real = node => {
+      while (node?.classList.contains('art-sel-marker')) node = node[next];
+      return node || null;
+    };
     const page = table.closest('.page');
-    const content = (step > 0 ? page?.nextElementSibling : page?.previousElementSibling)?.querySelector?.('.page-content');
-    return (step > 0 ? content?.firstElementChild : content?.lastElementChild) || null;
+    return real(table[next]) || real(real(page?.[next])?.querySelector('.page-content')?.[first]);
   }
 
   // Частини таблиці на всіх аркушах. Вкладена таблиця між аркушами не ділиться.
@@ -154,22 +159,21 @@ const ArtTableUi = (() => {
     return true;
   }
 
-  // Виконує команду оформлення в кожній виділеній клітинці. command — стан, який вмикають: якщо
-  // він є не скрізь, спершу вмикаємо його решті клітинок.
+  // Виконує команду оформлення в кожній виділеній клітинці. command — що саме змінюють: block — кожен
+  // абзац, text — текст кожного абзацу; інакше це стан, який вмикають: якщо він є не скрізь, спершу
+  // вмикаємо його решті.
   function eachCell(action, command = '') {
     const picked = selection();
     if (!picked) return false;
     let targets = picked.cells.map(_contents);
-    if (command) {
-      // Накреслення — кожному абзацу окремо; порожні клітинки його не потребують.
-      const inline = !/List$/.test(command);
-      const filled = inline ? picked.cells.flatMap(_paragraphTexts) : picked.cells.filter(cell => !ArtTable.isEmptyCell(cell)).map(_contents);
-      if (filled.length || inline) targets = filled;
-      const off = targets.filter(range => {
-        ArtSelection.restore(range);
-        return !ArtSelection.queryState(_editor, command);
-      });
-      if (off.length) targets = off;
+    if (command === 'block') targets = picked.cells.flatMap(ArtSelection.cellBlocks).map(_contents);
+    else if (/List$/.test(command)) {
+      const filled = picked.cells.filter(cell => !ArtTable.isEmptyCell(cell));
+      if (filled.length) targets = filled.map(_contents);
+      targets = _missing(targets, () => _allInList(command === 'insertUnorderedList' ? 'UL' : 'OL'));
+    } else if (command) {
+      targets = picked.cells.flatMap(_paragraphTexts);
+      if (command !== 'text') targets = _missing(targets, () => ArtSelection.queryState(_editor, command));
     }
     targets.forEach(range => {
       ArtSelection.restore(range);
@@ -177,6 +181,20 @@ const ArtTableUi = (() => {
     });
     select(picked.from, picked.to);
     return true;
+  }
+
+  // Місця, де стану ще немає; якщо він є скрізь — усі.
+  function _missing(targets, isOn) {
+    const off = targets.filter(range => {
+      ArtSelection.restore(range);
+      return !isOn();
+    });
+    return off.length ? off : targets;
+  }
+
+  function _allInList(tag) {
+    const blocks = ArtLists.selectedBlocks(_editor);
+    return blocks.length > 0 && blocks.every(block => block.nodeName === 'LI' && block.parentElement.nodeName === tag);
   }
 
   function _contents(cell) {
@@ -263,8 +281,12 @@ const ArtTableUi = (() => {
     });
     // Потрійне клацання виділяє абзац до початку наступної клітинки: зайву клітинку відкидаємо.
     _editor.addEventListener('mouseup', event => {
-      const ends = event.detail === 3 && _ends();
-      if (ends && _cellAround(event.target) === ends.from) select(ends.from);
+      const ends = event.detail >= 3 && _ends();
+      if (!ends || realCell(_cellAround(event.target)) !== ends.from) return;
+      const { startContainer, startOffset } = ArtSelection.getRange(_editor);
+      window.getSelection().setBaseAndExtent(startContainer, startOffset, ends.from, ends.from.childNodes.length);
+      ArtSelection.remember(_editor);
+      update();
     });
   }
 
@@ -274,8 +296,8 @@ const ArtTableUi = (() => {
     if (!cell) return;
     event.preventDefault();
     event.stopPropagation();
-    const anchor = picked ? picked.map.slots[picked.rect.top][picked.rect.left].cell : cell;
-    const last = picked ? picked.map.slots[picked.rect.bottom - 1][picked.rect.right - 1].cell : cell;
+    const anchor = picked ? picked.map.slots[picked.rect.top][picked.rect.left]?.cell || cell : cell;
+    const last = picked ? picked.map.slots[picked.rect.bottom - 1][picked.rect.right - 1]?.cell || cell : cell;
     const box = last.getBoundingClientRect();
     // Палець стоїть на куті клітинки: рахуємо від точки трохи всередині неї.
     _handleDrag = { id: event.pointerId, anchor, x: event.clientX, y: event.clientY, dx: box.right - 6 - event.clientX, dy: box.bottom - 6 - event.clientY };
@@ -329,8 +351,9 @@ const ArtTableUi = (() => {
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
     if (event.shiftKey && plain && ARROWS[event.key]) return _extend(event, ARROWS[event.key]);
     if (!plain) return false;
-    // Друк замінює вміст першої клітинки, як у Word; решта лишається.
-    if ((event.key.length === 1 || ['Process', 'Unidentified'].includes(event.key)) && selectedCells()) leaveSelection({ replace: true });
+    // Друк замінює вміст першої клітинки, як у Word; решта лишається. Екранна клавіатура назви клавіші
+    // не дає: її введення розбирає _handleBeforeInput.
+    if ((event.key.length === 1 || event.key === 'Process') && selectedCells()) leaveSelection({ replace: true });
     else if (event.key === 'Enter' && leaveSelection()) {
       event.preventDefault();
       return true;
@@ -346,6 +369,7 @@ const ArtTableUi = (() => {
     if (!selectedCells() || !event.cancelable || /^(?:history|format)/.test(event.inputType)) return;
     event.preventDefault();
     if (event.inputType.startsWith('delete')) clearCells();
+    else if (/^insert(?:Paragraph|LineBreak)$/.test(event.inputType)) leaveSelection();
     else if (event.data) {
       leaveSelection({ replace: true });
       ArtSelection.insertText(_editor, event.data);
@@ -618,7 +642,13 @@ const ArtTableUi = (() => {
   function _syncMenu() {
     const cells = selectedCells();
     const cell = caretCell();
+    const map = cell && ArtTable.grid(partsOf(cell.closest('table')));
+    const rect = selection()?.rect || (cell && ArtTable.rectOf(map, cell));
+    const whole = rect && rect.right - rect.left >= map.cols ? 'Колонка займає всю ширину таблиці' : '';
     const reasons = {
+      'column-wider': whole,
+      'column-narrower': whole,
+      'column-auto': whole,
       'cells-merge': cells?.length > 1 ? '' : 'Спершу виділіть кілька клітинок',
       'cells-split': (cells || [cell]).some(item => item && _isMerged(item)) ? '' : 'Тут немає об’єднаних клітинок'
     };

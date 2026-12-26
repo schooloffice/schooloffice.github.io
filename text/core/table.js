@@ -7,12 +7,16 @@
 // наступній частині порожнє продовження (data-art-cell-cont); у документ воно не потрапляє.
 const ArtTable = (() => {
   const CONTINUED = 'data-art-cell-cont';
+  const CUT = 'data-art-cell-cut'; // той самий номер у розрізаної клітинки, що й у продовжень
   const REPEATED = 'data-art-table-repeat';
   const MAX_COLUMNS = 63; // стільки стовпців дозволяє Word
   const MIN_COLUMN_WIDTH = 48;
   const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
   const OPPOSITE = { Top: 'Bottom', Right: 'Left', Bottom: 'Top', Left: 'Right' };
   const BLOCKS = 'p,div,h1,h2,h3,h4,blockquote,ul,ol,table,figure,hr';
+
+  const _cutId = cell => cell.getAttribute(CUT) || cell.getAttribute(CONTINUED);
+  let _lastCut = 0;
 
   // ── Сітка ──
   function rowsOf(tables) {
@@ -29,7 +33,9 @@ const ArtTable = (() => {
       [...row.cells].forEach(cell => {
         while (slots[r][c]) c += 1;
         const height = Math.min(cell.rowSpan || 1, rows.length - r);
-        const above = cell.hasAttribute(CONTINUED) ? slots[r - 1]?.[c] : null;
+        const over = cell.hasAttribute(CONTINUED) ? slots[r - 1]?.[c] : null;
+        // Клітинку могли видалити разом із рядком: до чужої сусідки зверху продовження не приростає.
+        const above = over && _cutId(over.cell) === cell.getAttribute(CONTINUED) ? over : null;
         const item = above || { cell, row: r, col: c, rowSpan: 0, colSpan: cell.colSpan };
         if (!above) {
           items.push(item);
@@ -82,7 +88,9 @@ const ArtTable = (() => {
     for (let r = 0; r < count; r += 1) map.items.filter(item => item.row === r).forEach(item => { count = Math.max(count, bottom(item)); });
     const allHeader = row => row?.cells.length && [...row.cells].every(cell => cell.tagName === 'TH');
     while (allHeader(map.rows[count])) count += 1;
-    return count < map.rows.length ? count : 1;
+    if (count < map.rows.length) return count;
+    // Заголовок, об'єднаний з усіма рядками, повторити неможливо.
+    return map.items.some(item => item.row === 0 && item.rowSpan > 1) ? 0 : 1;
   }
 
   // ── Частини таблиці на різних аркушах ──
@@ -90,11 +98,14 @@ const ArtTable = (() => {
   // з рештою рядків ставить у перший рядок нової частини.
   function cutRowSpans(table, index) {
     const map = grid(table);
-    const crossing = map.items.filter(item => item.row < index && bottom(item) > index);
+    // Зліва направо: сусідні продовження стають перед тією самою клітинкою.
+    const crossing = map.items.filter(item => item.row < index && bottom(item) > index).sort((a, b) => a.col - b.col);
     const places = crossing.map(item => ({ item, before: _cellAt(map, index, right(item)) }));
     places.forEach(({ item, before }) => {
       const rest = item.cell.cloneNode(false);
-      rest.setAttribute(CONTINUED, '1');
+      if (!_cutId(item.cell)) item.cell.setAttribute(CUT, String(_lastCut += 1));
+      rest.removeAttribute(CUT);
+      rest.setAttribute(CONTINUED, _cutId(item.cell));
       rest.setAttribute('contenteditable', 'false');
       rest.rowSpan = bottom(item) - index;
       _setSpan(item.cell, 'rowSpan', index - item.row);
@@ -110,10 +121,7 @@ const ArtTable = (() => {
     [...first.cells].filter(cell => cell.hasAttribute(CONTINUED)).forEach(cell => {
       const item = map.byCell.get(cell);
       if (!item || item.cell === cell) {
-        // Клітинки, яку воно продовжувало, вже немає: лишається звичайна порожня.
-        cell.removeAttribute(CONTINUED);
-        cell.removeAttribute('contenteditable');
-        if (!cell.childNodes.length) cell.append(document.createElement('br'));
+        release(cell);
         return;
       }
       _setSpan(item.cell, 'rowSpan', item.rowSpan);
@@ -121,8 +129,16 @@ const ArtTable = (() => {
     });
   }
 
+  // Продовження, чиєї клітинки вже немає, стає звичайною порожньою клітинкою.
+  function release(cell) {
+    cell.removeAttribute(CONTINUED);
+    cell.removeAttribute('contenteditable');
+    if (!cell.childNodes.length) cell.append(document.createElement('br'));
+  }
+
+  // Аркуш розрізає таблицю в останньому tbody, тож туди й повертаються рядки.
   function _bodyOf(table) {
-    let body = table.tBodies[0];
+    let body = table.tBodies[table.tBodies.length - 1];
     if (!body) body = table.appendChild(document.createElement('tbody'));
     return body;
   }
@@ -151,7 +167,23 @@ const ArtTable = (() => {
     const [table, ...rest] = parts;
     rest.forEach(part => appendPart(table, part));
     _singleBody(table);
+    _fill(table);
     return table;
+  }
+
+  // Рядки з Word бувають коротші за інші: порожнє місце стає клітинками без власних меж, щоб команди
+  // мали повну сітку.
+  function _fill(table) {
+    const map = grid(table);
+    if (map.cols > MAX_COLUMNS) return;
+    map.slots.forEach((slots, r) => {
+      for (let c = 0; c < map.cols; c += 1) {
+        if (slots[c]) continue;
+        const cell = _emptyCell('td');
+        cell.style.border = '0px none';
+        map.rows[r].insertBefore(cell, _cellAt(map, r, c));
+      }
+    });
   }
 
   // ── Ширини стовпців ──
@@ -321,10 +353,10 @@ const ArtTable = (() => {
     const items = itemsIn(map, rect);
     if (items.length < 2) return null;
     const shares = _sharesBefore(table);
-    const target = map.slots[rect.top][rect.left].cell;
+    const target = map.slots[rect.top][rect.left]?.cell || items[0].cell;
     const sides = {
-      Right: getSide(map.slots[rect.top][rect.right - 1].cell, 'Right'),
-      Bottom: getSide(map.slots[rect.bottom - 1][rect.left].cell, 'Bottom')
+      Right: getSide(map.slots[rect.top][rect.right - 1]?.cell || target, 'Right'),
+      Bottom: getSide(map.slots[rect.bottom - 1][rect.left]?.cell || target, 'Bottom')
     };
     const filled = items.map(item => item.cell).filter(cell => !isEmptyCell(cell));
     if (filled.length === 1 && filled[0] !== target) {
@@ -457,7 +489,8 @@ const ArtTable = (() => {
     const map = grid(table);
     if (to - from >= map.rows.length) return null;
     const shares = _sharesBefore(table);
-    map.items.forEach(item => {
+    // Зліва направо: перенесені клітинки можуть ставати перед тією самою.
+    [...map.items].sort((a, b) => a.col - b.col).forEach(item => {
       const inside = Math.min(bottom(item), to) - Math.max(item.row, from);
       if (inside <= 0 || inside === item.rowSpan) return;
       if (item.row >= from) map.rows[to].insertBefore(item.cell, _cellAt(map, to, right(item)));
@@ -521,7 +554,8 @@ const ArtTable = (() => {
 
   function setFill(table, rect, color) {
     itemsIn(grid(table), rect).forEach(({ cell }) => {
-      cell.style.backgroundColor = color || '';
+      // Клітинка заголовка сіра сама собою, тож без заливки вона біла.
+      cell.style.backgroundColor = color || (cell.tagName === 'TH' ? '#ffffff' : '');
       _tidy(cell);
     });
   }
@@ -537,7 +571,7 @@ const ArtTable = (() => {
 
   return {
     CONTINUED, SIDES, grid, rowsOf, rectOf, itemsIn, headerRowCount, isEmptyCell,
-    cutRowSpans, healRowSpans, appendPart, join, columnShares, setColumnShares, resizeColumns,
+    cutRowSpans, healRowSpans, release, appendPart, join, columnShares, setColumnShares, resizeColumns,
     merge, split, insertRow, insertColumn, deleteRows, deleteColumns, setBorders, setFill, textRows
   };
 })();

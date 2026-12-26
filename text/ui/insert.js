@@ -135,6 +135,8 @@ const ArtInsert = (() => {
         return;
       }
       if (range) ArtSelection.restore(range);
+      if (crossesBlocks && text.trim() && ArtTableUi.eachCell(() => ArtSelection.wrapInLink(_editor, href), 'text')) return;
+      ArtTableUi.leaveSelection();
       ArtSelection.wrapInLink(_editor, href, changed || !text ? label : null);
     });
   }

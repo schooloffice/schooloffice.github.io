@@ -8,7 +8,7 @@
 // як логічні якорі — шлях від кореня цього потоку, а не від сторінкового DOM.
 const ArtDocumentModel = (() => {
   const LAYOUT_ATTRIBUTES = ['data-art-split', 'data-art-flow-tail', 'data-art-continued', 'data-art-oversize', 'data-art-table-part', 'data-art-toc-stale', 'data-art-wide-indent',
-    'data-art-cell-selected', 'data-art-table-active', 'data-art-table-cells'];
+    'data-art-cell-selected', 'data-art-table-active', 'data-art-table-cells', 'data-art-cell-cut'];
   const TEXT_BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE']);
   const LIST_BLOCKS = new Set(['UL', 'OL']);
   const MAX_ANCHOR_DEPTH = 64;
@@ -162,7 +162,7 @@ const ArtDocumentModel = (() => {
     while (node) {
       const next = node.nextElementSibling;
       if (node.tagName === 'TABLE' && next?.tagName === 'TABLE' && next.getAttribute('data-art-table-part') === 'continued') {
-        const body = node.tBodies[0] || node;
+        const body = node.tBodies[node.tBodies.length - 1] || node;
         const nextBody = next.tBodies[0];
         const firstRow = nextBody?.rows[0];
         if (nextBody) _appendChildren(points, body, nextBody);
@@ -172,6 +172,7 @@ const ArtDocumentModel = (() => {
       }
       node = next;
     }
+    container.querySelectorAll(`[${ArtTable.CONTINUED}]`).forEach(ArtTable.release);
   }
 
   // Переносна форма для файлу й чернетки: блок зображення стає <img> зі стилями розміру

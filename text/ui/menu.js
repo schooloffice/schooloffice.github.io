@@ -95,6 +95,11 @@ const ArtMenu = (() => {
         const editor = document.getElementById('editor');
         const native = _nativeClipboardCommand(editor, 'cut');
         if (native !== false) break;
+        if (ArtTableUi.selectedCells()) {
+          if (await ArtSelection.copy(editor)) ArtTableUi.clearCells();
+          else _clipboardBlocked();
+          break;
+        }
         const ok = await ArtSelection.cut(editor);
         editor.dispatchEvent(new Event('input', { bubbles: true }));
         requestAnimationFrame(() => ArtHistory.pushNow());

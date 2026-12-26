@@ -145,7 +145,7 @@ const ArtToolbar = (() => {
   }
 
   // format — оформлення: за виділених клітинок діє в кожній із них, а не в усьому тексті між ними.
-  // command — стан (жирний, курсив…), який перемикає команда.
+  // command — стан (жирний, курсив…), який перемикає команда, або block — вигляд цілих абзаців.
   function run(fn, { format = false, command = '' } = {}) {
     ArtSelection.focusEditor(_editor);
     if (!format) ArtTableUi.leaveSelection();
@@ -189,7 +189,7 @@ const ArtToolbar = (() => {
       if (tag === 'p') ArtSelection.setBlockTag(_editor, 'p');
       else if (tag === 'blockquote') ArtSelection.setBlockTag(_editor, 'blockquote');
       else ArtSelection.setBlockTag(_editor, tag);
-    }, { format: true });
+    }, { format: true, command: 'block' });
   }
 
   function applyColor(color) {

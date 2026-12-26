@@ -577,6 +577,7 @@ const ArtEditor = (() => {
       range = ArtSelection.getRange(_editor);
     }
     if (!range) return false;
+    if (ArtTableUi.leaveSelection()) range = ArtSelection.getRange(_editor);
     // Новий розділ отримує налаштування розділу, у якому стоїть каретка.
     const sectionSettings = section ? sectionAtCaret().settings : null;
     ArtHistory.pushNow();
@@ -1765,6 +1766,7 @@ const ArtEditor = (() => {
       }
 
       _dropEmptyTableContinuations();
+      _releaseLostCells();
       _removeTrailingEmptyPages();
       _editor.querySelectorAll('[data-art-flow-tail]').forEach(el => el.removeAttribute('data-art-flow-tail'));
       _markContinuations();
@@ -2007,6 +2009,13 @@ const ArtEditor = (() => {
       const page = table.closest('.page-content');
       table.remove();
       if (page) _cleanupPage(page);
+    });
+  }
+
+  // Початок таблиці видалено разом із попереднім аркушем: продовження її клітинок стають звичайними.
+  function _releaseLostCells() {
+    _editor.querySelectorAll(`[${ArtTable.CONTINUED}]`).forEach(cell => {
+      if (ArtTableUi.realCell(cell) === cell) ArtTable.release(cell);
     });
   }
 

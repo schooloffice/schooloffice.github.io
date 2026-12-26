@@ -1949,7 +1949,7 @@ body {
   }
 
   /* Таблицю без меж видно, поки в ній стоїть курсор; на папір ці риски не йдуть. */
-  .page-content table[data-art-table-active] :is(td, th)[style*="hidden"] {
+  .page-content table[data-art-table-active] :is(td, th):is([style*="border: hidden"], [style*="border-style: hidden"]) {
     outline: 1px dashed #cbd5e1;
     outline-offset: -1px;
   }
