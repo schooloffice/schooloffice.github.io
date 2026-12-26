@@ -901,6 +901,14 @@ function startFill(e) {
   const b = getBounds();
   fillSource = { cMin: b.cMin, cMax: b.cMax, rMin: b.rMin, rMax: b.rMax };
   fillTarget = { ...fillSource };
+  // Порожній зразок нема чим продовжувати, тож кут клітинки просто розтягує виділення.
+  fillSelectsOnly = true;
+  for (let r = b.rMin; r <= b.rMax && fillSelectsOnly; r++) {
+    for (let c = b.cMin; c <= b.cMax; c++) {
+      const id = getCellId(c, r);
+      if (cellData[id] || cellStyles[id]) { fillSelectsOnly = false; break; }
+    }
+  }
   isFilling = true;
 }
 
@@ -988,6 +996,12 @@ function attachTouchFill(handle) {
 function updateFill(c, r) {
   if (!isFilling || !fillSource) return;
   const s = fillSource;
+  if (fillSelectsOnly) {
+    selStart = { c: c < s.cMin ? s.cMax : s.cMin, r: r < s.rMin ? s.rMax : s.rMin };
+    selEnd = { c, r };
+    renderSel();
+    return;
+  }
   const vOver = r > s.rMax ? r - s.rMax : (r < s.rMin ? s.rMin - r : 0);
   const hOver = c > s.cMax ? c - s.cMax : (c < s.cMin ? s.cMin - c : 0);
 
@@ -1028,6 +1042,11 @@ function renderFillPreview() {
 function finishFill() {
   if (!isFilling) return;
   isFilling = false;
+  if (fillSelectsOnly) {
+    fillSource = null;
+    fillTarget = null;
+    return;
+  }
 
   for (const td of fillPreviewCells) td.classList.remove('fill-preview');
   fillPreviewCells = [];

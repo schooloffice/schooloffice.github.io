@@ -370,6 +370,8 @@ function freezeAtActiveCell() {
 }
 
 // ---- Кнопки швидкої вставки на межі рядків і стовпців ----
+const INSERT_BUTTON_SIZE = 20;
+
 function updateInsertHover(e) {
   if (!gridWrap || !insertColBtn || !insertRowBtn) return;
   if (isResizing || isSelecting) return hideInsertButtons();
@@ -379,7 +381,7 @@ function updateInsertHover(e) {
   const x = e.clientX - wrapRect.left;
   const y = e.clientY - wrapRect.top;
   const tol = 6;
-  const btnSize = 24;
+  const btnSize = INSERT_BUTTON_SIZE;
   const pinned = viewport.frozen();
   // Місце у вікні → місце на аркуші: закріплена частина не прокручується.
   const toSheet = (offset, pinnedSize, scroll) => (offset <= pinnedSize ? offset : offset + scroll);

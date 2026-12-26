@@ -1107,8 +1107,16 @@ textarea.cell-input {
   overflow: visible;
 }
 
+.insert-btn:not(.hidden) {
+  display: grid;
+  place-items: center;
+}
+
+/* Розмір збігається з INSERT_BUTTON_SIZE у structure.js. */
 .insert-btn {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 11px;
   box-shadow: 0 6px 12px rgba(22, 163, 74, .22);
 }

@@ -10,6 +10,7 @@ let resizeCol = null;
 
 // Autofill (маркер заповнення)
 let isFilling = false;
+let fillSelectsOnly = false; // порожній зразок: перетягування за кут лише виділяє
 let fillSource = null; // {cMin,cMax,rMin,rMax}
 let fillTarget = null; // {cMin,cMax,rMin,rMax}
 

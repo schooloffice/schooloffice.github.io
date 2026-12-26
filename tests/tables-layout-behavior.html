@@ -288,6 +288,26 @@
       drag(fill, [center(fill)]);
       check('a tap on the fill handle changes nothing', !model().cellData.A6 && json(model().cellData).length > 0);
 
+      // ---- SUBTOTAL разом із прихованими й відфільтрованими рядками ----
+      const totals = { A1: '1', A2: '2', A3: '4', A4: '8', C1: '=SUBTOTAL(9;A1:A4)', C2: '=SUBTOTAL(109;A1:A4)', C3: '=ROW()*100' };
+      await open([
+        sheet({ cellData: totals, hiddenRows: [2] }),
+        sheet({ name: 'Інший', cellData: { A1: '=SUBTOTAL(109;Аркуш1!A1:A4)' } })
+      ]);
+      const totalsNow = () => [win.getCalculatedCellValue('C1'), win.getCalculatedCellValue('C2')];
+      check('SUBTOTAL 109 skips hidden rows, 9 does not', json(totalsNow()) === '[15,13]', json(totalsNow()));
+      const exported = (formula, index) => win.TablesFormulaEngine.evaluateFormulaForExport(formula, JSON.parse(win.snapshotState().sheets), index).value;
+      check('XLSX cache of SUBTOTAL 109 skips hidden rows too', exported('SUBTOTAL(109;A1:A4)', 0) === 13 && exported('SUBTOTAL(109;Аркуш1!A1:A4)', 1) === 13);
+      select('A1');
+      win.TablesFilter.openFilterModal();
+      el('filterOp').value = 'ge';
+      el('filterV1').value = '4';
+      el('filterApplyBtn').click();
+      check('the row filter hides rows and SUBTOTAL follows it', json(totalsNow()) === '[12,12]' && rect(cell('A4')).height > 0 && rect(cell('A1')).height === 0, json(totalsNow()));
+      win.TablesFilter.clearRowFilter();
+      check('clearing the filter shows the rows again', json(totalsNow()) === '[15,13]' && rect(cell('A1')).height > 0, json(totalsNow()));
+      check('search sees the value of ROW()', win.TablesFind.collect('300').some(match => match.id === 'C3'));
+
       // ---- Великий аркуш ----
       const many = {};
       const styles = {};

@@ -427,6 +427,38 @@
       await wait(50);
       checks.push(['old project without formats opens unchanged', shown('A1') === '5' && model().cellStyles.A1 === 'style-text-bold']);
 
+      // Виділення мишею по діагоналі, ширина номерів рядків і значок вставлення.
+      const mouse = (target, type) => target.dispatchEvent(new win.MouseEvent(type, { bubbles: type !== 'mouseenter', cancelable: true, button: 0 }));
+      const cellAt = id => doc.querySelector(`td[data-id="${id}"]`);
+      const selection = () => doc.getElementById('selectionInfo')?.textContent || doc.body.innerText.match(/Виділення: (\S+)/)?.[1] || '';
+      const dragHandle = (from, to) => {
+        selectCell(from);
+        mouse(doc.querySelector('.fill-handle'), 'mousedown');
+        mouse(cellAt(to), 'mouseenter');
+        mouse(doc, 'mouseup');
+      };
+      dragHandle('C3', 'E6');
+      checks.push(['dragging the corner of an empty cell selects a diagonal range', selection().includes('C3:E6') && !model().cellData.E6]);
+      dragHandle('E6', 'C3');
+      checks.push(['the corner also selects up and to the left', selection().includes('C3:E6')]);
+      dragHandle('A1', 'A3');
+      checks.push(['the corner of a filled cell still fills', model().cellData.A3 === '5']);
+      const nativeDrag = new win.DragEvent('dragstart', { bubbles: true, cancelable: true });
+      doc.getElementById('inp_A1').dispatchEvent(nativeDrag);
+      checks.push(['text selected in a cell is not dragged instead of the range', nativeDrag.defaultPrevented]);
+
+      const boxOf = node => node.getBoundingClientRect();
+      const near = (a, b, tolerance = 1) => Math.abs(a - b) <= tolerance;
+      checks.push(['row numbers column is narrow', near(boxOf(doc.querySelector('#bodyRows th.row-header')).width, 50)]);
+      const headA = boxOf(doc.querySelector('th[data-col="0"]'));
+      checks.push(['column is as wide as the model says', near(headA.width, 80)]);
+      doc.getElementById('gridWrap').dispatchEvent(new win.MouseEvent('mousemove', { bubbles: true, clientX: headA.right, clientY: headA.top + 10 }));
+      const plus = doc.getElementById('insertColBtn');
+      const plusBox = boxOf(plus);
+      const iconBox = boxOf(plus.querySelector('.oi'));
+      checks.push(['insert button sits on the column border', !plus.classList.contains('hidden') && near(plusBox.left + plusBox.width / 2, headA.right, 1.5)]);
+      checks.push(['plus is centred in the insert button', near(iconBox.left + iconBox.width / 2, plusBox.left + plusBox.width / 2) && near(iconBox.top + iconBox.height / 2, plusBox.top + plusBox.height / 2)]);
+
       const failures = checks.filter(([, ok]) => !ok).map(([name]) => name);
       result.className = failures.length ? 'fail' : 'pass';
       result.textContent = checks.map(([name, ok]) => `${ok ? 'PASS' : 'FAIL'} ${name}`).join('\n') +

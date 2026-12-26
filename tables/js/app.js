@@ -110,6 +110,9 @@ async function initTablesEditor() {
     gridWrap.addEventListener('scroll', TablesStructure.hideInsertButtons);
   }
 
+  // Виділений у клітинці текст браузер тягнув би сам, і діапазон не виділявся б.
+  document.getElementById('grid')?.addEventListener('dragstart', (e) => e.preventDefault());
+
   if (insertColBtn) {
     insertColBtn.addEventListener('mousedown', (e) => e.preventDefault());
     insertColBtn.addEventListener('click', (e) => {
