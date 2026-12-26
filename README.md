@@ -36,6 +36,7 @@
 - `text/core/storage.js` — autosave та безпечне відновлення чернеток ПЛЮС Текст
 - `tables/js/grid-viewport.js` — windowed DOM-render великих аркушів ПЛЮС Таблиці
 - `tables/js/xlsx-file.js` — беззалежнісний локальний XLSX import/export adapter
+- `tables/js/xlsx-formula.js` — формули для XLSX: запис у синтаксисі Excel і перевірка, чи Excel їх прийме
 - `design-tokens.json` — машинозчитуваний набір дизайн-токенів
 - `SERVICE_THEME_MAP.json` — карта сервісів, акцентів і структури меню
 - `KEYBOARD_SHORTCUTS.md` — єдиний стандарт гарячих клавіш

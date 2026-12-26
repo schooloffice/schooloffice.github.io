@@ -59,6 +59,20 @@ function cellDisplayText(id) {
 // layout: false — прокрутка: дані й формат не змінилися, тож висоти рядків ті самі.
 function recalculateAll({ layout = true } = {}) {
   if (layout) updateFilteredRows(); // до обчислення: SUBTOTAL пропускає сховані рядки
+  withCalcMemory(calculateVisibleCells); // кожну клітинку рахуємо один раз за перерахунок
+  applyConditionalFormatting();
+  if (layout) applyRowFilter();
+  if (layout) syncGridLayout();
+  else layoutRenderedCells();
+
+  const fb = document.getElementById('formulaBar');
+  if (fb && activeId) fb.value = cellData[activeId] || '';
+  updateSelectionStats();
+  renderSheetCharts();
+  window.TablesFind?.paint();
+}
+
+function calculateVisibleCells() {
   for (let r = 1; r <= ROWS; r++) {
     for (let c = 0; c < COL_COUNT; c++) {
       const id = getCellId(c, r);
@@ -105,17 +119,6 @@ function recalculateAll({ layout = true } = {}) {
       }
     }
   }
-
-  applyConditionalFormatting();
-  if (layout) applyRowFilter();
-  if (layout) syncGridLayout();
-  else layoutRenderedCells();
-
-  const fb = document.getElementById('formulaBar');
-  if (fb && activeId) fb.value = cellData[activeId] || '';
-  updateSelectionStats();
-  renderSheetCharts();
-  window.TablesFind?.paint();
 }
 
 window.TablesCalculation = {

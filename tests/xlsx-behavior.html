@@ -74,7 +74,7 @@
         check('text formula caches a typed string', / t="str"/.test(cellXml('B3')) && cellXml('B3').includes('<v>більше</v>') && / t="str"/.test(cellXml('B8')) && cellXml('B8').includes('<v>Текст</v>'), `${cellXml('B3')} ${cellXml('B8')}`);
         check('formula error caches an Excel error code', / t="e"/.test(cellXml('B4')) && cellXml('B4').includes('<v>#DIV/0!</v>'), cellXml('B4'));
         check('formulas with different Excel semantics keep no cached value', cellXml('B6').includes('<f>AVG(A1:A2)</f>') && !cellXml('B6').includes('<v>')
-          && cellXml('B12').includes('<f>FLOOR(A1)</f>') && !cellXml('B12').includes('<v>'), `${cellXml('B6')} ${cellXml('B12')}`);
+          && cellXml('B12').includes('<f>FLOOR(A1,1)</f>') && !cellXml('B12').includes('<v>'), `${cellXml('B6')} ${cellXml('B12')}`);
         check('doubled quotes in a formula are exported', cellXml('B19').includes('<f>IF(A1=10,&quot;так &quot;&quot;х&quot;&quot;&quot;,1)</f>'), cellXml('B19'));
         check('formulas that now match Excel are cached', cellXml('B5').includes('<v>3.33</v>') && / t="b"[^>]*>.*<v>1<\/v>/.test(cellXml('B9'))
           && cellXml('B13').includes('<v>2</v>') && cellXml('B14').includes('<v>-3</v>') && cellXml('B15').includes('<v>#DIV/0!</v>')
@@ -88,7 +88,7 @@
         // PMT рахується як у Excel (контроль: Excel 16 дає -299.70897104665477), тож кеш пишеться.
         const pmtCache = cellXml('B10').match(/<f>PMT\(C1\/12,C2,C3\)<\/f><v>([^<]+)<\/v>/);
         check('PMT caches the Excel-compatible number', !!pmtCache && Math.abs(Number(pmtCache[1]) + 299.70897104665477) < 1e-9 && !/ t="/.test(cellXml('B10')), cellXml('B10'));
-        check('PMT with too few arguments keeps no cached value', cellXml('B11').includes('<f>PMT(C1/12,C2)</f>') && !cellXml('B11').includes('<v>'), cellXml('B11'));
+        check('PMT with too few arguments is text: Excel would refuse the whole book', cellXml('B11').includes('>=PMT(C1/12,C2)</t>') && !cellXml('B11').includes('<f>'), cellXml('B11'));
 
         // Пакет Б2: формули переживають XLSX і .arttab, нові назви мають префікс _xlfn.
         {
@@ -405,6 +405,19 @@
         // Грошовий формат ₴ тепер експортується як numFmt, тож утратою лишається тільки умовне форматування.
         check('export losses name only conditional formatting (the UAH format is exported)', losses.length === 1
           && losses[0].includes('умовне форматування') && losses[0].includes('Бюджет'), losses.join(' | '));
+
+        // Одна недописана формула не має зіпсувати всієї книги для Excel.
+        const rejectedPayload = { type: 'art-tables-workbook', version: 2, name: 'Формули', activeSheet: 0, sheets: [
+          { name: 'Аркуш1', rows: 60, cols: 30, cellData: { A1: '=SUM(1', A2: '=ROUND(5.5)', A3: '=SUM(1,5;2)', A4: '0x10' }, cellStyles: {}, colWidths: {}, condRules: [] }] };
+        const rejectedBuffer = api.exportArrayBuffer(rejectedPayload);
+        const rejectedXml = new TextDecoder().decode(new Uint8Array(rejectedBuffer));
+        check('a formula Excel rejects is written as text', rejectedXml.includes('t="inlineStr"><is><t xml:space="preserve">=SUM(1</t>') && !rejectedXml.includes('<f>SUM(1</f>'));
+        check('a missing digit count and decimal commas are written for Excel', rejectedXml.includes('<f>ROUND(5.5,0)</f>') && rejectedXml.includes('<f>SUM(1.5,2)</f><v>3.5</v>'), rejectedXml.match(/<row r="[23]".*?<\/row>/g)?.join(' '));
+        check('hex-like text stays text', rejectedXml.includes('<t xml:space="preserve">0x10</t>'));
+        const rejectedLosses = api.describeExportLosses(rejectedPayload);
+        check('the export names the rejected formula', rejectedLosses.length === 1 && rejectedLosses[0].includes('Аркуш1!A1') && !rejectedLosses[0].includes('A2'), rejectedLosses.join(' | '));
+        const rejectedBack = await api.importArrayBuffer(rejectedBuffer, 'd.xlsx');
+        check('the rejected formula survives a round trip', rejectedBack.payload?.sheets?.[0]?.cellData?.A1 === '=SUM(1', JSON.stringify(rejectedBack.payload?.sheets?.[0]?.cellData));
 
         const win = frame.contentWindow;
         const doc = frame.contentDocument;

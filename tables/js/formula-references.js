@@ -19,6 +19,79 @@ function textToNumber(text) {
   return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/.test(s) ? Number(s) : NaN;
 }
 
+// Пам'ять обчислення: дані аркуша → { «стовпець,рядок»: { value } | { error } | CELL_IN_PROGRESS }.
+// Діє, поки книга не змінюється: одну формулу, один перерахунок аркуша або один експорт.
+let calcMemory = null;
+const CELL_IN_PROGRESS = {};
+// Клітинка, до якої не дійшли через глибину ланцюжка: її порахує окремим кроком calculateCell.
+let deferredCell = null;
+let isCalculatingCell = false;
+
+function withCalcMemory(run) {
+  if (calcMemory) return run();
+  calcMemory = new Map();
+  try { return run(); } finally { calcMemory = null; }
+}
+
+function runCell(cell) {
+  const { cells, key, col, row, source, ctx } = cell;
+  cells.set(key, CELL_IN_PROGRESS);
+  let result;
+  pushEvalContext(ctx);
+  try {
+    result = { value: evaluateFormula(source.substring(1), { col, row }, true) };
+  } catch (error) {
+    result = { error };
+  } finally { popEvalContext(); }
+  // Обчислення перервано (навіть якщо IFERROR сховав помилку) — результат ще не справжній.
+  if (deferredCell) cells.delete(key);
+  else cells.set(key, result);
+}
+
+// Рахує клітинку разом з усім ланцюжком, від якого вона залежить. Рекурсія йде не глибше за
+// MAX_CALC_DEPTH: далеку клітинку рахуємо окремо, а потім повторюємо ту, що на неї чекала.
+// Якщо клітинка знову чекає сама на себе, це справжній цикл.
+function calculateCell(cell) {
+  const waiting = [cell];
+  const previousDepth = calcDepth;
+  isCalculatingCell = true;
+  try {
+    while (waiting.length) {
+      calcDepth = 0;
+      const current = waiting[waiting.length - 1];
+      if (!current.cells.has(current.key)) runCell(current);
+      const next = deferredCell;
+      deferredCell = null;
+      if (!next) waiting.pop();
+      else if (waiting.some(item => item.cells === next.cells && item.key === next.key)) next.cells.set(next.key, { error: formulaError(FORMULA_ERRORS.CIRC) });
+      else waiting.push(next);
+    }
+  } finally {
+    isCalculatingCell = false;
+    deferredCell = null;
+    calcDepth = previousDepth;
+  }
+}
+
+function formulaCellValue(ctx, col, row, source) {
+  return withCalcMemory(() => {
+    if (deferredCell) throw formulaError(FORMULA_ERRORS.CIRC);
+    let cells = calcMemory.get(ctx.data);
+    if (!cells) calcMemory.set(ctx.data, cells = new Map());
+    const cell = { cells, key: `${col},${row}`, col, row, source, ctx };
+    if (!cells.has(cell.key)) {
+      if (!isCalculatingCell) calculateCell(cell);
+      else if (calcDepth >= MAX_CALC_DEPTH) deferredCell = cell;
+      else runCell(cell);
+      if (deferredCell) throw formulaError(FORMULA_ERRORS.CIRC);
+    }
+    const result = cells.get(cell.key);
+    if (result === CELL_IN_PROGRESS) throw formulaError(FORMULA_ERRORS.CIRC);
+    if (result.error) throw result.error;
+    return result.value;
+  });
+}
+
 // Повертає типізоване значення клітинки: number | string | null(порожня).
 function getCellValueByIndex(col, row) {
   const ctx = currentEvalContext();
@@ -31,8 +104,7 @@ function getCellValueByIndex(col, row) {
 
   const s = String(raw);
   if (s.startsWith('=')) {
-    // Вкладена формула: рахуємо через спільний рушій (calcDepth ловить цикли).
-    return rememberForExport('value', data, `${col},${row}`, () => evaluateFormula(s.substring(1), { col, row }, true));
+    return formulaCellValue(ctx, col, row, s);
   }
 
   const number = textToNumber(s);

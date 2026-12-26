@@ -34,6 +34,7 @@
   <script src="../tables/js/grid.js"></script>
   <script src="../tables/js/clipboard.js"></script>
   <script src="../tables/js/cell-format-ui.js"></script>
+  <script src="../tables/js/xlsx-formula.js"></script>
   <script src="../tables/js/xlsx-file.js"></script>
   <script>
     const result = document.getElementById('result');
@@ -777,7 +778,7 @@
         }
 
         // Зайвий аргумент (часто це десяткова кома) — помилка, а не тихо інший результат.
-        for (const formula of ['ABS(-2,5)', 'ROUND(-2,5;0)', 'INT(2,9)', 'SQRT(6,25)', 'SUM()', 'TODAY(1)', 'IF(1,2,3,4)', 'COUNTIF(A1:B1)']) {
+        for (const formula of ['ABS(-2, 5)', 'ROUND(-2.5,0,1)', 'INT(A1,9)', 'SUM()', 'TODAY(1)', 'IF(1,2,3,4)', 'COUNTIF(A1:B1)']) {
           checks.push(assertThrows(`wrong number of arguments: ${formula}`, () => { calcDepth = 0; return evaluateFormula(formula); }, '#VALUE!'));
         }
         eq('CEIL and POW still work in old files', 'CEIL(2.1)+POW(2,3)', 11);
@@ -813,8 +814,53 @@
         eq('VLOOKUP finds an imported logical cell', 'VLOOKUP(TRUE,A1:B3,2,0)', 5);
         eq('an imported logical cell equals a comparison', 'IF(A1=(5>3),1,2)', 1);
         cellData = { A1: '0x10', A2: '5' };
-        checks.push(assertEqual('hex text is not cached: XLSX stores it as a number',
-          evaluateFormulaForExport('SUM(A1:A2)', [{ name: 'S', rows: 9, cols: 9, cellData }], 0).kind, 'unknown'));
+        checks.push(assertEqual('hex text is cached: XLSX stores it as text too',
+          evaluateFormulaForExport('SUM(A1:A2)', [{ name: 'S', rows: 9, cols: 9, cellData }], 0).value, 5));
+
+        // Десяткова кома просто у формулі: «;» розділяє аргументи, а кома між цифрами — дріб.
+        cellData = { A1: '4', A2: '1,5' };
+        for (const [formula, expected] of [
+          ['SUM(1,5;2)', 3.5], ['ROUND(2,5;0)', 3], ['ROUND(-2,5;0)', -3], ['2,5*2', 5], ['(1,5+2)*2', 7], ['SQRT(6,25)', 2.5], ['ABS(-2,5)', 2.5],
+          ['IF(A1>2,5;1,5;0)', 1.5], ['SUM(A1,5;1)', 10], ['1,5E2', 150], ['A2*1,2', 1.8], ['SUM((1,5+2)*2,1)', 8], ['LEN("1,5;2")', 5],
+          // Без «;» усередині функції кома лишається роздільником: так записано відкриті файли Excel.
+          ['SUM(1,5)', 6], ['SUM(1,2,3)', 6], ['ROUND(2.5,0)', 3], ['IF(LEN("a;b")=3,1,2)', 1], ['SUM(1.5,3;2)', 6.5]
+        ]) checks.push(assertClose(`decimal comma: ${formula}`, precise(formula), expected));
+        checks.push(assertEqual('a shifted formula keeps the comma', offsetFormulaRefs('=SUM(1,5;A1)', 1, 0), '=SUM(1,5;A2)'));
+
+        // Довгі ланцюжки: справжній результат, а #CIRC! — лише для справжнього циклу.
+        const column = (firstCell, next, count = 500) => {
+          const data = { A1: firstCell };
+          for (let r = 2; r <= count; r++) data[`A${r}`] = next(r - 1);
+          return data;
+        };
+        const previousRows = ROWS;
+        ROWS = 500;
+        cellData = column('1', r => `=A${r}+1`);
+        eq('a chain of 500 formulas', 'A500', 500);
+        cellData = column('1', r => `=INDIRECT("A"&${r})+1`);
+        eq('a chain of 500 INDIRECT formulas', 'A500', 500);
+        cellData = column('=1/0', r => `=A${r}`);
+        eq('a long chain passes the error on', 'A500', '#DIV/0!');
+        eq('IFERROR over a long chain', 'IFERROR(A500,7)', 7);
+        cellData = column('=IF(1,5,A500)', r => `=A${r}+1`);
+        eq('an unused branch does not make a cycle', 'A500', 504);
+        cellData = column('=A500', r => `=IFERROR(A${r},0)+1`);
+        eq('a cycle of 500 cells', 'A250', '#CIRC!');
+        eq('COUNT does not hide a long cycle', 'COUNT(A1:A500)', '#CIRC!');
+        cellData = column('=A500', r => `=IFERROR(A${r},0)+1`);
+        cellData.A1 = '1';
+        eq('the chain recovers once the cycle is broken', 'A500', 500);
+        ROWS = previousRows;
+
+        // XLSX: формули, яких Excel не приймає (перевірено на Excel 16).
+        const inFile = window.TablesXlsxFormula.toFileFormula;
+        for (const [formula, expected] of [
+          ['SUM(1,5;2)', 'SUM(1.5,2)'], ['SQRT(6,25)', 'SQRT(6.25)'], ['ROUND(5.5)', 'ROUND(5.5,0)'], ['ROUNDUP(ROUNDDOWN(5.5))', 'ROUNDUP(ROUNDDOWN(5.5,0),0)'],
+          ['FLOOR(2.5)', 'FLOOR(2.5,1)'], ['CEILING(2.5)', 'CEILING(2.5,1)'], ['IF(A1!=1;2)', 'IF(A1<>1,2)'], ['SUM(A:A)', 'SUM(A:A)'], ['SUM({1,2;3,4})', 'SUM({1,2;3,4})'],
+          ["SUM('Мій аркуш'!A1:B2)", "SUM('Мій аркуш'!A1:B2)"], ['ROW(INDEX(A1:A3,1))', 'ROW(INDEX(A1:A3,1))'], ['XLOOKUP(1,A:A,B:B)', 'XLOOKUP(1,A:A,B:B)'], ['Т[Сума]*2', 'Т[Сума]*2'],
+          ['SUM(', null], ['1+', null], ['', null], ['#CIRC!', null], ['COUNTIF(5;1)', null], ['ROW(A1+1)', null], ['VLOOKUP(1;A1:B2)', null], ['SUM(1 2)', null], ['A1)', null],
+          ['R1C1', null], [`LEN("${'a'.repeat(256)}")`, null], [`${'ABS('.repeat(66)}1${')'.repeat(66)}`, null], ['1E308', null]
+        ]) checks.push(assertEqual(`XLSX formula: ${formula.slice(0, 40)}`, inFile(formula), expected));
         checks.push(assertEqual('a literal over 15 digits is not cached',
           evaluateFormulaForExport('INT(1.9999999999999999)', [{ name: 'S', rows: 9, cols: 9, cellData }], 0).kind, 'unknown'));
         checks.push(assertEqual('doubled quotes survive a shifted formula',

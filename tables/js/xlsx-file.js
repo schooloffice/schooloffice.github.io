@@ -301,7 +301,7 @@
       const formula = firstChild(cell, 'f')?.textContent;
       const raw = firstChild(cell, 'v')?.textContent ?? '';
       let value = raw;
-      if (formula != null) value = `=${fromFileFormula(formula)}`;
+      if (formula != null) value = `=${window.TablesXlsxFormula.fromFileFormula(formula)}`;
       else if (type === 's') value = shared[Number(raw)] ?? '';
       else if (type === 'inlineStr') value = Array.from(cell.getElementsByTagNameNS('*', 't')).map(t => t.textContent || '').join('');
       else if (type === 'b') value = raw === '1' ? 'TRUE' : 'FALSE';
@@ -563,30 +563,17 @@
     return time / 86400000 + 25569;
   }
 
-  // Функції, які Excel зберігає у файлі з префіксом _xlfn. (додані після Excel 2007).
-  // Без префікса Excel показує #NAME? до повторного введення формули.
-  const XLFN_FUNCTIONS = /(^|[^A-Za-z0-9_.])(IFNA|CONCAT|TEXTJOIN|MAXIFS|MINIFS|RANK\.EQ|STDEV\.S|STDEV\.P|VAR\.S|VAR\.P|MODE\.SNGL|QUARTILE\.INC|PERCENTILE\.INC|DAYS)(?=\s*\()/gi;
-
-  function mapOutsideStrings(formula, transform) {
-    return String(formula).split(/("[^"]*")/).map((part, i) => (i % 2 ? part : transform(part))).join('');
-  }
-
-  // У файлі аргументи завжди розділяє кома, а «не дорівнює» — це <>: з «;» чи «!=» Excel вважає
-  // книгу пошкодженою. Назви аркушів у лапках і масиви {1;2} не змінюємо.
-  function toFileFormula(formula) {
-    return String(formula).split(/("[^"]*"|'[^']*'|\{[^}]*\})/).map((part, i) => (i % 2 ? part : part
-      .replace(/;/g, ',').replace(/!=/g, '<>')
-      .replace(XLFN_FUNCTIONS, (m, before, name) => `${before}_xlfn.${name.toUpperCase()}`))).join('');
-  }
-
-  function fromFileFormula(formula) {
-    return mapOutsideStrings(formula, part => part.replace(/_xlfn\./gi, ''));
+  function textCellXml(ref, styleIndex, text) {
+    return `<c r="${ref}" s="${styleIndex}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(text)}</t></is></c>`;
   }
 
   // Формула з кешованим значенням того типу, який дав би Excel. Невідомий результат не
   // записуємо як 0: без <v> програма рахує формулу сама (workbook має fullCalcOnLoad).
+  // Формулу, якої Excel не приймає, пишемо текстом: інакше він не відкрив би всю книгу.
   function formulaCellXml(ref, styleIndex, formula, cached) {
-    const f = `<f>${xmlEscape(toFileFormula(formula))}</f>`;
+    const fileFormula = window.TablesXlsxFormula.toFileFormula(formula);
+    if (fileFormula === null) return textCellXml(ref, styleIndex, `=${formula}`);
+    const f = `<f>${xmlEscape(fileFormula)}</f>`;
     switch (cached?.kind) {
       case 'number': return `<c r="${ref}" s="${styleIndex}">${f}<v>${cached.value}</v></c>`;
       case 'boolean': return `<c r="${ref}" s="${styleIndex}" t="b">${f}<v>${cached.value ? 1 : 0}</v></c>`;
@@ -604,6 +591,9 @@
     return `<sheetViews><sheetView workbookViewId="0"><pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${colName(cols)}${rows + 1}" activePane="${pane}" state="frozen"/><selection pane="${pane}"/></sheetView></sheetViews>`;
   }
 
+  // Number() прочитав би «0x10» як 16, а для таблиці це звичайний текст.
+  const HEX_LIKE_TEXT_RE = /^\s*0[xbo]/i;
+
   function sheetXml(sheet, styles, cacheFor = () => ({ kind: 'unknown' }), hasDrawing = false) {
     const styleMap = sheet.cellStyles || {};
     const refs = [...new Set([...Object.keys(sheet.cellData || {}), ...Object.keys(styleMap)])]
@@ -620,9 +610,9 @@
         const nfKind = window.TablesNumberFormat?.specFromClasses(styleMap[ref] || '')?.kind;
         const isDateStyle = nfKind === 'date' || nfKind === 'time';
         if (dateSerial != null && isDateStyle) cell = `<c r="${ref}" s="${s}"><v>${dateSerial}</v></c>`;
-        else if (nfKind === 'text') cell = `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(raw)}</t></is></c>`;
-        else if (raw !== '' && Number.isFinite(Number(raw))) cell = `<c r="${ref}" s="${s}"><v>${Number(raw)}</v></c>`;
-        else cell = `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(raw)}</t></is></c>`;
+        else if (nfKind === 'text') cell = textCellXml(ref, s, raw);
+        else if (raw !== '' && !HEX_LIKE_TEXT_RE.test(raw) && Number.isFinite(Number(raw))) cell = `<c r="${ref}" s="${s}"><v>${Number(raw)}</v></c>`;
+        else cell = textCellXml(ref, s, raw);
       }
       if (!rows.has(coords.row)) rows.set(coords.row, []);
       rows.get(coords.row).push(cell);
@@ -730,6 +720,13 @@
     const brokenNames = (payload.names || []).filter(entry => !entry.sheet || !Array.isArray(entry.range));
     if (brokenNames.length) {
       losses.push(`іменовані діапазони з помилкою #REF! (${brokenNames.map(entry => entry.name).join(', ')}) — формули з ними в Excel покажуть #NAME?`);
+    }
+    const rejected = sheets.flatMap(sheet => Object.entries(sheet.cellData || {})
+      .filter(([, raw]) => String(raw).startsWith('=') && window.TablesXlsxFormula.toFileFormula(String(raw).slice(1)) === null)
+      .map(([ref]) => `${sheet.name}!${ref}`));
+    if (rejected.length) {
+      const more = rejected.length > 5 ? ` та ще ${rejected.length - 5}` : '';
+      losses.push(`формули, яких Excel не приймає (${rejected.slice(0, 5).join(', ')}${more}) — у XLSX вони стануть текстом`);
     }
     const emptyCharts = [];
     sheets.forEach(sheet => (sheet.charts || []).forEach((chart, index) => {

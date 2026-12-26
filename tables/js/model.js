@@ -3,7 +3,7 @@
 // ---- Table model config and shared state ----
 const DEFAULT_ROWS = 60;
 const DEFAULT_COL_COUNT = 30; // A..AD
-const MAX_CALC_DEPTH = 60;
+const MAX_CALC_DEPTH = 60; // глибше рекурсія не йде: довші ланцюжки рахуються частинами
 // Межі Excel: текст клітинки й формула. Коротші межі мовчки обрізали б дані з XLSX.
 const MAX_CELL_LEN = 32767;
 const MAX_FORMULA_LEN = 8192;

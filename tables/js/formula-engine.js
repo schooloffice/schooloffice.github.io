@@ -60,17 +60,17 @@ let sharedExportMemory = null;
 
 function exportMemoryFor(workbookSheets, names) {
   if (sharedExportMemory?.sheets !== workbookSheets || sharedExportMemory.names !== names) {
-    const shared = { sheets: workbookSheets, names, memory: new Map() };
+    const shared = { sheets: workbookSheets, names, memory: new Map(), values: new Map() };
     sharedExportMemory = shared;
     Promise.resolve().then(() => { if (sharedExportMemory === shared) sharedExportMemory = null; });
   }
-  return sharedExportMemory.memory;
+  return sharedExportMemory;
 }
 
 function rememberForExport(kind, data, key, compute) {
   if (!exportMemory) return compute();
   let memory = exportMemory.get(data);
-  if (!memory) exportMemory.set(data, memory = { value: new Map(), exact: new Map(), boolean: new Map() });
+  if (!memory) exportMemory.set(data, memory = { exact: new Map(), boolean: new Map() });
   if (memory[kind].has(key)) return memory[kind].get(key);
   const result = compute();
   memory[kind].set(key, result);
@@ -286,30 +286,28 @@ function normalizeFormulaResult(res, precise = false) {
 
 // origin — { col, row } клітинки з формулою.
 function evaluateFormula(expr, origin = null, precise = false) {
+  return withCalcMemory(() => evaluateFormulaText(expr, origin, precise));
+}
+
+function evaluateFormulaText(expr, origin, precise) {
   const previousOrigin = formulaOrigin;
+  const previousDepth = calcDepth;
   formulaOrigin = origin;
   calcDepth++;
-  if (calcDepth > MAX_CALC_DEPTH) {
-    calcDepth = 0;
-    formulaOrigin = previousOrigin;
-    throw formulaError(FORMULA_ERRORS.CIRC);
-  }
 
   try {
     const src = String(expr || '').trim();
-    if (src === '') { calcDepth--; return 0; }
+    if (src === '') return 0;
     if (src.length > MAX_FORMULA_LEN) throw formulaError(FORMULA_ERRORS.VALUE);
 
     const ast = parseFormula(src);
-    const out = normalizeFormulaResult(ast.type === 'binary' && !ast.inParens ? evalBinary(ast, true) : evalScalar(ast), precise);
-    calcDepth--;
-    return out;
+    return normalizeFormulaResult(ast.type === 'binary' && !ast.inParens ? evalBinary(ast, true) : evalScalar(ast), precise);
   } catch (e) {
-    calcDepth = 0;
     if (e && (e.isFormulaError || isFormulaErrorCode(e.message))) throw e;
     throw formulaError(FORMULA_ERRORS.VALUE);
   } finally {
     formulaOrigin = previousOrigin;
+    calcDepth = previousDepth;
   }
 }
 
@@ -350,8 +348,6 @@ function cellIsExcelExact(ctx, col, row, depth) {
   if (raw === undefined || raw === null || String(raw) === '') return true;
   const text = String(raw);
   if (/^-?\d+(?:\.\d+)?$/.test(text) && !ctx.styles?.[id]) return true;
-  // «0x10» у ПЛЮС — текст, але XLSX-експорт пише його числом 16.
-  if (Number.isFinite(Number(normalizeNumberText(text))) && !Number.isFinite(textToNumber(text)) && text.trim() !== '') return false;
   if (COMMA_DECIMAL_RE.test(text) || isGroupedNumberText(text)) return false;
   // Дата-текст із форматом дати стає в XLSX числом, а число з текстовим форматом — текстом.
   if (ISO_DATE_TEXT_RE.test(text) || /(?:^|\s)style-nf-text(?:\s|$)/.test(ctx.styles?.[id] || '')) return false;
@@ -613,7 +609,10 @@ function evaluateFormulaForExport(expr, workbookSheets, sheetIndex, workbookName
   const previousSheets = exportWorkbookSheets;
   const previousNames = exportWorkbookNames;
   exportWorkbookSheets = workbookSheets;
-  exportMemory = exportMemoryFor(workbookSheets, workbookNamedRanges);
+  const shared = exportMemoryFor(workbookSheets, workbookNamedRanges);
+  const previousCalcMemory = calcMemory;
+  exportMemory = shared.memory;
+  calcMemory = shared.values;
   exportWorkbookNames = Array.isArray(workbookNamedRanges) ? workbookNamedRanges : [];
   pushEvalContext({ data: sheet.cellData || {}, rows: sheet.rows, cols: sheet.cols, styles: sheet.cellStyles, hiddenRows: sheet.hiddenRows });
   try {
@@ -641,6 +640,7 @@ function evaluateFormulaForExport(expr, workbookSheets, sheetIndex, workbookName
     popEvalContext();
     exportWorkbookSheets = previousSheets;
     exportMemory = null;
+    calcMemory = previousCalcMemory;
     exportWorkbookNames = previousNames;
     calcDepth = 0;
   }

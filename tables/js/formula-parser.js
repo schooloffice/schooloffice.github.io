@@ -18,7 +18,18 @@
 
 // Понад 15 значущих цифр: Excel решту відкидає ще під час введення.
 function hasExtraDigits(text) {
-  return String(text ?? '').replace(/[Ee].*$/, '').replace('.', '').replace(/^0+|0+$/g, '').length > 15;
+  return String(text ?? '').replace(/[Ee].*$/, '').replace(/[.,]/, '').replace(/^0+|0+$/g, '').length > 15;
+}
+
+// Кома між цифрами: дріб (1,5) чи роздільник аргументів, як у формулах з англійського Excel?
+// Дріб — якщо аргументи розділяє «;», якщо кома стоїть поза дужками функції або якщо функція
+// приймає лише один аргумент. Тож SUM(1,5;2) — 3,5, а SUM(1,5) без «;» — 6, як у відкритих файлах.
+function usesSemicolons(src) {
+  return src.replace(/"[^"]*"|'[^']*'/g, '').includes(';');
+}
+
+function takesOneArgument(name) {
+  return typeof arityOf === 'function' && arityOf(name)?.[1] === 1;
 }
 
 function tokenizeFormula(src) {
@@ -26,6 +37,8 @@ function tokenizeFormula(src) {
   const n = s.length;
   const tokens = [];
   let i = 0;
+  const semicolons = usesSemicolons(s);
+  const brackets = []; // відкриті дужки: назва функції або null
 
   const isDigit = ch => ch >= '0' && ch <= '9';
   const isLetter = ch => (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
@@ -64,10 +77,12 @@ function tokenizeFormula(src) {
     if (isDigit(ch) || (ch === '.' && isDigit(s[i + 1]))) {
       let j = i;
       while (j < n && isDigit(s[j])) j++;
-      if (s[j] === '.') { j++; while (j < n && isDigit(s[j])) j++; }
+      const caller = brackets.length ? brackets[brackets.length - 1] : null;
+      const isDecimalComma = s[j] === ',' && isDigit(s[j + 1]) && (semicolons || caller === null || takesOneArgument(caller));
+      if (s[j] === '.' || isDecimalComma) { j++; while (j < n && isDigit(s[j])) j++; }
       const exponent = /^[Ee][+-]?\d+/.exec(s.slice(j, j + 8)); // 1E-3, як записує Excel
       if (exponent) j += exponent[0].length;
-      tokens.push({ type: 'num', value: parseFloat(s.slice(i, j)), text: s.slice(i, j) });
+      tokens.push({ type: 'num', value: parseFloat(s.slice(i, j).replace(',', '.')), text: s.slice(i, j), at: i });
       i = j;
       continue;
     }
@@ -131,6 +146,9 @@ function tokenizeFormula(src) {
 
     // Однознакові оператори / пунктуація
     if ('+-*/^&(),;:%<>='.includes(ch)) {
+      const previous = tokens[tokens.length - 1];
+      if (ch === '(') brackets.push(previous?.type === 'name' ? previous.value : null);
+      else if (ch === ')') brackets.pop();
       tokens.push({ type: 'op', value: ch });
       i++;
       continue;
@@ -262,4 +280,17 @@ function parseFormula(src) {
   return ast;
 }
 
-window.TablesFormulaParser = { parseFormula, tokenizeFormula };
+// Та сама формула з десятковими крапками. Решту тексту не змінює; формулу, якої не розібрати, — теж.
+function withDecimalPoints(src) {
+  let out = String(src ?? '');
+  let tokens;
+  try { tokens = tokenizeFormula(out); } catch { return out; }
+  for (const { type, text, at } of tokens) {
+    if (type !== 'num' || !text.includes(',')) continue;
+    const comma = at + text.indexOf(',');
+    out = `${out.slice(0, comma)}.${out.slice(comma + 1)}`;
+  }
+  return out;
+}
+
+window.TablesFormulaParser = { parseFormula, tokenizeFormula, withDecimalPoints };
