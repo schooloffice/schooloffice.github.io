@@ -459,6 +459,57 @@
       checks.push(['insert button sits on the column border', !plus.classList.contains('hidden') && near(plusBox.left + plusBox.width / 2, headA.right, 1.5)]);
       checks.push(['plus is centred in the insert button', near(iconBox.left + iconBox.width / 2, plusBox.left + plusBox.width / 2) && near(iconBox.top + iconBox.height / 2, plusBox.top + plusBox.height / 2)]);
 
+      // Escape повертає значення з історії, а Delete/Backspace у полях і діалогах не чіпає клітинок.
+      const press = (target, key) => {
+        const event = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        return event;
+      };
+      const typeAndEscape = (id, value) => {
+        doc.getElementById('inp_' + id).focus();
+        setCell(id, value);
+        press(doc.getElementById('inp_' + id), 'Escape');
+      };
+      const commit = (id, value) => {
+        doc.getElementById('inp_' + id).focus();
+        setCell(id, value);
+        press(doc.getElementById('inp_' + id), 'Enter');
+      };
+      win.closeModal('condFormatModal'); // лишилося відкритим після перевірок умовного форматування, а Escape спершу закриває вікно
+      commit('A1', 'важливе');
+      commit('B2', '=2+3');
+      typeAndEscape('A1', 'чернетка');
+      checks.push(['Escape restores the committed value', model().cellData.A1 === 'важливе' && shown('A1') === 'важливе'
+        && doc.getElementById('formulaBar').value === 'важливе']);
+      typeAndEscape('B2', '7');
+      checks.push(['Escape restores the formula, not its result', model().cellData.B2 === '=2+3' && shown('B2') === '5']);
+      typeAndEscape('D9', 'зайве');
+      checks.push(['Escape in an empty cell leaves no key', !('D9' in model().cellData) && shown('D9') === '']);
+      win.undo();
+      typeAndEscape('A1', 'чернетка');
+      checks.push(['Escape reads the current history step and keeps redo', model().cellData.A1 === 'важливе' && !('B2' in model().cellData)]);
+      win.redo();
+      checks.push(['redo still works after Escape', model().cellData.B2 === '=2+3']);
+      win.TablesSheets.addSheet();
+      commit('A1', 'другий');
+      win.TablesSheets.switchToSheet(0);
+      typeAndEscape('A1', 'чернетка');
+      checks.push(['Escape after switching sheets restores this sheet', model().cellData.A1 === 'важливе']);
+
+      selectCell('B2');
+      doc.activeElement?.blur();
+      win.openModal('namedRangesModal');
+      const editsText = field => { field.focus(); return doc.activeElement === field && !press(field, 'Backspace').defaultPrevented && !press(field, 'Delete').defaultPrevented; };
+      checks.push(['Backspace and Delete edit the range name, not the cells', editsText(doc.getElementById('namedRangeName')) && model().cellData.B2 === '=2+3']);
+      doc.getElementById('namedRangeAddBtn').focus();
+      press(doc.activeElement, 'Delete');
+      checks.push(['Delete on a dialog button keeps the cells', model().cellData.B2 === '=2+3']);
+      win.closeModal('namedRangesModal');
+      checks.push(['Backspace edits the name box, not the cells', editsText(doc.getElementById('activeCellRef')) && model().cellData.B2 === '=2+3']);
+      doc.activeElement.blur();
+      press(doc.body, 'Delete');
+      checks.push(['Delete outside fields still clears the selection', !('B2' in model().cellData)]);
+
       const failures = checks.filter(([, ok]) => !ok).map(([name]) => name);
       result.className = failures.length ? 'fail' : 'pass';
       result.textContent = checks.map(([name, ok]) => `${ok ? 'PASS' : 'FAIL'} ${name}`).join('\n') +
