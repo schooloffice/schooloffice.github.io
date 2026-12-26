@@ -123,6 +123,7 @@
       }
 
       if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (event.defaultPrevented) return; // блок у фокусі вже обробив клавішу
         if (isTextInputActive()) return;
         deleteSelected?.();
       }

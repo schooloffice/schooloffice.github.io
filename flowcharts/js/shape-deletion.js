@@ -18,6 +18,10 @@
       updateHistoryButtons,
       deleteConnection,
       getSelectedShapes,
+      expandBranches = (els) => els,
+      descendantCount = () => 0,
+      parentIdOf = () => null,
+      onDeleted,
     } = options || {};
 
     function connectionWord(count) {
@@ -26,8 +30,10 @@
 
     // Кілька вибраних блоків і їхні стрілки видаляються одним кроком undo.
     function performShapesDeletion(shapeEls) {
-      const els = (shapeEls || []).filter(Boolean);
+      // Разом із темою карти знань зникає вся її гілка.
+      const els = expandBranches((shapeEls || []).filter(Boolean));
       if (!els.length) return;
+      const parentId = parentIdOf(shapeEls.find(Boolean).id);
       const ids = new Set(els.map((el) => el.id));
       saveSnapshot?.();
 
@@ -45,6 +51,7 @@
       clearConnectionSelection?.(false);
       updateConnectionBar?.();
       scheduleRefresh?.();
+      onDeleted?.(parentId);
     }
 
     function performShapeDeletion(shapeEl) {
@@ -53,6 +60,8 @@
 
     function shouldConfirmShapeDeletion(shapeEl) {
       if (!shapeEl) return false;
+      // Одну тему без підтем повертає Ctrl+Z, тож питаємо лише про гілку.
+      if (state.shapes.find((shape) => shape.id === shapeEl.id)?.type === 'topic') return descendantCount(shapeEl.id) > 0;
       const hasConnections = state.connections.some((conn) => conn.from === shapeEl.id || conn.to === shapeEl.id);
       const shapeData = state.shapes.find((shape) => shape.id === shapeEl.id);
       const text = String(shapeData?.textRaw || '').trim();
@@ -72,8 +81,9 @@
         deleteConnection?.(state.selectedConnId);
         return;
       }
-      const shapeEls = selectedShapeElements();
-      if (!shapeEls.length) return;
+      const selected = selectedShapeElements();
+      if (!selected.length) return;
+      const shapeEls = selected.length > 1 ? expandBranches(selected) : selected;
 
       if (shapeEls.length > 1) {
         const ids = new Set(shapeEls.map((el) => el.id));
@@ -96,6 +106,11 @@
         ? ` Буде також видалено ${linkedCount} ${connectionWord(linkedCount)}.`
         : '';
       const label = text ? ` «${text.slice(0, 40)}${text.length > 40 ? '…' : ''}»` : '';
+      const subtopics = descendantCount(shapeEl.id);
+      if (subtopics) {
+        showConfirmModal?.(`Видалити гілку${label} разом із підтемами (${subtopics})?`, () => performShapeDeletion(shapeEl), 'Видалити');
+        return;
+      }
       showConfirmModal?.(`Видалити блок${label}?${detail}`, () => performShapeDeletion(shapeEl), 'Видалити');
     }
 

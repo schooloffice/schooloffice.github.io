@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:;">
-  <title>ПЛЮС Схеми — редактор блок-схем</title>
+  <title>ПЛЮС Схеми — редактор блок-схем і карт знань</title>
   <link rel="stylesheet" href="../vendor/lucide/icons.css">
   <link rel="stylesheet" href="../UI_TOKENS.css">
   <link rel="stylesheet" href="style.css">
@@ -130,6 +130,24 @@
               class="oi oi-copy"></i> Підпрограма</span></button>
         <button class="menu-item" data-action="insert-connector" role="menuitem"><span><i
               class="oi oi-circle-dot"></i> З'єднувач</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="insert-rect" role="menuitem"><span><i
+              class="oi oi-square"></i> Прямокутник</span></button>
+        <button class="menu-item" data-action="insert-ellipse" role="menuitem"><span><i
+              class="oi oi-circle"></i> Овал</span></button>
+        <button class="menu-item" data-action="insert-text" role="menuitem"><span><i
+              class="oi oi-type"></i> Текст без рамки</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="insert-topic" role="menuitem"><span><i
+              class="oi oi-workflow"></i> Карта знань</span></button>
+        <button class="menu-item" data-action="topic-child" role="menuitem"><span><i
+              class="oi oi-git-branch"></i> Додати підтему</span><span class="shortcut">Tab</span></button>
+        <button class="menu-item" data-action="topic-sibling" role="menuitem"><span><i
+              class="oi oi-plus"></i> Додати тему поруч</span><span class="shortcut">Enter</span></button>
+        <button class="menu-item" data-action="topic-up" role="menuitem"><span><i
+              class="oi oi-arrow-up"></i> Перемістити гілку вище</span><span class="shortcut">Alt+↑</span></button>
+        <button class="menu-item" data-action="topic-down" role="menuitem"><span><i
+              class="oi oi-arrow-down"></i> Перемістити гілку нижче</span><span class="shortcut">Alt+↓</span></button>
       </div>
     </div>
 
@@ -203,6 +221,16 @@
 
     <div class="tb-group tb-group-selection" role="group" aria-label="Обраний елемент">
       <div id="selection-state" class="selection-state is-empty" aria-live="polite">Нічого не вибрано</div>
+      <div id="topic-bar" class="topic-bar" hidden>
+        <button class="tb-action" type="button" data-topic-action="topic-child" aria-label="Додати підтему"
+          title="Додати підтему (Tab)"><i class="oi oi-git-branch"></i><span>Підтема</span></button>
+        <button class="tb-action" type="button" data-topic-action="topic-sibling" aria-label="Додати тему поруч"
+          title="Додати тему поруч (Enter)"><i class="oi oi-plus"></i><span>Поруч</span></button>
+        <button class="tb-action" type="button" data-topic-action="topic-up" aria-label="Перемістити гілку вище"
+          title="Перемістити гілку вище (Alt+↑)"><i class="oi oi-arrow-up"></i></button>
+        <button class="tb-action" type="button" data-topic-action="topic-down" aria-label="Перемістити гілку нижче"
+          title="Перемістити гілку нижче (Alt+↓)"><i class="oi oi-arrow-down"></i></button>
+      </div>
       <button id="toolbar-edit-button" class="tb-action" type="button" aria-label="Змінити текст вибраного блока"
         title="Текст" disabled>
         <i class="oi oi-pen"></i><span>Текст</span>
@@ -240,7 +268,7 @@
     <aside class="left-sidebar" aria-label="Бокова панель блоків">
       <section class="sidebar-card">
         <h2 class="sidebar-title">Блоки</h2>
-        <div class="shape-list" role="group" aria-label="Типи фігур">
+        <div class="shape-list shape-list-compact" role="group" aria-label="Типи фігур">
           <button class="shape-button" data-shape="start-end" aria-label="Початок або Кінець">
             <span class="shape-icon se-icon"></span><span class="shape-button-text">Початок / Кінець</span>
           </button>
@@ -258,6 +286,24 @@
           </button>
           <button class="shape-button" data-shape="connector" aria-label="З'єднувач">
             <span class="shape-icon conn-icon"></span><span class="shape-button-text">З'єднувач</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="sidebar-card">
+        <h2 class="sidebar-title">Фігури</h2>
+        <div class="shape-list shape-list-compact" role="group" aria-label="Нейтральні фігури й карта знань">
+          <button class="shape-button" data-shape="rect" aria-label="Прямокутник">
+            <span class="shape-icon rect-icon"></span><span class="shape-button-text">Прямокутник</span>
+          </button>
+          <button class="shape-button" data-shape="ellipse" aria-label="Овал">
+            <span class="shape-icon ellipse-icon"></span><span class="shape-button-text">Овал</span>
+          </button>
+          <button class="shape-button" data-shape="text" aria-label="Текст без рамки">
+            <i class="oi oi-type shape-icon" aria-hidden="true"></i><span class="shape-button-text">Текст</span>
+          </button>
+          <button class="shape-button" data-shape="topic" aria-label="Карта знань">
+            <i class="oi oi-workflow shape-icon" aria-hidden="true"></i><span class="shape-button-text">Карта знань</span>
           </button>
         </div>
       </section>
@@ -306,6 +352,10 @@
   </div>
 
   <div id="diagramContextMenu" class="office-context-menu" hidden aria-label="Дії з діаграмою">
+    <button class="menu-item" data-context-action="topic-child"><span><i class="oi oi-git-branch" aria-hidden="true"></i> Додати підтему</span><span class="shortcut">Tab</span></button>
+    <button class="menu-item" data-context-action="topic-sibling"><span><i class="oi oi-plus" aria-hidden="true"></i> Додати тему поруч</span><span class="shortcut">Enter</span></button>
+    <button class="menu-item" data-context-action="topic-up"><span><i class="oi oi-arrow-up" aria-hidden="true"></i> Перемістити гілку вище</span><span class="shortcut">Alt+↑</span></button>
+    <button class="menu-item" data-context-action="topic-down"><span><i class="oi oi-arrow-down" aria-hidden="true"></i> Перемістити гілку нижче</span><span class="shortcut">Alt+↓</span></button>
     <button class="menu-item" data-context-action="edit-text"><span><i class="oi oi-pen" aria-hidden="true"></i> Змінити текст</span></button>
     <button class="menu-item" data-context-action="cut"><span><i class="oi oi-scissors" aria-hidden="true"></i> Вирізати</span><span class="shortcut">Ctrl+X</span></button>
     <button class="menu-item" data-context-action="copy"><span><i class="oi oi-copy" aria-hidden="true"></i> Копіювати</span><span class="shortcut">Ctrl+C</span></button>
@@ -455,6 +505,7 @@
   <script src="js/shape-geometry.js"></script>
   <script src="js/shape-placement.js"></script>
   <script src="js/handles.js"></script>
+  <script src="js/mindmap.js"></script>
   <script src="js/routing.js"></script>
   <script src="js/connections-dom.js"></script>
   <script src="js/editor.js"></script>

@@ -14,6 +14,8 @@
       if (shapeEl.classList.contains('input-output')) return 'input-output';
       if (shapeEl.classList.contains('subroutine')) return 'subroutine';
       if (shapeEl.classList.contains('connector')) return 'connector';
+      const neutral = ['rect', 'ellipse', 'text', 'topic'].find((type) => shapeEl.classList.contains(type));
+      if (neutral) return neutral;
       return 'process';
     }
 

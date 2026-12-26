@@ -742,6 +742,8 @@
           const issues = core.validateDiagram(parsed).filter(issue => issue.level !== 'info');
           if (issues.length > 0) allTemplatesClean = false;
 
+          // Місця тем рахує автоматичне розташування: накладання перевіряє flowcharts-mindmap-behavior.html.
+          if (parsed.shapes.every(shape => shape.type === 'topic')) return;
           const shapeBoxes = parsed.shapes.map(getTemplateShapeBox);
           const shapeById = new Map(shapeBoxes.map(shape => [shape.id, shape]));
           for (let i = 0; i < shapeBoxes.length; i++) {

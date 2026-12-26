@@ -20,6 +20,7 @@
       syncTitleInput,
       renderTitle,
       updateSnapButton,
+      onConnectionsRestored,
     } = options || {};
 
     const defaults = defaultBaseColors || {};
@@ -80,6 +81,12 @@
       scheduleAutosave?.();
     }
 
+    // Скасовує щойно розпочату дію без кроку в історії.
+    function revertSnapshot() {
+      const snapshot = state.undoStack.pop();
+      if (snapshot) restoreSnapshot(snapshot);
+    }
+
     function restoreSnapshot(snap) {
       // Відкладене відновлення попереднього кроку більше не актуальне: його стрілки
       // належать іншій версії схеми.
@@ -134,6 +141,7 @@
               }
             }
           });
+          onConnectionsRestored?.();
           scheduleRefresh?.();
           updateConnectionBar?.();
           syncColorPickerToCurrent?.();
@@ -181,6 +189,7 @@
       updateHistoryButtons,
       saveSnapshot,
       restoreSnapshot,
+      revertSnapshot,
       undo,
       redo,
       bind,

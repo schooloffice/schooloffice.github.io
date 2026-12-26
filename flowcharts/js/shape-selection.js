@@ -34,7 +34,7 @@
         return;
       }
       showHandlesForShape?.(el.id);
-      const hex = rgbToHex?.(el.style.backgroundColor) || state.currentColor || '';
+      const hex = rgbToHex?.(el.dataset.color || el.style.backgroundColor) || state.currentColor || '';
       state.currentColor = hex;
       syncColorPickerToCurrent?.(hex);
     }
