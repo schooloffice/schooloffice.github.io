@@ -135,7 +135,8 @@ function serializeSelectionToTsv() {
       // Copy computed results, not raw formulas.
       let val;
       if (String(raw).startsWith('=')) {
-        val = cellDisplayText(id); // не з DOM: прихованих і далеких клітинок там немає
+        // Прихованих і далеких клітинок у DOM немає — їхній результат рахуємо з моделі.
+        val = cellInp[r]?.[c]?.value ?? (window.TablesCalculation ? cellDisplayText(id) : raw);
       } else {
         val = raw;
       }
