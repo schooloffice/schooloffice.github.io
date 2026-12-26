@@ -1047,7 +1047,7 @@ if (Test-Path $flowchartsIndexPath) {
   $flowchartsHtml = Get-Content -Raw -Encoding UTF8 $flowchartsIndexPath
   Assert-True ($flowchartsHtml -match 'src="js/core\.js"') "flowcharts/index.html: should load js/core.js as the shared domain layer"
   Assert-True ($flowchartsHtml -match 'src="js/ui\.js"') "flowcharts/index.html: should load js/ui.js as the shared UI helper layer"
-  foreach ($moduleName in @('svg-export', 'autosave', 'modals', 'editor-utils', 'status', 'colors', 'connection-selection', 'shape-selection', 'shape-arrange', 'shape-deletion', 'shape-text', 'shape-interactions', 'shape-factory', 'viewport', 'keyboard-shortcuts', 'history', 'menu-actions', 'flow-actions', 'title', 'shape-geometry', 'shape-placement', 'handles', 'routing', 'connections-dom')) {
+  foreach ($moduleName in @('svg-export', 'autosave', 'modals', 'editor-utils', 'status', 'colors', 'connection-selection', 'shape-selection', 'shape-arrange', 'shape-deletion', 'shape-text', 'shape-interactions', 'shape-factory', 'viewport', 'keyboard-shortcuts', 'history', 'menu-actions', 'flow-actions', 'title', 'shape-geometry', 'shape-placement', 'handles', 'mindmap', 'routing', 'connections-dom')) {
     Assert-True ($flowchartsHtml -match "src=""js/$moduleName\.js""") "flowcharts/index.html: should load js/$moduleName.js before editor.js"
     Assert-True ($flowchartsHtml -match "src=""js/$moduleName\.js""[\s\S]*src=""js/editor\.js""") "flowcharts/index.html: js/$moduleName.js must load before js/editor.js"
   }
@@ -1101,6 +1101,7 @@ $flowchartsModuleContracts = @{
   'flowcharts/js/shape-geometry.js' = 'window\.FlowchartsShapeGeometry\s*='
   'flowcharts/js/shape-placement.js' = 'window\.FlowchartsShapePlacement\s*='
   'flowcharts/js/handles.js' = 'window\.FlowchartsHandles\s*='
+  'flowcharts/js/mindmap.js' = 'window\.FlowchartsMindMap\s*='
   'flowcharts/js/routing.js' = 'window\.FlowchartsRouting\s*='
   'flowcharts/js/connections-dom.js' = 'window\.FlowchartsConnectionsDom\s*='
   'flowcharts/js/svg-export.js' = 'root\.FlowchartsSvgExport\s*='

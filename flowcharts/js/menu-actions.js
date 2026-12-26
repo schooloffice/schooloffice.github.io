@@ -8,6 +8,10 @@
     'insert-input-output': 'input-output',
     'insert-subroutine': 'subroutine',
     'insert-connector': 'connector',
+    'insert-rect': 'rect',
+    'insert-ellipse': 'ellipse',
+    'insert-text': 'text',
+    'insert-topic': 'topic',
   };
 
   const ZOOM_ACTIONS = {
@@ -58,6 +62,7 @@
       cutBlocks,
       pasteBlocks,
       duplicateBlocks,
+      runTopicAction,
     } = options || {};
 
     function triggerShapeButton(type) {
@@ -139,7 +144,17 @@
         case 'insert-input-output':
         case 'insert-subroutine':
         case 'insert-connector':
+        case 'insert-rect':
+        case 'insert-ellipse':
+        case 'insert-text':
+        case 'insert-topic':
           triggerShapeButton(INSERT_ACTIONS[action]);
+          break;
+        case 'topic-child':
+        case 'topic-sibling':
+        case 'topic-up':
+        case 'topic-down':
+          runTopicAction?.(action);
           break;
         case 'zoom-75':
         case 'zoom-100':
@@ -170,7 +185,7 @@
           window.open('manual.html', '_blank', 'noopener');
           break;
         case 'about':
-          showMessageModal?.('ПЛЮС Схеми — редактор блок-схем для шкільного офісного пакета ПЛЮС. Він зберігає проєкти у файли .artflow, експортує схеми у PNG та SVG і допомагає учням вивчати алгоритми на практиці.');
+          showMessageModal?.('ПЛЮС Схеми — редактор блок-схем і карт знань для шкільного офісного пакета ПЛЮС. Він зберігає проєкти у файли .artflow, експортує схеми у PNG та SVG і допомагає учням вивчати алгоритми на практиці.');
           break;
       }
     }

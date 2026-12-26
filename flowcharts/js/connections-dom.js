@@ -4,6 +4,7 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   function markerForConnection(conn) {
+    if (conn?.type === 'branch') return 'none';
     if (conn?.type === 'yes') return 'url(#arrowhead-yes)';
     if (conn?.type === 'no') return 'url(#arrowhead-no)';
     return 'url(#arrowhead)';
@@ -158,6 +159,13 @@
       const toEl = document.getElementById(conn.to);
       if (!fromEl || !toEl) return;
 
+      if (conn.type === 'branch') {
+        const child = state.shapes.find(shape => shape.id === conn.to);
+        path.setAttribute('d', computeConnectionGeometry(fromEl, toEl, conn).d);
+        path.setAttribute('stroke', child?.color || '#555');
+        return;
+      }
+
       const mergeContext = buildMergeContext();
       const mergeMeta = mergeContext[conn.id];
       const geo = computeConnectionGeometry(fromEl, toEl, conn, mergeContext);
@@ -209,6 +217,8 @@
         path.setAttribute('stroke', '#f44336');
         path.setAttribute('stroke-width', '2.8');
         path.setAttribute('marker-end', 'url(#arrowhead-no)');
+      } else if (connType === 'branch') {
+        path.setAttribute('stroke-width', '3');
       } else {
         path.setAttribute('stroke', '#555');
         path.setAttribute('stroke-width', '2.8');
@@ -216,22 +226,25 @@
       }
       path.style.pointerEvents = 'none';
 
-      const hitPath = document.createElementNS(SVG_NS, 'path');
-      hitPath.id = `hit-${connId}`;
-      hitPath.classList.add('conn-hit');
-      hitPath.dataset.connId = connId;
-
       const firstHandleGroup = svgLayer.querySelector('g[data-shape-id]') || svgLayer.lastChild;
       svgLayer.insertBefore(path, firstHandleGroup);
-      svgLayer.insertBefore(hitPath, firstHandleGroup);
 
-      hitPath.addEventListener('pointerdown', (event) => {
-        if (event.button === 2) return; // правий клік відкриває контекстне меню й сам вибирає стрілку
-        if (isPanGesture?.(event)) return; // let middle-button / Space-drag pan
-        if (state.connDrag) return;
-        event.stopPropagation();
-        onSelectConnection?.(connId);
-      });
+      // Лінію гілки окремо не вибирають: нею керують через теми.
+      if (connType !== 'branch') {
+        const hitPath = document.createElementNS(SVG_NS, 'path');
+        hitPath.id = `hit-${connId}`;
+        hitPath.classList.add('conn-hit');
+        hitPath.dataset.connId = connId;
+        svgLayer.insertBefore(hitPath, firstHandleGroup);
+
+        hitPath.addEventListener('pointerdown', (event) => {
+          if (event.button === 2) return; // правий клік відкриває контекстне меню й сам вибирає стрілку
+          if (isPanGesture?.(event)) return; // let middle-button / Space-drag pan
+          if (state.connDrag) return;
+          event.stopPropagation();
+          onSelectConnection?.(connId);
+        });
+      }
 
       if (!state.connections.find(conn => conn.id === connId)) {
         const routeMode = routeModes.includes(forcedRouteMode) ? forcedRouteMode : 'auto';

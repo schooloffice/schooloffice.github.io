@@ -461,6 +461,11 @@
       const connType = conn?.type || null;
       const fromData = getShape(fromEl.id);
 
+      if (connType === 'branch') {
+        const pts = window.FlowchartsMindMap.branchPoints(domShapeToBox(fromEl), domShapeToBox(toEl));
+        return { d: pointsToPathD(pts), pts };
+      }
+
       // Strategy priority is intentional: a manual route is the user's explicit
       // geometry; smart is the explicitly selected obstacle-aware mode; decision
       // branch semantics precede shared fan-in merging; default routing is last.

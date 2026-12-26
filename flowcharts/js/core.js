@@ -14,7 +14,13 @@
     'input-output': '#3f51b5',
     'subroutine': '#7b1fa2',
     'connector': '#546e7a',
+    'rect': '#2563eb',
+    'ellipse': '#7c3aed',
+    'text': '#0f172a',
+    'topic': '#0f172a',
   };
+  // Нейтральні фігури й теми карти знань: правила алгоритму до них не застосовуються.
+  const NEUTRAL_SHAPE_TYPES = new Set(['rect', 'ellipse', 'text', 'topic']);
 
   const ROUTE_MODES = ['auto', 'vertical', 'horizontal', 'bypass-left', 'bypass-right', 'smart'];
   const ROUTE_MODE_LABELS = {
@@ -35,7 +41,7 @@
   };
   const ALLOWED_SHAPE_TYPES = new Set(Object.keys(DEFAULT_BASE_COLORS));
   const SHAPE_ID_RE = /^shape-\d+$/;
-  const CONN_ID_RE = /^conn-shape-\d+-shape-\d+(?:-(yes|no))?$/;
+  const CONN_ID_RE = /^conn-shape-\d+-shape-\d+(?:-(yes|no|branch))?$/;
   const HEX_COLOR_RE = /^#[0-9a-f]{3,8}$/i;
 
   function clampNumber(value, min, max) {
@@ -87,6 +93,13 @@
         return 'Підпрограма';
       case 'connector':
         return 'A';
+      case 'rect':
+      case 'ellipse':
+        return 'Фігура';
+      case 'text':
+        return 'Текст';
+      case 'topic':
+        return 'Тема';
       default:
         return '';
     }
@@ -96,8 +109,8 @@
     const text = String(raw || '').trim();
     if (!text) return '';
 
-    const maxChars = (type === 'decision') ? 12 : (type === 'start-end') ? 16 : (type === 'connector') ? 3 : 18;
-    const maxLines = (type === 'connector') ? 1 : 4;
+    const maxChars = (type === 'decision') ? 12 : (type === 'start-end') ? 16 : (type === 'connector') ? 3 : (type === 'text') ? 28 : 18;
+    const maxLines = (type === 'connector') ? 1 : (type === 'text') ? 10 : NEUTRAL_SHAPE_TYPES.has(type) ? 6 : 4;
     const words = text.split(/\s+/).filter(Boolean);
     const lines = [];
     let line = '';
@@ -494,7 +507,35 @@
     'input-output': 'Ввід / Вивід',
     'subroutine': 'Підпрограма',
     'connector': 'З\'єднувач',
+    'rect': 'Прямокутник',
+    'ellipse': 'Овал',
+    'text': 'Текст',
+    'topic': 'Тема',
   };
+
+  function isNeutralShape(shape) {
+    return NEUTRAL_SHAPE_TYPES.has(shape?.type);
+  }
+
+  // Частка білого в заливці тем другого рівня й глибше.
+  const SUBTOPIC_TINT = 0.84;
+
+  function hexToRgb(value) {
+    let hex = String(value || '').replace('#', '');
+    if (/^[0-9a-f]{3,4}$/i.test(hex)) hex = hex.replace(/./g, '$&$&');
+    if (!/^[0-9a-f]{6}/i.test(hex)) return null;
+    return [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16));
+  }
+
+  // Заливка й колір тексту нейтральної фігури — однакові на полотні та в експорті.
+  function neutralColors(type, color, level) {
+    const rgb = hexToRgb(color) || hexToRgb(DEFAULT_BASE_COLORS[type]);
+    const toHex = (parts) => '#' + parts.map((part) => Math.round(part).toString(16).padStart(2, '0')).join('');
+    if (type === 'text') return { fill: 'none', text: toHex(rgb) };
+    const fill = type === 'topic' && level > 1 ? rgb.map((part) => part + (255 - part) * SUBTOPIC_TINT) : rgb;
+    const luminance = 0.299 * fill[0] + 0.587 * fill[1] + 0.114 * fill[2];
+    return { fill: toHex(fill), text: luminance < 145 ? '#ffffff' : '#172033' };
+  }
 
   function isStartShape(shape) {
     return shape && shape.type === 'start-end'
@@ -525,6 +566,11 @@
 
     if (shapes.length === 0) {
       add('info', 'empty', 'Схема порожня — додайте хоча б один блок.');
+      return issues;
+    }
+
+    if (shapes.every(isNeutralShape)) {
+      add('info', 'neutral-only', 'Це карта знань або схема з нейтральних фігур. Правила блок-схеми до неї не застосовуються.');
       return issues;
     }
 
@@ -571,7 +617,8 @@
     });
 
     // --- Per-shape structural checks ---
-    shapes.forEach((shape) => {
+    // Стрілки через нейтральні фігури враховуємо, але зауважень до самих фігур не робимо.
+    shapes.filter((shape) => !isNeutralShape(shape)).forEach((shape) => {
       const outs = outgoing.get(shape.id) || [];
       const ins = incoming.get(shape.id) || [];
 
@@ -605,7 +652,7 @@
         });
       }
       shapes.forEach((shape) => {
-        if (!reached.has(shape.id)) {
+        if (!reached.has(shape.id) && !isNeutralShape(shape)) {
           add('warning', 'unreachable', `Блок «${shapeLabel(shape)}» недосяжний від «Початок».`, shape.id);
         }
       });
@@ -694,6 +741,17 @@
     }).filter((shape) => shape.id);
 
     const knownShapeIds = new Set(parsedShapes.map((shape) => shape.id));
+    // Якщо id у файлі повторюється, на полотні діє перший блок, тож і тип беремо його.
+    const typeById = new Map([...parsedShapes].reverse().map((shape) => [shape.id, shape.type]));
+    const topicIds = new Set([...typeById.keys()].filter((id) => typeById.get(id) === 'topic'));
+    const parentOf = new Map();
+    // Гілка карти знань веде від теми до теми; у теми один батько, і кіл немає.
+    const acceptBranch = (from, to) => {
+      if (!topicIds.has(from) || !topicIds.has(to) || parentOf.has(to)) return false;
+      for (let id = from; id; id = parentOf.get(id)) if (id === to) return false;
+      parentOf.set(to, from);
+      return true;
+    };
     const parsedConnections = connections.map((conn) => {
       const waypoints = Array.isArray(conn.waypoints)
         ? conn.waypoints.slice(0, PROJECT_LIMITS.maxWaypoints)
@@ -706,7 +764,7 @@
         id: CONN_ID_RE.test(String(conn.id || '')) ? String(conn.id) : '',
         from: SHAPE_ID_RE.test(String(conn.from || '')) ? String(conn.from) : '',
         to: SHAPE_ID_RE.test(String(conn.to || '')) ? String(conn.to) : '',
-        type: conn.type === 'yes' || conn.type === 'no' ? conn.type : null,
+        type: ['yes', 'no', 'branch'].includes(conn.type) ? conn.type : null,
         routeMode: ROUTE_MODES.includes(conn.routeMode) ? conn.routeMode : 'auto',
         label: conn.label === null || conn.label === undefined ? null : normalizeText(conn.label, PROJECT_LIMITS.maxLabel),
         isCustom: !!conn.isCustom && waypoints.length > 0,
@@ -714,7 +772,10 @@
       };
     }).filter((conn) => {
       return conn.id && conn.from && conn.to && knownShapeIds.has(conn.from) && knownShapeIds.has(conn.to);
-    });
+    }).filter((conn) => conn.type !== 'branch' || acceptBranch(conn.from, conn.to))
+      .map((conn) => (conn.type === 'branch'
+        ? { ...conn, id: `conn-${conn.from}-${conn.to}-branch`, routeMode: 'auto', label: null, isCustom: false, waypoints: [] }
+        : conn));
 
     return {
       version: Number(data.version || 2),
@@ -730,6 +791,9 @@
 
   return {
     DEFAULT_BASE_COLORS,
+    PROJECT_LIMITS,
+    isNeutralShape,
+    neutralColors,
     ROUTE_MODES,
     ROUTE_MODE_LABELS,
     decisionVertexDistance,

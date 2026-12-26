@@ -279,18 +279,21 @@ button { cursor: pointer; }
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: .9rem;
-  padding: .9rem;
+  gap: .6rem;
+  padding: .7rem;
   min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
+.left-sidebar .sidebar-card { flex-shrink: 0; }
 .sidebar-card {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: var(--office-radius-lg);
-  padding: .9rem;
+  padding: .7rem;
 }
 .sidebar-title {
-  margin: 0 0 .75rem;
+  margin: 0 0 .5rem;
   font-family: var(--office-font-family-base);
   font-size: 1rem;
   font-weight: 600;
@@ -351,6 +354,29 @@ button { cursor: pointer; }
 .sub-icon::before { left: 4px; }
 .sub-icon::after { right: 4px; }
 .conn-icon { border-radius: 50%; background: #64748b; border: 2px solid rgba(255,255,255,.95); }
+.rect-icon { background: #2563eb; border-radius: 3px; }
+.ellipse-icon { background: #7c3aed; border-radius: 50%; height: 16px; }
+.shape-list-compact {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.shape-list-compact .shape-button {
+  flex-direction: column;
+  justify-content: center;
+  gap: .25rem;
+  padding: .35rem .25rem;
+  font-size: .76rem;
+  text-align: center;
+}
+.shape-list-compact .shape-button-text { flex: 0 1 auto; }
+.topic-bar {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  flex-shrink: 0;
+}
+.topic-bar[hidden],
+.tb-action[hidden] { display: none; }
 
 .color-picker {
   display: grid;
@@ -505,6 +531,15 @@ button { cursor: pointer; }
   box-shadow: 0 10px 18px rgba(100,116,139,.22);
 }
 .shape.connector .content { width: 100%; padding: 0 6px; font-size: 17px; line-height: 1; }
+/* Нейтральні фігури й теми карти знань; заливку й колір тексту ставить paintShape. */
+.shape.rect { border-radius: 6px; box-shadow: 0 6px 14px rgba(15,23,42,.14); }
+.shape.ellipse { border-radius: 50%; min-width: 150px; min-height: 70px; padding: 16px 26px; box-shadow: 0 6px 14px rgba(15,23,42,.14); }
+.shape.text { min-width: 90px; padding: 8px 10px; font-weight: 700; }
+.shape.topic { min-width: 72px; min-height: 40px; padding: 8px 16px; border-radius: 12px; font-weight: 700; }
+.shape.topic-root { min-height: 60px; padding: 14px 24px; border-radius: 24px; font-size: 19px; }
+.shape.topic-sub { font-weight: 600; }
+.shape.topic.selected { box-shadow: none; }
+.shape.topic-drop { outline: 4px solid #16a34a; outline-offset: 3px; }
 
 @keyframes popIn { 0%{transform:scale(.5);opacity:0;} 70%{transform:scale(1.06);opacity:1;} 100%{transform:scale(1);} }
 @keyframes popInDecision { 0%{transform:rotate(45deg) scale(.5);opacity:0;} 70%{transform:rotate(45deg) scale(1.06);opacity:1;} 100%{transform:rotate(45deg) scale(1);} }
@@ -847,10 +882,12 @@ button.validation-issue:focus-visible { outline: 2px solid var(--accent); outlin
     transform: rotate(180deg);
   }
   .shape-list {
+    display: flex;
     flex-direction: row;
     gap: .35rem;
   }
-  .shape-button {
+  .shape-button,
+  .shape-list-compact .shape-button {
     width: 68px;
     min-width: 68px;
     min-height: 52px;
@@ -878,6 +915,7 @@ button.validation-issue:focus-visible { outline: 2px solid var(--accent); outlin
   }
   .toolbar { padding: .3rem .5rem; min-height: auto; }
   .selection-state { max-width: none; flex: 1 1 auto; }
+  .tb-group-selection:has(.topic-bar:not([hidden])) .selection-state { display: none; }
   .tb-group-view { margin-left: 0; }
   .help-panel { inset: 56px 8px 8px; }
 }

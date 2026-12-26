@@ -11,6 +11,17 @@
     return '#ffffff';
   }
 
+  // Єдине місце, що фарбує блок. Нейтральні фігури отримують ще й читабельний колір тексту.
+  function paintShape(el, color, level = 0) {
+    el.style.backgroundColor = color;
+    el.dataset.color = color;
+    const type = ['rect', 'ellipse', 'text', 'topic'].find((name) => el.classList.contains(name));
+    if (!type) return;
+    const colors = window.FlowchartCore.neutralColors(type, color, level);
+    el.style.backgroundColor = colors.fill === 'none' ? 'transparent' : colors.fill;
+    el.style.color = colors.text;
+  }
+
   function sanitizeFilename(name) {
     const fallback = 'блок-схема';
     const base = (name || '').trim() || fallback;
@@ -77,6 +88,7 @@
 
   window.FlowchartsEditorUtils = {
     rgbToHex,
+    paintShape,
     sanitizeFilename,
     smartWrapText
   };
