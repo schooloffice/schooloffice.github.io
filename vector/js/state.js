@@ -21,6 +21,10 @@ window.ArtVector = window.ArtVector || {};
     currentOpacity: 100,
     currentFontSize: 32,
 
+    // Шари знизу вгору. Порядок objects завжди йде за порядком шарів, тож сам масив
+    // лишається порядком малювання; шар об'єкта — поле layerId (лише верхній рівень, не члени груп).
+    layers: [constants.defaultLayer()],
+    activeLayerId: constants.DEFAULT_LAYER_ID,
     objects: [],
     // Вибрані об'єкти верхнього рівня. Члени групи окремо не вибираються.
     selectedIds: [],

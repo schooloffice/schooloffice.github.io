@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vector Layers Behavior</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; color: #162033; }
+    iframe { width: 1366px; height: 768px; border: 1px solid #d6dce5; border-radius: 8px; }
+    pre { white-space: pre-wrap; padding: 16px; border: 1px solid #d6dce5; border-radius: 8px; background: #f8fafc; }
+    .pass { color: #15803d; }
+    .fail { color: #dc2626; }
+  </style>
+</head>
+<body>
+  <h1>Vector Layers Behavior</h1>
+  <pre id="result">Running...</pre>
+  <iframe id="vectorFrame" src="../vector/index.html"></iframe>
+
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('vectorFrame');
+    const passed = [];
+    const failed = [];
+
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const describe = value => JSON.stringify(value)?.slice(0, 900);
+    const near = (a, b, tolerance = 0.05) => Math.abs(a - b) <= tolerance;
+
+    async function waitFor(predicate, label, timeout = 7000) {
+      const start = performance.now();
+      while (performance.now() - start < timeout) {
+        if (predicate()) return;
+        await wait(50);
+      }
+      throw new Error(label);
+    }
+
+    // Збираємо всі падіння: на старому коді видно, яких саме можливостей бракує.
+    async function check(name, test) {
+      try {
+        const detail = await test();
+        if (detail === true) passed.push(`PASS ${name}`);
+        else failed.push(`FAIL ${name}: ${describe(detail)}`);
+      } catch (error) {
+        failed.push(`FAIL ${name}: ${error && error.message || error}`);
+      }
+    }
+
+    const shape = (type, id, x, y, w, h, extra = {}) => ({
+      id, type, x, y, w, h, stroke: '#1f2937', fill: '#fde047', strokeWidth: 3, opacity: 100, ...extra
+    });
+    const rect = (...args) => shape('rect', ...args);
+    const group = (id, objects, extra = {}) => ({ id, type: 'group', objects, ...extra });
+
+    async function run() {
+      await waitFor(() => !!frame.contentWindow?.ArtVector?.editor?.elements?.contentLayer, 'vector editor initialized');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      await win.ArtVector.draftRestored;
+      const { state, editor, projectIo, svgImport, vectorStorage, ui } = win.ArtVector;
+      const LIMITS = projectIo.LIMITS;
+      const svgNode = doc.getElementById('drawingSvg');
+
+      const menu = action => doc.querySelector(`.menubar [data-action="${action}"]`).click();
+      const key = (code, value, options = {}) => {
+        const event = new win.KeyboardEvent('keydown', { key: value, code, bubbles: true, cancelable: true, ...options });
+        doc.dispatchEvent(event);
+        return event;
+      };
+      const ctrlG = () => key('KeyG', 'g', { ctrlKey: true });
+      const ctrlShiftG = () => key('KeyG', 'G', { ctrlKey: true, shiftKey: true });
+      const undo = () => doc.querySelector('.header-btn[data-action="undo"]').click();
+      const redo = () => doc.querySelector('.header-btn[data-action="redo"]').click();
+      const modalOpen = () => doc.getElementById('modalOverlay').classList.contains('active');
+      const closeModal = () => { if (modalOpen()) doc.getElementById('modalConfirm').click(); };
+      const objectsJson = () => JSON.stringify(editor.buildProjectPayload().objects);
+
+      function load(objects, { width = 800, height = 500 } = {}) {
+        closeModal();
+        const payload = projectIo.normalizeProject({ canvasWidth: width, canvasHeight: height, snapToGrid: false, guideMode: 'none', objects });
+        if (!payload) throw new Error('fixture rejected');
+        editor.restoreProject(payload);
+        state.zoom = 1;
+        state.undoStack = [];
+        state.redoStack = [];
+        state.clipboard = null;
+        state.unsavedChanges = false;
+        ui.updateAll();
+      }
+      const at = point => {
+        const box = svgNode.getBoundingClientRect();
+        return {
+          clientX: box.left + point.x * (box.width / state.canvasWidth),
+          clientY: box.top + point.y * (box.height / state.canvasHeight)
+        };
+      };
+      const nodeOf = id => svgNode.querySelector(`#contentLayer [data-id="${id}"]`);
+      const press = (target, point, options = {}) => target.dispatchEvent(new win.PointerEvent('pointerdown',
+        { ...at(point), button: 0, pointerId: 1, bubbles: true, cancelable: true, ...options }));
+      const move = (point, options = {}) => svgNode.dispatchEvent(new win.PointerEvent('pointermove', { ...at(point), pointerId: 1, bubbles: true, ...options }));
+      const release = point => doc.dispatchEvent(new win.PointerEvent('pointerup', { ...at(point), pointerId: 1, bubbles: true }));
+      const drag = (target, from, to, options = {}) => {
+        press(target, from, options);
+        move({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, options);
+        move(to, options);
+        release(to);
+      };
+      const clickShape = (id, options = {}) => { press(nodeOf(id).firstChild, { x: 1, y: 1 }, options); release({ x: 1, y: 1 }); };
+      const handleOf = name => svgNode.querySelector(`#selectionLayer [data-handle="${name}"]`);
+      const handleCenter = name => {
+        const box = handleOf(name).getBoundingClientRect();
+        const svg = svgNode.getBoundingClientRect();
+        return {
+          x: (box.left + box.width / 2 - svg.left) * (state.canvasWidth / svg.width),
+          y: (box.top + box.height / 2 - svg.top) * (state.canvasHeight / svg.height)
+        };
+      };
+      const two = () => [rect('a', 100, 100, 80, 40), shape('ellipse', 'b', 220, 160, 60, 60), rect('c', 500, 300, 50, 50)];
+      const only = () => state.objects.find(obj => obj.type === 'group');
+
+      const L = (id, name, extra = {}) => ({ id, name, hidden: false, locked: false, ...extra });
+      // Знизу вгору: «Тло» (a, b), «Середина» (c), «Верх» (d, e). Активний — «Середина».
+      function loadLayers({ bg = {}, mid = {}, top = {}, active = 'mid', objects } = {}) {
+        closeModal();
+        const payload = projectIo.normalizeProject({
+          canvasWidth: 800, canvasHeight: 500, snapToGrid: false, guideMode: 'none',
+          layers: [L('bg', 'Тло', bg), L('mid', 'Середина', mid), L('top', 'Верх', top)],
+          activeLayerId: active,
+          objects: objects || [
+            rect('a', 20, 20, 100, 60, { layerId: 'bg' }), rect('b', 140, 20, 100, 60, { layerId: 'bg' }),
+            rect('c', 260, 120, 100, 60, { layerId: 'mid' }),
+            rect('d', 380, 220, 100, 60, { layerId: 'top' }), rect('e', 500, 300, 100, 60, { layerId: 'top' })
+          ]
+        });
+        if (!payload) throw new Error('fixture rejected');
+        editor.restoreProject(payload);
+        state.currentTool = 'select';
+        state.zoom = 1;
+        state.undoStack = [];
+        state.redoStack = [];
+        state.clipboard = null;
+        state.unsavedChanges = false;
+        ui.updateAll();
+      }
+      // Документ без налаштувань роботи: активний шар, інструмент, колір і товщина історії не потребують.
+      const documentJson = () => {
+        const { layers, objects, canvasWidth, canvasHeight, fileName } = editor.buildProjectPayload();
+        return JSON.stringify({ layers, objects, canvasWidth, canvasHeight, fileName });
+      };
+      const order = () => state.objects.map(obj => obj.id).join();
+      const layerIds = () => state.layers.map(layer => layer.id).join();
+      const layerNames = () => state.layers.map(layer => layer.name).join();
+      const layerIdOf = id => state.objects.find(obj => obj.id === id)?.layerId;
+      const select = (...ids) => {
+        key('Escape', 'Escape');
+        ids.forEach((id, index) => clickShape(id, { shiftKey: index > 0 }));
+      };
+      const layerControl = (id, action) => doc.querySelector(`#objectsList .layer-row[data-layer-id="${id}"] [data-layer-action="${action}"]`);
+      const objectControl = (id, action) => doc.querySelector(`#objectsList .object-row[data-object-id="${id}"] [data-object-action="${action}"]`);
+      const layerButton = action => doc.querySelector(`.layer-actions [data-action="layer-${action}"]`);
+      const modalTitle = () => doc.getElementById('modalTitle').textContent;
+      const modalText = () => doc.getElementById('modalText').textContent;
+      const sorted = () => {
+        const ranks = state.objects.map(obj => state.layers.findIndex(layer => layer.id === obj.layerId));
+        return ranks.every((rank, index) => rank >= 0 && (!index || rank >= ranks[index - 1]));
+      };
+      // Команда змінює документ, рівно один Undo повертає попередній стан, Redo — новий.
+      async function oneStep(command) {
+        const before = documentJson();
+        await command();
+        await wait(20);
+        const after = documentJson();
+        const steps = state.undoStack.length;
+        const dirty = state.unsavedChanges;
+        undo();
+        const undone = documentJson() === before;
+        redo();
+        const redone = documentJson() === after;
+        return (after !== before && steps === 1 && dirty && undone && redone && sorted())
+          || { changed: after !== before, steps, dirty, undone, redone, sorted: sorted() };
+      }
+      // Команда не змінює нічого: ні документ, ні історію.
+      async function noChange(command) {
+        const before = documentJson();
+        await command();
+        await wait(10);
+        return (documentJson() === before && state.undoStack.length === 0 && !state.unsavedChanges)
+          || { order: order(), steps: state.undoStack.length, dirty: state.unsavedChanges };
+      }
+
+      doc.getElementById('objectsToggleBtn').click();
+
+      // --- 1. Шари: додати, назвати, видалити, пересунути, вибрати ---
+      await check('a new drawing has one layer and objects land in it', () => {
+        load(two());
+        return (state.layers.length === 1 && state.layers[0].name === 'Шар 1' && state.objects.every(obj => obj.layerId === state.layers[0].id)
+          && layerButton('delete').disabled && layerButton('up').disabled && layerButton('down').disabled) || state.layers;
+      });
+      await check('add layer: named, above the active one, active, one undo step', async () => {
+        loadLayers();
+        const step = await oneStep(() => layerButton('add').click());
+        return (step === true && state.layers.length === 4 && state.layers[2].name === 'Шар 4' && state.activeLayerId === state.layers[2].id) || [step, state.layers];
+      });
+      await check('add layer from the Insert menu opens the panel', () => {
+        loadLayers();
+        doc.getElementById('objectsToggleBtn').click();
+        const closed = doc.getElementById('objectsPanel').hidden;
+        menu('layer-add');
+        return closed && !doc.getElementById('objectsPanel').hidden && state.layers.length === 4;
+      });
+      await check('layer limit stops with an explanation and the file still opens', () => {
+        loadLayers();
+        for (let index = 0; index < LIMITS.MAX_LAYERS + 3; index += 1) menu('layer-add');
+        const explained = modalOpen();
+        closeModal();
+        return (explained && state.layers.length === LIMITS.MAX_LAYERS && layerButton('add').disabled
+          && !!projectIo.normalizeProject(editor.buildProjectPayload())) || state.layers.length;
+      });
+      await check('rename layer: one undo step, empty and same names change nothing', async () => {
+        const rename = async value => {
+          layerButton('rename').click();
+          doc.getElementById('modalInput').value = value;
+          doc.getElementById('modalConfirm').click();
+          await wait(20);
+        };
+        loadLayers();
+        const empty = await noChange(() => rename('   '));
+        const same = await noChange(() => rename('Середина'));
+        const step = await oneStep(() => rename('<b>Дерева</b>'));
+        const label = layerControl('mid', 'select').querySelector('span');
+        return (empty === true && same === true && step === true && layerNames() === 'Тло,<b>Дерева</b>,Верх'
+          && label.textContent === '<b>Дерева</b>' && !label.children.length) || [empty, same, step, layerNames()];
+      });
+      await check('deleting a non-empty layer asks first; cancel keeps everything', async () => {
+        loadLayers({ active: 'top' });
+        const kept = await noChange(async () => {
+          layerButton('delete').click();
+          if (!modalTitle().includes('Видалити шар') || !modalText().includes('«Верх»') || !modalText().includes('2')) throw new Error(modalText());
+          doc.getElementById('modalCancel').click();
+        });
+        const step = await oneStep(async () => {
+          layerButton('delete').click();
+          doc.getElementById('modalConfirm').click();
+          await wait(20);
+        });
+        return (kept === true && step === true && order() === 'a,b,c' && layerIds() === 'bg,mid' && state.activeLayerId === 'mid') || [kept, step, order()];
+      });
+      await check('an empty layer is deleted without a question; deleting the lowest activates the next', async () => {
+        loadLayers({ active: 'bg', objects: [rect('c', 0, 0, 50, 50, { layerId: 'mid' })] });
+        const step = await oneStep(async () => { layerButton('delete').click(); await wait(10); if (modalOpen()) throw new Error('asked'); });
+        return (step === true && layerIds() === 'mid,top' && state.activeLayerId === 'mid') || [step, layerIds()];
+      });
+      await check('the last layer cannot be deleted', async () => {
+        load(two());
+        return noChange(() => layerButton('delete').click());
+      });
+      await check('a locked layer cannot be deleted', async () => {
+        loadLayers({ mid: { locked: true } });
+        return layerButton('delete').disabled && noChange(() => layerButton('delete').click());
+      });
+      await check('layer order moves all its objects in the drawing and the export', async () => {
+        loadLayers({ active: 'bg' });
+        const step = await oneStep(() => layerButton('up').click());
+        const drawn = Array.from(svgNode.querySelectorAll('#contentLayer > [data-id]')).map(node => node.dataset.id).join();
+        const once = order();
+        layerButton('up').click();
+        return (step === true && once === 'c,a,b,d,e' && drawn === once && order() === 'c,d,e,a,b' && layerButton('up').disabled) || [step, once, order()];
+      });
+      await check('a disabled layer button hands keyboard focus to the layer row', () => {
+        loadLayers();
+        layerButton('up').focus();
+        layerButton('up').click();
+        return doc.activeElement === layerControl('mid', 'select') || doc.activeElement?.outerHTML;
+      });
+      await check('choosing the active layer keeps history and the drawing', async () => {
+        loadLayers();
+        layerControl('top', 'select').focus();
+        const same = await noChange(() => layerControl('top', 'select').click());
+        return (same === true && state.activeLayerId === 'top' && layerControl('top', 'select').getAttribute('aria-pressed') === 'true'
+          && layerControl('mid', 'select').getAttribute('aria-pressed') === 'false' && doc.activeElement === layerControl('top', 'select')) || same;
+      });
+
+      // --- Нові об'єкти йдуть в активний шар ---
+      await check('a drawn shape goes to the top of the active layer, also while drawing', async () => {
+        loadLayers();
+        doc.querySelector('.rail-tool[data-tool-group="shape"]').click();
+        let during = '';
+        const step = await oneStep(() => {
+          press(svgNode, { x: 600, y: 50 });
+          move({ x: 700, y: 120 });
+          during = Array.from(svgNode.querySelectorAll('#contentLayer > [data-id]')).map(node => node.dataset.id.split('_')[0]).join();
+          release({ x: 700, y: 120 });
+        });
+        return (step === true && during === 'a,b,c,rect,d,e' && state.objects[3].layerId === 'mid' && state.objects.length === 6) || [step, during, state.objects];
+      });
+      await check('new text goes to the active layer', async () => {
+        loadLayers({ active: 'bg' });
+        doc.querySelector('.rail-tool[data-tool="text"]').click();
+        const step = await oneStep(async () => {
+          press(svgNode, { x: 600, y: 50 });
+          await wait(20);
+          doc.getElementById('modalConfirm').click();
+        });
+        return (step === true && state.objects[2].type === 'text' && state.objects[2].layerId === 'bg') || [step, state.objects];
+      });
+      await check('duplicate and paste go to the active layer as one step', async () => {
+        loadLayers();
+        select('a', 'd');
+        const duplicated = await oneStep(() => key('KeyD', 'd', { ctrlKey: true }));
+        const first = state.objects.map(obj => obj.layerId).join();
+        loadLayers();
+        select('e');
+        key('KeyC', 'c', { ctrlKey: true });
+        layerControl('bg', 'select').click();
+        const pasted = await oneStep(() => key('KeyV', 'v', { ctrlKey: true }));
+        return (duplicated === true && first === 'bg,bg,mid,mid,mid,top,top' && pasted === true
+          && state.objects.map(obj => obj.layerId).join() === 'bg,bg,bg,mid,top,top') || [duplicated, first, pasted];
+      });
+      await check('selected objects move to another layer from the panel list', async () => {
+        loadLayers();
+        select('a', 'd');
+        const list = doc.getElementById('moveToLayerSelect');
+        const mixed = list.selectedIndex === -1;
+        const step = await oneStep(() => {
+          list.value = 'mid';
+          list.dispatchEvent(new win.Event('change', { bubbles: true }));
+        });
+        return (mixed && step === true && order() === 'b,c,a,d,e' && layerIdOf('a') === 'mid' && layerIdOf('d') === 'mid') || [mixed, step, order()];
+      });
+      await check('Format menu moves the selection to the active layer; without selection it explains', async () => {
+        loadLayers();
+        select('b');
+        const step = await oneStep(() => menu('move-to-active-layer'));
+        const placed = order() === 'a,c,b,d,e' && layerIdOf('b') === 'mid';
+        loadLayers();
+        const explained = await noChange(() => { menu('move-to-active-layer'); if (!modalOpen()) throw new Error('silent'); });
+        closeModal();
+        return (step === true && placed && explained === true) || [step, placed, explained];
+      });
+
+      // --- 2. Видимість і блокування ---
+      await check('hiding a layer: not drawn, not exported, deselected, one undo step', async () => {
+        loadLayers();
+        select('d');
+        const step = await oneStep(() => layerControl('top', 'toggle-hidden').click());
+        const markup = editor.exportSvgMarkup();
+        return (step === true && !nodeOf('d') && !nodeOf('e') && !!nodeOf('c') && state.selectedIds.length === 0
+          && !markup.includes('x="380"') && markup.includes('x="260"')
+          && layerControl('top', 'toggle-hidden').getAttribute('aria-pressed') === 'false') || step;
+      });
+      await check('locking a layer: drawn, exported, deselected, one undo step', async () => {
+        loadLayers();
+        select('d');
+        const step = await oneStep(() => layerControl('top', 'toggle-lock').click());
+        return (step === true && nodeOf('d').getAttribute('pointer-events') === 'none' && editor.exportSvgMarkup().includes('x="380"')
+          && state.selectedIds.length === 0 && layerControl('top', 'toggle-lock').getAttribute('aria-pressed') === 'true') || step;
+      });
+      for (const flag of ['locked', 'hidden']) {
+        await check(`Select all, marquee and grouping skip a ${flag} layer`, () => {
+          loadLayers({ top: { [flag]: true } });
+          key('KeyA', 'a', { ctrlKey: true });
+          const all = state.selectedIds.join();
+          key('Escape', 'Escape');
+          drag(svgNode, { x: 1, y: 1 }, { x: 799, y: 499 });
+          const framed = state.selectedIds.join();
+          ctrlG();
+          return (all === 'a,b,c' && framed === 'a,b,c' && order().endsWith(',d,e') && only().objects.length === 3) || [all, framed, order()];
+        });
+        await check(`no command changes objects of a ${flag} layer, even with a forced selection`, async () => {
+          const commands = ['delete-selected', 'bring-front', 'send-back', 'rotate-left', 'rotate-right', 'align-left', 'align-center',
+            'align-right', 'align-top', 'align-middle', 'align-bottom', 'duplicate', 'edit-text', 'group-objects', 'ungroup-objects', 'move-to-active-layer'];
+          const failures = [];
+          const attempt = async (name, run) => {
+            loadLayers({ top: { [flag]: true } });
+            state.selectedIds = ['d', 'e'];
+            const outcome = await noChange(run);
+            closeModal();
+            if (outcome !== true) failures.push([name, outcome]);
+          };
+          for (const action of commands) await attempt(action, () => menu(action));
+          const context = action => doc.querySelector(`#canvasContextMenu [data-context-action="${action}"]`);
+          await attempt('context object-down', () => context('object-down').click());
+          await attempt('context object-up', () => context('object-up').click());
+          await attempt('context cut', () => context('cut').click());
+          await attempt('Delete', () => key('Delete', 'Delete'));
+          await attempt('Backspace', () => key('Backspace', 'Backspace'));
+          await attempt('Ctrl+D', () => key('KeyD', 'd', { ctrlKey: true }));
+          await attempt('Ctrl+G', () => ctrlG());
+          await attempt('color', () => doc.querySelector('.color-swatch[data-hex="#ef4444"]').click());
+          await attempt('no fill', () => doc.getElementById('noFillBtn').click());
+          for (const id of ['strokeWidthSlider', 'opacitySlider', 'fontSizeSlider']) {
+            await attempt(id, () => { const slider = doc.getElementById(id); slider.value = '18'; slider.dispatchEvent(new win.Event('input', { bubbles: true })); });
+          }
+          await attempt('copy and paste', () => { key('KeyC', 'c', { ctrlKey: true }); key('KeyV', 'v', { ctrlKey: true }); });
+          await attempt('move select', () => { const list = doc.getElementById('moveToLayerSelect'); list.value = 'bg'; list.dispatchEvent(new win.Event('change', { bubbles: true })); });
+          await attempt('object rename', () => { doc.querySelector('.objects-actions [data-action="object-rename"]').click(); if (modalOpen()) throw new Error('renaming opened'); });
+          return !failures.length || failures;
+        });
+        await check(`a ${flag} active layer refuses drawing, text, paste and duplicate with an explanation`, async () => {
+          const outcomes = [];
+          const attempt = async (name, run) => {
+            loadLayers({ mid: { [flag]: true } });
+            const outcome = await noChange(async () => {
+              await run();
+              if (!modalOpen() || !modalTitle().startsWith('Шар ')) throw new Error(`${name}: no explanation`);
+            });
+            closeModal();
+            if (outcome !== true || state.interaction) outcomes.push([name, outcome]);
+          };
+          for (const tool of ['pen', 'text']) {
+            await attempt(tool, () => {
+              doc.querySelector(`.rail-tool[data-tool="${tool}"]`).click();
+              press(svgNode, { x: 600, y: 50 });
+              move({ x: 700, y: 120 });
+              release({ x: 700, y: 120 });
+            });
+          }
+          await attempt('duplicate', () => { select('a'); key('KeyD', 'd', { ctrlKey: true }); });
+          await attempt('paste', () => { select('a'); key('KeyC', 'c', { ctrlKey: true }); key('KeyV', 'v', { ctrlKey: true }); });
+          await attempt('import', () => menu('import-svg'));
+          await attempt('move to active', () => { select('a'); menu('move-to-active-layer'); });
+          return !outcomes.length || outcomes;
+        });
+        await check(`objects cannot be moved into a ${flag} layer and its rows are disabled`, async () => {
+          loadLayers({ top: { [flag]: true } });
+          select('a');
+          const list = doc.getElementById('moveToLayerSelect');
+          const option = Array.from(list.options).find(item => item.value === 'top');
+          const kept = await noChange(() => { list.value = 'top'; list.dispatchEvent(new win.Event('change', { bubbles: true })); });
+          return (option.disabled && kept === true && list.value === 'bg'
+            && ['select', 'toggle-hidden', 'toggle-lock'].every(action => objectControl('d', action).disabled && !objectControl('a', action).disabled)) || [option.disabled, kept, list.value];
+        });
+      }
+      await check('a click over a locked layer reaches the shape under it', () => {
+        loadLayers({ top: { locked: true }, objects: [rect('a', 100, 100, 200, 100, { layerId: 'bg' }), rect('d', 100, 100, 200, 100, { layerId: 'top' })] });
+        const { clientX, clientY } = at({ x: 200, y: 150 });
+        const hit = doc.elementFromPoint(clientX, clientY)?.closest('.vector-object')?.dataset.id;
+        press(nodeOf('d').firstChild, { x: 200, y: 150 });
+        move({ x: 260, y: 200 });
+        release({ x: 260, y: 200 });
+        return (hit === 'a' && state.objects[1].x === 100 && !state.undoStack.length) || [hit, state.objects];
+      });
+      await check('aligning with a locked layer present moves only the open objects', async () => {
+        loadLayers({ top: { locked: true } });
+        key('KeyA', 'a', { ctrlKey: true });
+        const before = JSON.stringify(state.objects.slice(3));
+        const step = await oneStep(() => menu('align-left'));
+        return (step === true && JSON.stringify(state.objects.slice(3)) === before && state.objects[2].x === 20) || [step, state.objects];
+      });
+      await check('a single locked object cannot be moved to another layer', async () => {
+        loadLayers();
+        objectControl('a', 'toggle-lock').click();
+        state.undoStack = [];
+        state.unsavedChanges = false;
+        objectControl('a', 'select').click();
+        return (doc.getElementById('moveToLayerSelect').disabled && await noChange(() => menu('move-to-active-layer'))) || state.selectedIds;
+      });
+
+      // --- 3. Порядок у межах шару й групи ---
+      await check('front, back, up and down stay inside the layer', async () => {
+        loadLayers();
+        select('a');
+        const front = await oneStep(() => menu('bring-front'));
+        const afterFront = order();
+        loadLayers();
+        select('b', 'e');
+        const back = await oneStep(() => menu('send-back'));
+        const afterBack = order();
+        loadLayers();
+        select('b');
+        const top = await noChange(() => doc.querySelector('#canvasContextMenu [data-context-action="object-up"]').click());
+        const disabled = doc.querySelector('.objects-actions [data-action="object-up"]').disabled;
+        const down = await oneStep(() => doc.querySelector('.objects-actions [data-action="object-down"]').click());
+        return (front === true && afterFront === 'b,a,c,d,e' && back === true && afterBack === 'b,a,c,e,d'
+          && top === true && disabled && down === true && order() === 'b,a,c,d,e') || [front, afterFront, back, afterBack, top, disabled, down, order()];
+      });
+      await check('grouping across layers puts the group into the layer of its topmost member', async () => {
+        loadLayers();
+        select('a', 'c');
+        const step = await oneStep(() => ctrlG());
+        const g = only();
+        return (step === true && state.objects[1] === g && g.layerId === 'mid' && order() === `b,${g.id},d,e`
+          && g.objects.every(member => !('layerId' in member))) || [step, state.objects];
+      });
+      await check('ungrouping returns members to the layer of the group', async () => {
+        loadLayers({ objects: [rect('a', 0, 0, 50, 50, { layerId: 'bg' }), group('g', [rect('x', 80, 80, 50, 50), rect('y', 160, 80, 50, 50)], { layerId: 'mid' }), rect('d', 300, 300, 50, 50, { layerId: 'top' })] });
+        clickShape('g');
+        const step = await oneStep(() => ctrlShiftG());
+        return (step === true && order() === 'a,x,y,d' && layerIdOf('x') === 'mid' && layerIdOf('y') === 'mid') || [step, state.objects];
+      });
+      await check('a group moves to another layer, hides and locks as a whole', async () => {
+        loadLayers({ objects: [group('g', [rect('x', 80, 80, 50, 50), rect('y', 160, 80, 50, 50)], { layerId: 'bg' }), rect('c', 300, 300, 50, 50, { layerId: 'mid' })] });
+        clickShape('g');
+        const step = await oneStep(() => menu('move-to-active-layer'));
+        const placed = order() === 'c,g' && layerIdOf('g') === 'mid';
+        layerControl('mid', 'toggle-hidden').click();
+        return (step === true && placed && !svgNode.querySelector('#contentLayer').children.length && !editor.exportSvgMarkup().includes('data-vector-group')) || [step, placed];
+      });
+
+      // --- 4. Файл, чернетка, старі файли, SVG ---
+      await check('project file and draft keep layers, order, flags and the active layer', async () => {
+        loadLayers({ bg: { locked: true }, top: { hidden: true } });
+        const saved = JSON.stringify(editor.buildProjectPayload());
+        const reopened = projectIo.parseProjectText(saved);
+        await vectorStorage.saveDraft(editor.buildProjectPayload());
+        const draft = projectIo.normalizeProject(await vectorStorage.loadDraft());
+        editor.restoreProject(reopened.payload);
+        return (reopened.payload.version === 4 && JSON.stringify(editor.buildProjectPayload()) === saved && JSON.stringify(draft) === saved
+          && state.activeLayerId === 'mid') || [reopened.reason, saved, JSON.stringify(draft)];
+      });
+      await check('files of versions 1–3 open as one open layer with the same look', () => {
+        const results = [undefined, 1, 2, 3].map(version => {
+          const old = { format: projectIo.PROJECT_FORMAT, version, canvasWidth: 800, canvasHeight: 500, objects: [...two(), group('g', [rect('x', 80, 80, 50, 50), rect('y', 160, 80, 50, 50)])] };
+          if (version === undefined) { delete old.format; delete old.version; }
+          const payload = projectIo.normalizeProject(old);
+          editor.restoreProject(payload);
+          const drawn = Array.from(svgNode.querySelectorAll('#contentLayer > [data-id]')).map(node => node.dataset.id).join();
+          return payload.layers.length === 1 && !payload.layers[0].hidden && !payload.layers[0].locked && drawn === 'a,b,c,g'
+            && payload.objects.every(obj => obj.layerId === payload.layers[0].id);
+        });
+        return results.every(Boolean) || results;
+      });
+      await check('untrusted layers are sanitized, sorted and limited', () => {
+        const objects = [rect('t', 0, 0, 20, 20, { layerId: 'two' }), rect('lost', 0, 0, 20, 20, { layerId: 'nope' }), rect('proto', 0, 0, 20, 20, { layerId: '__proto__' }), rect('o', 0, 0, 20, 20, { layerId: 'one' })];
+        const payload = projectIo.normalizeProject({ objects, activeLayerId: { evil: 1 }, layers: [
+          { id: 'one', name: '  <img src=x>' + String.fromCharCode(0), hidden: 'yes', locked: 1, evil: true }, null, 7,
+          { id: 'two', name: 'x'.repeat(500), hidden: true }, { id: 'two' }, { id: 'bad id"' }
+        ] });
+        const [one, second, third, fourth] = payload.layers;
+        return (payload.layers.length === 4 && one.name === '<img src=x>' && !one.hidden && !one.locked && !('evil' in one)
+          && second.hidden && second.name.length === LIMITS.MAX_OBJECT_NAME_LENGTH && third.id !== 'two' && third.name === 'Шар 3' && /^[\w-]+$/.test(fourth.id)
+          && payload.objects.map(obj => obj.id).join() === 'lost,proto,o,t' && payload.activeLayerId === fourth.id
+          && projectIo.normalizeProject({ objects: [], layers: 'ні' }) === null
+          && projectIo.normalizeProject({ objects: [], layers: new Array(LIMITS.MAX_LAYERS + 1).fill({}) }) === null
+          && projectIo.normalizeProject({ objects: [], layers: [] }).layers.length === 1) || payload;
+      });
+      await check('New drawing starts with one layer again', async () => {
+        loadLayers();
+        menu('new-project');
+        await wait(30);
+        closeModal();
+        await wait(30);
+        return (state.layers.length === 1 && state.activeLayerId === state.layers[0].id && !state.objects.length) || state.layers;
+      });
+      await check('SVG export keeps the drawing order across layers and re-imports into the active layer', () => {
+        loadLayers({ active: 'mid' });
+        const xs = markup => Array.from(new win.DOMParser().parseFromString(markup, 'image/svg+xml').querySelectorAll('rect[x]')).map(node => node.getAttribute('x')).join();
+        const markup = editor.exportSvgMarkup();
+        const parsed = svgImport.parseSvgText(markup, { fileName: 'звіт', basePayload: editor.buildProjectPayload() });
+        const { objects, layers } = parsed.payload;
+        return (xs(markup) === '20,140,260,380,500' && parsed.report.objects === 5 && layers.length === 3
+          && objects.map(obj => obj.layerId).join() === 'bg,bg,mid,mid,mid,mid,mid,top,top'
+          && objects[2].x === 20 && objects[6].x === 500 && parsed.payload.fileName === state.fileName) || [xs(markup), parsed];
+      });
+      await check('importing a file replaces only the active layer as one undo step and says so', async () => {
+        loadLayers({ active: 'mid' });
+        state.fileName = 'робота';
+        const text = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="200"><circle cx="50" cy="50" r="20"/><rect x="5" y="5" width="30" height="30"/></svg>';
+        let message = '';
+        const step = await oneStep(async () => {
+          const transfer = new win.DataTransfer();
+          transfer.items.add(new win.File([text], 'сонце.svg', { type: 'image/svg+xml' }));
+          const input = doc.getElementById('svgFileInput');
+          input.files = transfer.files;
+          input.dispatchEvent(new win.Event('change', { bubbles: true }));
+          await waitFor(modalOpen, 'import confirmation');
+          message = modalText();
+          doc.getElementById('modalConfirm').click();
+          await wait(50);
+        });
+        return (step === true && message.includes('«Середина»') && message.includes('Об’єктів: 2.') && state.objects.map(obj => obj.layerId).join() === 'bg,bg,mid,mid,top,top'
+          && state.canvasWidth === 1000 && state.canvasHeight === 500 && state.fileName === 'робота') || [step, message, state.objects.length, state.canvasWidth, state.canvasHeight];
+      });
+      await check('import that would exceed the object limit together with other layers is refused', () => {
+        loadLayers({ objects: Array.from({ length: LIMITS.MAX_OBJECTS - 1 }, (_, index) => rect(`o${index}`, 0, 0, 20, 20, { layerId: 'bg' })) });
+        const parsed = svgImport.parseSvgText('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="9" height="9"/><rect width="8" height="8"/></svg>', { basePayload: editor.buildProjectPayload() });
+        return (!parsed.ok && parsed.reason === 'too-complex') || parsed.reason;
+      });
+
+      // --- 5–6. Панель ---
+      await check('panel lists layers and objects from front to back; a collapsed layer hides its rows', () => {
+        loadLayers();
+        const rows = () => Array.from(doc.querySelectorAll('#objectsList > li')).map(row => row.dataset.layerId || row.dataset.objectId).join();
+        const open = rows();
+        layerControl('top', 'expand').focus();
+        layerControl('top', 'expand').click();
+        const collapsed = rows();
+        const focused = doc.activeElement === layerControl('top', 'expand') && doc.activeElement.getAttribute('aria-expanded') === 'false';
+        layerControl('top', 'expand').click();
+        return (open === 'top,e,d,mid,c,bg,b,a' && collapsed === 'top,mid,c,bg,b,a' && focused && rows() === open && !state.undoStack.length) || [open, collapsed, focused];
+      });
+      await check('no text claims that the panel is not layers', () =>
+        !/не шари/i.test(doc.documentElement.outerHTML) && doc.querySelector('#objectsToggleBtn span').textContent === 'Шари');
+      await check('object actions appear only with a selection', () => {
+        loadLayers();
+        const section = doc.getElementById('objectActionsSection');
+        const before = section.hidden;
+        select('c');
+        return before && !section.hidden;
+      });
+      await check('every control works at 375 px: big enough, inside the screen, rows do not overflow', async () => {
+        frame.style.width = '375px';
+        frame.style.height = '667px';
+        await wait(400);
+        loadLayers({ top: { locked: true } });
+        ui.setPanelMode('properties');
+        ui.applyPanelState(true, { persist: false });
+        // Кнопки смуги справді видно: на вузькому екрані вони не ховаються в другий ряд.
+        const reachable = ['objectsToggleBtn', 'panelToggleBtn'].filter(id => {
+          const box = doc.getElementById(id).getBoundingClientRect();
+          return doc.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('button')?.id === id;
+        });
+        doc.getElementById('objectsToggleBtn').click();
+        select('c');
+        await wait(100);
+        const panel = doc.getElementById('propertiesPanel');
+        const controls = Array.from(panel.querySelectorAll('.layer-actions button, .layer-row button, .object-row button, .objects-actions button, #moveToLayerSelect'))
+          .map(node => ({ node, box: node.getBoundingClientRect() }));
+        const small = controls.filter(({ box }) => box.width < 40 || box.height < 40).map(({ node }) => node.outerHTML.slice(0, 120));
+        const outside = controls.filter(({ box }) => box.left < 0 || box.right > 375).length;
+        const list = doc.getElementById('objectsList');
+        const outcome = { small, outside, count: controls.length, list: list.clientHeight, reachable, sideways: panel.scrollWidth - panel.clientWidth };
+        layerControl('bg', 'toggle-hidden').click();
+        const works = state.layers[0].hidden;
+        frame.style.width = '1366px';
+        frame.style.height = '768px';
+        await wait(300);
+        return (reachable.length === 2 && !small.length && !outside && controls.length > 20 && list.clientHeight >= 80 && outcome.sideways <= 0 && works) || outcome;
+      });
+
+      await vectorStorage.clearDraft();
+      result.className = failed.length ? 'fail' : 'pass';
+      result.textContent = [...failed, ...passed].join('\n') + `\n\n${failed.length ? 'FAILED' : 'PASSED'} ${passed.length}/${passed.length + failed.length}`;
+      document.body.dataset.vectorLayers = failed.length ? 'failed' : 'passed';
+    }
+
+    run().catch(error => {
+      result.className = 'fail';
+      result.textContent = String(error && error.stack || error);
+      document.body.dataset.vectorLayers = 'failed';
+    });
+  </script>
+</body>
+</html>

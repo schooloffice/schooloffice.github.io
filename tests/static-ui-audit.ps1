@@ -961,7 +961,7 @@ if (Test-Path $vectorEditorPath) {
   $vectorEditor = Get-Content -Raw -Encoding UTF8 $vectorEditorPath
   # PNG і друк мають відповідати перевіреному SVG: приховані об'єкти не експортуються.
   Assert-True ($vectorEditor -match 'async exportPngBlob\(\)\s*\{\s*const svgMarkup = this\.exportSvgMarkup\(\)') 'vector/js/editor.js: PNG export must render the same SVG markup as SVG export'
-  Assert-True ($vectorEditor -match 'exportSvgNode\(\)[\s\S]*?\.filter\(\(obj\) => !obj\.hidden\)') 'vector/js/editor.js: SVG export must skip hidden objects'
+  Assert-True ($vectorEditor -match 'exportSvgNode\(\)[\s\S]*?\.filter\(\(obj\) => !this\.isHidden\(obj\)\)') 'vector/js/editor.js: SVG export must skip hidden objects'
 }
 
 $vectorAppPath = Join-Path $Root 'vector/js/app.js'
@@ -1033,6 +1033,7 @@ Assert-True ($vectorApp -match 'pushUndo\(\);\s*restorePayload\(parsed\.payload\
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'sw.js')) -match "'\./vector/js/svg-import\.js'") 'sw.js: svg-import.js must be cached for offline use'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-svg-import-behavior\.html') 'tests/run-browser-smoke.ps1: Vector SVG import smoke page must run'
 Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-grouping-behavior\.html') 'tests/run-browser-smoke.ps1: Vector grouping smoke page must run'
+Assert-True ((Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'tests/run-browser-smoke.ps1')) -match 'vector-layers-behavior\.html') 'tests/run-browser-smoke.ps1: Vector layers smoke page must run'
 # Скорочення звіряють клавішу через спільний помічник, інакше не працюють в українській розкладці.
 foreach ($shortcutFile in @('text/js/app.js', 'tables/js/app.js', 'slides/js/app.js', 'paint/js/app.js', 'vector/js/app.js', 'flowcharts/js/keyboard-shortcuts.js')) {
   $shortcutSource = Get-Content -Raw -Encoding UTF8 (Join-Path $Root $shortcutFile)
