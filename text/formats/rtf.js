@@ -108,11 +108,34 @@ const ArtRtf = (() => {
   const HEADING_HALF_POINTS = [0, 56, 43, 35, 29];
   // Розмір, який має текст RTF без \fsN.
   const RTF_HALF_POINTS = 24;
+  // Інтервали, які блок має на аркуші без власних стилів (style.css), у twips і 240-х частках рядка.
+  // Експорт пише їх завжди, бо Word без них показав би абзаци впритул; читач нашого файлу
+  // (позначка GENERATOR) не перетворює ці самі значення на стилі.
+  const BLOCK_SPACING = {
+    p: { before: 0, after: 112, line: 355 },
+    h1: { before: 336, after: 168, line: 250 },
+    h2: { before: 217, after: 108, line: 261 },
+    h3: { before: 140, after: 70, line: 271 },
+    h4: { before: 103, after: 59, line: 355 },
+    blockquote: { before: 112, after: 112, line: 355 },
+    li: { before: 0, after: 42, line: 355 }
+  };
+  // Відступ, яким Word показує цитату; відступ від учня додається до нього.
+  const QUOTE_INDENT = 720;
+  const GENERATOR = '{\\*\\generator PLUS Text 2;}';
+  // Слова з числом → ключ стану й допустимі межі (відступи — до 10 см, інтервали — до 144 пт).
+  const SPACING_WORDS = {
+    li: ['left', 0, 5670 + QUOTE_INDENT], ri: ['right', 0, 5670], fi: ['first', -5670, 5670],
+    sb: ['before', 0, 2880], sa: ['after', 0, 2880], sl: ['line', -31680, 31680]
+  };
   const MAX_GROUP_DEPTH = 1000;
   const MAX_IMPORTED_NODES = 50_000;
   // Абзац і символи без власного оформлення (\pard і \plain).
-  const PLAIN_PARAGRAPH = { align: '', style: 0, outline: 9 };
-  const PLAIN_TEXT = { b: false, i: false, u: false, s: false, hidden: false, font: null, size: RTF_HALF_POINTS, color: 0, highlight: 0, shading: 0 };
+  const PLAIN_PARAGRAPH = {
+    align: '', style: 0, outline: 9, list: 0, level: 0,
+    left: null, right: null, first: null, before: null, after: null, line: null, multiple: false, autoBefore: false, autoAfter: false
+  };
+  const PLAIN_TEXT = { position: '', b: false, i: false, u: false, s: false, hidden: false, font: null, size: RTF_HALF_POINTS, color: 0, highlight: 0, shading: 0 };
 
   // Файли, збережені до переносу оформлення, оголошували основним шрифтом Arial (у редакторі це
   // Times New Roman), а заголовок позначали лише розміром. Дописуємо те, що вони мали на увазі.
@@ -211,6 +234,43 @@ const ArtRtf = (() => {
     return styles;
   }
 
+  // Групи {\слово …} усередині source, зокрема {\*\слово …}.
+  function _groups(source, word) {
+    const pattern = new RegExp(`\\{\\s*(?:\\\\\\*\\s*)?\\\\${word}(?![a-zA-Z])`, 'g');
+    const found = [];
+    let match;
+    while ((match = pattern.exec(source))) {
+      const end = _groupEnd(source, match.index);
+      found.push(source.slice(match.index, end));
+      pattern.lastIndex = end;
+    }
+    return found;
+  }
+
+  // Номер списку (\lsN) → вид кожного рівня: \levelnfc23 — маркер, 255 — без номера, решта — номери.
+  function _readLists(source) {
+    const levels = new Map();
+    _groups(_groups(source, 'listtable')[0] || '', 'list').forEach(list => {
+      levels.set(/\\listid(-?\d+)/.exec(list)?.[1], _groups(list, 'listlevel').map(level => {
+        const kind = /\\levelnfcn?(\d+)/.exec(level)?.[1];
+        return kind === '23' ? 'ul' : kind === '255' ? '' : 'ol';
+      }));
+    });
+    const lists = new Map();
+    _groups(_groups(source, 'listoverridetable')[0] || '', 'listoverride').forEach(item => {
+      const kinds = levels.get(/\\listid(-?\d+)/.exec(item)?.[1]);
+      if (kinds) lists.set(Number(/\\ls(\d+)/.exec(item)?.[1]), kinds);
+    });
+    return lists;
+  }
+
+  // Адреса поля HYPERLINK. Закладки (\l) та інші поля лишаються звичайним текстом.
+  function _fieldLink(group) {
+    const address = /HYPERLINK\s+"([^"]+)"/.exec(_groups(group, 'fldinst')[0] || '')?.[1] || '';
+    const link = address.replace(/\\u(-?\d+) ?\??/g, (_, code) => _unicodeChar(code)).replace(/\\([\\{}])/g, '$1');
+    return /^(?:https?:|mailto:)/i.test(link) ? link : '';
+  }
+
   // Читаємо RTF послідовно: оформлення діє до кінця своєї групи, тож стан зберігаємо в стеку.
   // Текст будь-якої іншої групи ({\b слово}, {\f1\fs28 слово}) лишається в документі. Результат
   // складаємо вузлами DOM: знаки <, > і & у тексті файлу ніколи не стають розміткою.
@@ -218,7 +278,11 @@ const ArtRtf = (() => {
     const fonts = _readFonts(source);
     const colors = _readColors(source);
     const styles = _readStyles(source);
+    const lists = _readLists(source);
     const codePage = /\\ansicpg(\d+)/.exec(source)?.[1];
+    const own = source.includes(GENERATOR);
+    // Старі наші файли мали власні типові інтервали, яких на аркуші не було.
+    const ignoreSpacing = !own && source.includes(`\\widowctrl\\hyphauto\\f0\\fs${DEFAULT_HALF_POINTS}`);
     const defaultFont = Number(/\\deff(\d+)/.exec(source)?.[1] ?? -1);
     const template = document.createElement('template');
     const root = template.content;
@@ -229,6 +293,7 @@ const ArtRtf = (() => {
     let state = { ...PLAIN_PARAGRAPH, ...PLAIN_TEXT, fallback: 1 };
     let block = owner.createDocumentFragment();
     let nodes = 0;
+    let openLists = [];     // відкриті списки за рівнями: { list, kind, id }
     let wrappers = [];      // оформлення поточного стану; null — стан змінився, треба порахувати
     let openKey = null;     // оформлення відкритого фрагмента
     let inner = null;
@@ -245,6 +310,27 @@ const ArtRtf = (() => {
       return node;
     };
     const blockTag = () => styles.get(state.style) || (state.outline >= 0 && state.outline < 9 ? `h${Math.min(4, state.outline + 1)}` : 'p');
+    const blockCss = tag => {
+      const css = state.align ? [`text-align:${state.align}`] : [];
+      if (ignoreSpacing) return css.join(';');
+      const usual = own ? BLOCK_SPACING[tag] : {};
+      const points = twips => `${Number((twips / 20).toFixed(2))}pt`;
+      if (tag !== 'li') {
+        const left = Math.min(5670, Math.max(0, state.left - (own && tag === 'blockquote' ? QUOTE_INDENT : 0)));
+        [['margin-left', left], ['margin-right', state.right], ['text-indent', state.first]].forEach(([name, twips]) => {
+          const px = Math.round(twips / 15);
+          if (px) css.push(`${name}:${px}px`);
+        });
+      }
+      if (state.before !== null && !state.autoBefore && state.before !== usual.before) css.push(`margin-top:${points(state.before)}`);
+      if (state.after !== null && !state.autoAfter && state.after !== usual.after) css.push(`margin-bottom:${points(state.after)}`);
+      // \slmult1 — множник рядка, інакше висота в twips (від'ємна — точна); \sl0 — автоматична.
+      const line = Math.abs(state.line);
+      if (line && state.multiple) {
+        if (line !== usual.line) css.push(`line-height:${Number((Math.min(2400, Math.max(60, line)) / 240 * ArtDocxImport.SINGLE_LINE_HEIGHT).toFixed(3))}`);
+      } else if (line) css.push(`line-height:${points(Math.min(3168, Math.max(80, line)))}`);
+      return css.join(';');
+    };
     const textWrappers = () => {
       const heading = Number(/^h(\d)$/.exec(blockTag())?.[1] || 0);
       const css = [];
@@ -252,11 +338,13 @@ const ArtRtf = (() => {
       const background = colors[state.highlight] || colors[state.shading];
       if (font && font !== DEFAULT_FONT) css.push(`font-family:'${font}'`);
       if (state.size > 0 && state.size !== (HEADING_HALF_POINTS[heading] || DEFAULT_HALF_POINTS)) css.push(`font-size:${state.size / 2}pt`);
-      if (colors[state.color]) css.push(`color:${colors[state.color]}`);
+      // Синій колір і підкреслення посилання додає сам редактор.
+      if (colors[state.color] && !(state.link && /^#0(?:563c1|000ff)$/.test(colors[state.color]))) css.push(`color:${colors[state.color]}`);
       if (background) css.push(`background-color:${background}`);
       // Заголовок редактора жирний завжди.
-      const tags = ['b', 'i', 'u', 's'].filter(tag => state[tag] && !(tag === 'b' && heading)).map(tag => [tag]);
-      return css.length ? [...tags, ['span', css.join(';')]] : tags;
+      const tags = ['b', 'i', 'u', 's'].filter(tag => state[tag] && !(tag === 'b' && heading) && !(tag === 'u' && state.link)).map(tag => [tag]);
+      return [...(state.link ? [['a', '', state.link]] : []), ...tags, ...(css.length ? [['span', css.join(';')]] : []),
+        ...(state.position ? [['span', `vertical-align:${state.position};font-size:.7em`]] : [])];
     };
     const flush = () => {
       if (buffer) inner.appendChild(owner.createTextNode(buffer));
@@ -269,7 +357,14 @@ const ArtRtf = (() => {
       if (inner && key === openKey) return;
       flush();
       openKey = key;
-      inner = wrappers.reduce((parent, [tag, css]) => add(parent, tag, css), block);
+      // Сусідні фрагменти одного посилання лишаються одним посиланням.
+      const [first, ...rest] = wrappers;
+      const same = first?.[0] === 'a' && block.lastChild?.nodeName === 'A' && block.lastChild.getAttribute('href') === first[2] ? block.lastChild : null;
+      inner = (same ? rest : wrappers).reduce((parent, [tag, css, href]) => {
+        const node = add(parent, tag, css);
+        if (href) node.setAttribute('href', href);
+        return node;
+      }, same || block);
     };
     const addText = text => {
       if (!text || state.hidden) return;
@@ -282,12 +377,26 @@ const ArtRtf = (() => {
       inner = null;
       wrappers = null;
     };
+    // Список для пункту: рівень нижче лягає в останній пункт рівня над ним.
+    const listFor = kind => {
+      const depth = Math.min(state.level, openLists.length);
+      openLists = openLists.slice(0, depth + 1);
+      const current = openLists[depth];
+      if (current?.kind === kind && (depth || current.id === state.list)) return current.list;
+      openLists = openLists.slice(0, depth);
+      const list = add(depth ? openLists[depth - 1].list.lastElementChild : root, kind);
+      openLists.push({ list, kind, id: state.list });
+      return list;
+    };
     // Кінець абзацу. Порожній лишається порожнім рядком, крім половини біля розриву сторінки.
     const endParagraph = (keepEmpty = true) => {
       closeInline();
       const empty = !block.childNodes.length;
       if (!empty || (keepEmpty && !afterBreak)) {
-        const node = add(root, blockTag(), state.align ? `text-align:${state.align}` : '');
+        const tag = blockTag();
+        const kind = tag === 'p' && lists.get(state.list)?.[state.level];
+        if (!kind) openLists = [];
+        const node = add(kind ? listFor(kind) : root, kind ? 'li' : tag, blockCss(kind ? 'li' : tag));
         if (empty) add(node, 'br');
         else node.appendChild(block);
       }
@@ -308,7 +417,7 @@ const ArtRtf = (() => {
         const group = destination.exec(source)?.[1];
         if (group === '*' || SKIPPED_GROUPS.has(group)) token.lastIndex = _groupEnd(source, match.index);
         else if (stack.push(state) > MAX_GROUP_DEPTH) throw new Error('RTF має надто глибоку вкладеність груп.');
-        else state = { ...state };
+        else state = { ...state, ...(group === 'field' ? { link: _fieldLink(source.slice(match.index, _groupEnd(source, match.index))) } : {}) };
       } else if (brace === '}') {
         // Абзац без \par у кінці файлу закриваємо, поки діють його властивості.
         if (stack.length === 1) endParagraph(false);
@@ -337,6 +446,7 @@ const ArtRtf = (() => {
         // Розділи RTF не переносяться: новий розділ стає розривом сторінки.
         endParagraph(false);
         add(root, 'hr', 'break-after: page;');
+        openLists = [];
         afterBreak = true;
       } else {
         if (word === 'dbch') eastAsian = true;
@@ -346,16 +456,26 @@ const ArtRtf = (() => {
         } else if (word in STYLE_WORDS) state[STYLE_WORDS[word]] = on;
         else if (word in ALIGN_WORDS) state.align = ALIGN_WORDS[word];
         else if (word === 'ulnone') state.u = false;
+        else if (word === 'super' || word === 'sub') state.position = on ? word : '';
+        else if (word === 'nosupersub') state.position = '';
+        else if (word === 'sbauto') state.autoBefore = on;
+        else if (word === 'saauto') state.autoAfter = on;
+        else if (word === 'slmult') state.multiple = on;
         else if (word === 'v') state.hidden = on;
         else if (word === 'plain') Object.assign(state, PLAIN_TEXT);
         else if (word === 'pard') Object.assign(state, PLAIN_PARAGRAPH);
         else if (number === undefined) continue;
-        else if (word === 'uc') state.fallback = Math.min(Math.max(0, value), 8);
+        else if (word in SPACING_WORDS) {
+          const [key, min, max] = SPACING_WORDS[word];
+          state[key] = Math.min(max, Math.max(min, value));
+        } else if (word === 'uc') state.fallback = Math.min(Math.max(0, value), 8);
         else if (word === 'f') state.font = value;
         else if (word === 'fs') state.size = value;
         else if (word === 'cf') state.color = value;
         else if (word === 'highlight') state.highlight = value;
         else if (word === 'chcbpat') state.shading = value;
+        else if (word === 'ls') state.list = value;
+        else if (word === 'ilvl') state.level = Math.min(8, Math.max(0, value));
         else if (word === 's') state.style = value;
         else if (word === 'outlinelevel') state.outline = value;
         else continue;
@@ -391,7 +511,7 @@ const ArtRtf = (() => {
     div.innerHTML = html;
     let body = '';
     const documentPage = _sectionSettings(null, meta);
-    const context = { tocTabTwips: _contentWidthTwips(meta), section: documentPage, fonts: [DEFAULT_FONT, 'Arial', 'Calibri'], colors: ['000000'] };
+    const context = { tocTabTwips: _contentWidthTwips(meta), section: documentPage, fonts: [DEFAULT_FONT, 'Arial', 'Calibri'], colors: ['000000'], lists: [] };
     div.childNodes.forEach(n => { body += _nodeToRtf(n, context); });
     const bands = _headerFooterRtf(meta.headerFooter);
 
@@ -402,7 +522,9 @@ const ArtRtf = (() => {
       '}',
       `{\\colortbl;${context.colors.map(color => ['red', 'green', 'blue'].map((word, index) => `\\${word}${parseInt(color.slice(index * 2, index * 2 + 2), 16)}`).join('') + ';').join('')}}`,
       // Стилі потрібні, щоб Word і редактор упізнали заголовки й цитати.
-      `{\\stylesheet{\\s0\\f0\\fs${DEFAULT_HALF_POINTS} Normal;}${[1, 2, 3, 4].map(level => `{\\s${level}${HEADING_SPACING[level]}\\outlinelevel${level - 1}\\b\\f0\\fs${HEADING_HALF_POINTS[level]}\\sbasedon0\\snext0 heading ${level};}`).join('')}{\\s${QUOTE_STYLE}\\li720\\sa160\\f0\\fs${DEFAULT_HALF_POINTS}\\sbasedon0\\snext0 Quote;}}`,
+      `{\\stylesheet{\\s0\\f0\\fs${DEFAULT_HALF_POINTS} Normal;}${[1, 2, 3, 4].map(level => `{\\s${level}${_paragraphRtf(`h${level}`)}\\outlinelevel${level - 1}\\b\\f0\\fs${HEADING_HALF_POINTS[level]}\\sbasedon0\\snext0 heading ${level};}`).join('')}{\\s${QUOTE_STYLE}${_paragraphRtf('blockquote')}\\f0\\fs${DEFAULT_HALF_POINTS}\\sbasedon0\\snext0 Quote;}}`,
+      ..._listTablesRtf(context.lists),
+      GENERATOR,
       `\\widowctrl\\hyphauto\\f0\\fs${DEFAULT_HALF_POINTS}`,
       _pageGeometryRtf(documentPage, false),
       // Колонки першого розділу — властивість розділу, тож задаються через \sectd.
@@ -413,8 +535,62 @@ const ArtRtf = (() => {
     ].join('\n');
   }
 
-  const HEADING_SPACING = ['', '\\sb240\\sa120', '\\sb200\\sa100', '\\sb160\\sa80', '\\sb120\\sa60'];
+  // Кожен список документа — окремий запис, тож нумерація щоразу починається з 1.
+  function _listTablesRtf(lists) {
+    if (!lists.length) return [];
+    const level = (kind, index) => {
+      const text = kind === 'ul' ? "{\\leveltext\\'01\\u8226 ?;}{\\levelnumbers;}" : `{\\leveltext\\'02\\'0${index}.;}{\\levelnumbers\\'01;}`;
+      const code = kind === 'ul' ? 23 : 0;
+      return `{\\listlevel\\levelnfc${code}\\levelnfcn${code}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1${text}\\f0\\fi-360\\li${720 * (index + 1)}}`;
+    };
+    return [
+      `{\\*\\listtable${lists.map((kinds, id) => `{\\list\\listtemplateid${id + 1}${Array.from({ length: 9 }, (_, index) => level(kinds[index] || 'ol', index)).join('')}{\\listname ;}\\listid${id + 1}}`).join('')}}`,
+      `{\\*\\listoverridetable${lists.map((_, id) => `{\\listoverride\\listid${id + 1}\\listoverridecount0\\ls${id + 1}}`).join('')}}`
+    ];
+  }
+
+  function _listRtf(list, context, level = 0, id = 0) {
+    const kind = list.tagName.toLowerCase();
+    // Один запис має один вид на рівень; якщо на цьому рівні вже був інший, починаємо новий запис.
+    if (!id || (context.lists[id - 1][level] || kind) !== kind) id = context.lists.push([]);
+    context.lists[id - 1][level] = kind;
+    let number = 0;
+    return [...list.children].map(li => {
+      if (/^[UO]L$/.test(li.tagName)) return _listRtf(li, context, Math.min(8, level + 1), id);
+      number += 1;
+      const nested = [...li.children].filter(child => /^[UO]L$/.test(child.tagName));
+      const own = li.cloneNode(true);
+      [...own.children].forEach(child => { if (/^[UO]L$/.test(child.tagName)) child.remove(); });
+      const align = { center: '\\qc', right: '\\qr', end: '\\qr', justify: '\\qj' }[li.style.textAlign] || '';
+      const mark = kind === 'ul' ? '\\bullet' : `${number}.`;
+      const words = _charFormat(own, context);
+      const text = [...own.childNodes].map(child => _nodeToRtf(child, context)).join('');
+      return `\\pard\\ls${id}\\ilvl${level}${align}\\fi-360\\li${720 * (level + 1)}${_paragraphRtf('li', li.style)}{\\listtext ${mark}\\tab}${words ? `{${words} ${text}}` : text}\\par\n`
+        + nested.map(child => _listRtf(child, context, Math.min(8, level + 1), id)).join('');
+    }).join('');
+  }
+
   const QUOTE_STYLE = 5;
+
+  // Відступи й інтервали абзацу: власні стилі поверх типового вигляду блока на аркуші.
+  function _paragraphRtf(tag, style = {}) {
+    const usual = BLOCK_SPACING[tag];
+    const twips = name => ArtDocx.cssToTwips(style[name]);
+    let words = '';
+    if (tag !== 'li') {
+      const left = (twips('marginLeft') || 0) + (tag === 'blockquote' ? QUOTE_INDENT : 0);
+      [['li', left], ['ri', twips('marginRight')], ['fi', twips('textIndent')]].forEach(([word, value]) => {
+        if (value) words += `\\${word}${value}`;
+      });
+    }
+    const before = twips('marginTop') ?? usual.before;
+    if (before || usual.before) words += `\\sb${before}`;
+    words += `\\sa${twips('marginBottom') ?? usual.after}`;
+    const height = twips('lineHeight');
+    if (height > 0) return `${words}\\sl${height}\\slmult0`;
+    const multiple = /^[\d.]+$/.test(style.lineHeight || '') ? Math.round(parseFloat(style.lineHeight) / ArtDocxImport.SINGLE_LINE_HEIGHT * 240) : 0;
+    return `${words}\\sl${multiple || usual.line}\\slmult1`;
+  }
 
   // Номер у таблиці шрифтів чи кольорів; нове значення дописуємо в кінець.
   function _tableIndex(list, value) {
@@ -437,6 +613,7 @@ const ArtRtf = (() => {
     if (color) words += `\\cf${_tableIndex(context.colors, color) + 1}`;
     else if (style.color === 'initial') words += '\\cf0';
     if (!/^t[dh]$/i.test(node.tagName)) {
+      words += { super: '\\super', sub: '\\sub', baseline: '\\nosupersub' }[style.verticalAlign] || '';
       const background = ArtDocx.cssColorToHex(style.backgroundColor);
       if (background) {
         const index = _tableIndex(context.colors, background) + 1;
@@ -562,18 +739,67 @@ const ArtRtf = (() => {
       case 's': case 'strike':return styled('\\strike');
       case 'h1': case 'h2': case 'h3': case 'h4': {
         const level = Number(tag[1]);
-        return `\\pard\\s${level}${align}${HEADING_SPACING[level]}\\outlinelevel${level - 1}${styled(`\\b\\fs${HEADING_HALF_POINTS[level]}`)}\\par\n`;
+        return `\\pard\\s${level}${align}${_paragraphRtf(tag, node.style)}\\outlinelevel${level - 1}${styled(`\\b\\fs${HEADING_HALF_POINTS[level]}`)}\\par\n`;
       }
-      case 'p':  return `\\pard${align}\\sa160 ${styled()}\\par\n`;
+      case 'p':  return `\\pard${align}${_paragraphRtf(tag, node.style)} ${styled()}\\par\n`;
+      case 'table': return _tableRtf(node, context);
       case 'br': return '\\line\n';
-      case 'li': return `\\pard${align}\\sa100 \\bullet  ${styled()}\\par\n`;
-      case 'blockquote': return `\\pard\\s${QUOTE_STYLE}${align}\\li720\\sa160 ${styled()}\\par\n`;
+      case 'ul': case 'ol': return _listRtf(node, context);
+      case 'a': {
+        const link = node.getAttribute('href') || '';
+        if (!/^(?:https?:|mailto:)/i.test(link)) return styled();
+        return `{\\field{\\*\\fldinst HYPERLINK "${_encodeRtf(link.replace(/"/g, '%22'))}"}{\\fldrslt {\\ul\\cf${_tableIndex(context.colors, '0563C1') + 1} ${styled()}}}}`;
+      }
+      case 'blockquote': return `\\pard\\s${QUOTE_STYLE}${align}${_paragraphRtf(tag, node.style)} ${styled()}\\par\n`;
       case 'hr':
         // Явний розрив сторінки редактора → \page; звичайна лінія — нижня межа абзацу.
         if (node.style.breakAfter === 'page' || node.style.pageBreakAfter === 'always') return '\\page\n';
         return '\\pard\\brdrb\\brdrs\\brdrw10 \\par\n';
       default:   return styled();
     }
+  }
+
+  // Таблицю пишемо текстом: рядок — абзац, клітинки розділяє табуляція, абзаци в клітинці — новий рядок.
+  function _tableRtf(table, context) {
+    const block = /^(?:P|DIV|H[1-4]|BLOCKQUOTE|UL|OL|LI|TABLE|T[RDH]|TBODY|THEAD|TFOOT)$/;
+    const cellText = cell => {
+      const parts = [];
+      let inline = '';
+      const flush = () => {
+        if (inline) parts.push(inline);
+        inline = '';
+      };
+      cell.childNodes.forEach(node => {
+        if (!block.test(node.nodeName)) {
+          if (node.nodeName !== 'BR' || node.nextSibling) inline += _nodeToRtf(node, context);
+          return;
+        }
+        flush();
+        const text = cellText(node);
+        if (text) parts.push(text);
+      });
+      flush();
+      const text = parts.join('\\line ');
+      const words = text ? _charFormat(cell, context) : '';
+      return words ? `{${words} ${text}}` : text;
+    };
+    return ArtTable.textRows(table, cellText).map(cells => `\\pard${_paragraphRtf('p')} ${cells.join('\\tab ')}\\par\n`).join('');
+  }
+
+  // Чесний перелік того, чого файл .rtf не збереже. Редактор показує його до збереження.
+  function describeExportLimits(html) {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const box = template.content;
+    const notes = [];
+    if (box.querySelector('img')) notes.push('зображень у файлі не буде');
+    if (box.querySelector('table')) {
+      const styled = [...box.querySelectorAll('td,th')].some(({ colSpan, rowSpan, style }) => colSpan > 1 || rowSpan > 1
+        || style.backgroundColor || ArtTable.SIDES.some(side => style[`border${side}Style`]));
+      notes.push(`таблиці стануть звичайним текстом: кожен рядок — окремий абзац, між клітинками — табуляція${styled ? '; об’єднання, межі й заливка клітинок не зберігаються' : ''}`);
+    }
+    if (box.querySelector('[data-art-toc]')) notes.push('зміст стане звичайним текстом: номери сторінок у ньому більше не оновлюватимуться');
+    return notes;
   }
 
   // Не-ASCII записується як uN по одиницях UTF-16 (символ поза BMP — сурогатною парою). RTF читає
@@ -596,5 +822,5 @@ const ArtRtf = (() => {
     return out;
   }
 
-  return { importRtf, exportRtf };
+  return { importRtf, exportRtf, describeExportLimits };
 })();

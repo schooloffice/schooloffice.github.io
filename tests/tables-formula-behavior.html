@@ -23,6 +23,7 @@
   <script src="../tables/js/formula-references.js"></script>
   <script src="../tables/js/formula-functions.js"></script>
   <script src="../tables/js/formula-engine.js"></script>
+  <script src="../tables/js/formula-help.js"></script>
   <script src="../tables/js/named-ranges.js"></script>
   <script src="../tables/js/chart-model.js"></script>
   <script src="../tables/js/merge-model.js"></script>
@@ -33,6 +34,7 @@
   <script src="../tables/js/grid.js"></script>
   <script src="../tables/js/clipboard.js"></script>
   <script src="../tables/js/cell-format-ui.js"></script>
+  <script src="../tables/js/xlsx-formula.js"></script>
   <script src="../tables/js/xlsx-file.js"></script>
   <script>
     const result = document.getElementById('result');
@@ -126,6 +128,7 @@
         assertEqual('F4 rowabs→colabs', TablesFormulaBar.computeReferenceCycle('=A$1', 4).value, '=$A1'),
         assertEqual('F4 colabs→rel', TablesFormulaBar.computeReferenceCycle('=$A1', 4).value, '=A1'),
         assertEqual('F4 targets ref at caret', TablesFormulaBar.computeReferenceCycle('=A1+B2', 2).value, '=$A$1+B2'),
+        assertEqual('F4 leaves the exponent of a number alone', TablesFormulaBar.computeReferenceCycle('=A1*1.5E3', 9), null),
         assertEqual('F4 ignores non-formula', TablesFormulaBar.computeReferenceCycle('A1', 2), null),
         // offsetFormulaRefs: зсув усіх відносних посилань на дельту (для копіювання)
         assertEqual('offset shifts relative', offsetFormulaRefs('=A1+$B$2', 2, 1), '=B3+$B$2'),
@@ -260,6 +263,35 @@
       checks.push(assertThrows('error #NAME?', () => evaluateFormula('FOO(1)'), '#NAME?'));
       checks.push(assertThrows('error #NUM! sqrt', () => evaluateFormula('SQRT(-1)'), '#NUM!'));
       checks.push(assertThrows('error #CIRC!', () => evaluateFormula('E1'), '#CIRC!'));
+
+      // Малі числа не зникають, а залишок двійкового віднімання зникає — як у Excel.
+      cellData = {
+        A1: '=1.6*10^-19', A2: '=9*10^9', A3: '=5.3*10^-11', B1: '=6.67*10^-11',
+        D1: '7', D3: '=D1>5', E1: 'x', E2: 'xy', E4: 'z'
+      };
+      const smallNumbers = [
+        ['B1*5.97*10^24/6371000^2', 9.810360234523877],
+        ['A2*A1^2/A3^2', 8.202207191171237e-8],
+        ['1.6E-19', 1.6e-19],
+        ['A1>0', 1],
+        ['0.1+0.2-0.3', 0],
+        ['SUM(0.1,0.2,-0.3)', 0],
+        ['COUNT(1,,2)', 3],
+        ['COUNTA(1,,2)', 3],
+        ['AVERAGE(4,,2)', 2],
+        ['MAX(-1,,-2)', 0],
+        ['MIN(1,,2)', 0],
+        ['MEDIAN(1,,5,7)', 3],
+        ['PRODUCT(2,,3)', 6]
+      ];
+      smallNumbers.forEach(([formula, expected]) => {
+        checks.push(assertClose(`Excel ${formula}`, evaluateFormula(formula), expected, Math.abs(expected) * 1e-9));
+      });
+      checks.push(assertEqual('TEXTJOIN skipped ignore_empty', evaluateFormula('TEXTJOIN(",",,E1:E4)'), 'x,xy,z'));
+      checks.push(assertEqual('INDIRECT to a boolean cell is not cached',
+        evaluateFormulaForExport('INDIRECT("D3")', [{ name: 'S', rows: 9, cols: 9, cellData }], 0).kind, 'unknown'));
+      checks.push(assertClose('small number keeps its cache',
+        evaluateFormulaForExport('A1', [{ name: 'S', rows: 9, cols: 9, cellData }], 0).value, 1.6e-19, 1e-33));
 
       // B4: фінансові функції. Контрольні значення й коди помилок — Microsoft Excel 16.0
       // (build 17932), обчислені через COM 2026-09-11; збіг до 1e-9.
@@ -654,6 +686,283 @@
         }
         checks.push(assertEqual('XLSX import of Excel _xlfn. formulas', evaluateFormula('MAXIFS(B1:B4,C1:C4,"a")'), 30));
 
+        cellData = savedCellData;
+      }
+
+      // ---- Пакет Б2: значення й коди помилок, отримані з Microsoft Excel 16 (build 17932) ----
+      {
+        const savedCellData = cellData;
+        const savedSheets = sheets;
+        const savedActive = activeSheet;
+        setGridSize(60, 30);
+        const F = (formula, origin) => { try { calcDepth = 0; return evaluateFormula(formula, origin); } catch (e) { return e.message; } };
+        const precise = formula => { try { calcDepth = 0; return evaluateFormula(formula, null, true); } catch (e) { return e.message; } };
+        const eq = (name, formula, expected, origin) => checks.push(assertEqual(name, F(formula, origin), expected));
+        const close = (name, formula, expected) => checks.push(assertClose(name, F(formula), expected));
+
+        // Кожен приклад рахуємо з «,» і з «;» між аргументами (коми в лапках не чіпаємо).
+        const groups = await (await fetch('fixtures/excel-functions-b2.json', { cache: 'no-store' })).json();
+        const covered = new Set();
+        let compared = 0;
+        for (const group of groups) {
+          cellData = group.cells;
+          for (const [formula, expected] of group.cases) {
+            const semicolons = formula.split(/("[^"]*")/).map((part, i) => (i % 2 ? part : part.replace(/,/g, ';'))).join('');
+            for (const variant of [formula, semicolons]) {
+              const actual = precise(variant);
+              const same = typeof expected === 'number'
+                ? typeof actual === 'number' && Math.abs(actual - expected) <= Math.max(1e-18, 1e-9 * Math.abs(expected))
+                : actual === expected;
+              if (!same) throw new Error(`Excel ${variant}: expected ${expected}, got ${actual}; ${JSON.stringify(group.cells)}`);
+            }
+            (formula.match(/[A-Z][A-Z0-9.]*(?=\()/g) || []).forEach(name => covered.add(name));
+            compared++;
+          }
+        }
+        checks.push(assertEqual('Excel fixture has enough cases', compared > 700, true));
+
+        // Те саме для функцій, доданих до пакета Б2, і для операторів порівняння. Заодно перевіряємо кеш
+        // XLSX: або його немає, або він збігається з Excel і значенням, і типом.
+        const classicGroups = await (await fetch('fixtures/excel-functions-classic.json', { cache: 'no-store' })).json();
+        const sameValue = (actual, expected, tolerance) => (typeof expected === 'number' && typeof actual === 'number'
+          ? Math.abs(actual - expected) <= Math.max(tolerance === 1e-9 ? 1e-18 : 1e-300, tolerance * Math.abs(expected)) : actual === expected);
+        const cachedWrong = (cells, formula, expected, tolerance) => {
+          const cached = evaluateFormulaForExport(formula, [{ name: 'S', rows: ROWS, cols: COL_COUNT, cellData: cells }], 0);
+          if (cached.kind === 'unknown') return null;
+          const kind = isFormulaErrorCode(expected) ? 'error' : typeof expected;
+          return cached.kind === kind && sameValue(cached.value, Number(expected === true) || (expected === false ? 0 : expected), tolerance) ? false : cached;
+        };
+        let classicCompared = 0;
+        let cachedCount = 0;
+        for (const group of classicGroups) {
+          cellData = group.cells;
+          for (const [formula, expected] of group.cases) {
+            const actual = precise(formula);
+            const plusExpected = typeof expected === 'boolean' ? Number(expected) : expected; // TRUE у ПЛЮС — число 1
+            if (!sameValue(actual, plusExpected, 1e-12)) throw new Error(`Excel ${formula}: expected ${expected}, got ${actual}; ${JSON.stringify(group.cells)}`);
+            const wrong = cachedWrong(group.cells, formula, expected, 1e-14);
+            if (wrong) throw new Error(`XLSX cache ${formula}: Excel ${expected}, cached ${JSON.stringify(wrong)}`);
+            if (wrong === false) cachedCount++;
+            (formula.match(/[A-Z][A-Z0-9.]*(?=\()/g) || []).forEach(name => covered.add(name));
+            classicCompared++;
+          }
+        }
+        checks.push(assertEqual('classic Excel fixture has enough cases', classicCompared > 5000 && cachedCount > 2000, true));
+        for (const group of groups) {
+          for (const [formula, expected] of group.cases) {
+            const boolean = /^IS(?:ODD|EVEN)\(/.test(formula) && typeof expected === 'number' ? expected === 1 : expected;
+            const wrong = cachedWrong(group.cells, formula, boolean, 1e-9);
+            if (wrong) throw new Error(`XLSX cache ${formula}: Excel ${expected}, cached ${JSON.stringify(wrong)}`);
+          }
+        }
+        // Перевірено окремо: PV, FV і PMT — вище, випадкові, без відповідника в Excel, INDIRECT — нижче, поточний час.
+        const noFixture = ['PV', 'FV', 'PMT', 'INDIRECT', 'AVG', 'CEIL', 'POW', 'RAND', 'TODAY', 'NOW', 'HYPERLINK'];
+        const untested = Object.keys(FORMULA_FUNCTIONS).filter(name => !covered.has(name) && !noFixture.includes(name));
+        checks.push(assertEqual('every function has Excel cases', untested.join(','), ''));
+
+        // Свідомі винятки (tables/UI_STANDARD.md): [формула, ПЛЮС, Excel]. У кеш XLSX вони не потрапляють.
+        cellData = { A1: '=1=1', B1: '1', D1: 'TRUE' };
+        const exceptions = [
+          ['TRUE=1', 1, false], ['A1=1', 1, false], ['ISNUMBER(A1)', 1, false], ['SUM(A1:B1)', 2, 1], ['A1&""', '1', 'TRUE'], ['LEN(A1)', 1, 4],
+          ['1=1=1', 1, false], ['5>3>1', 0, true], ['A1', 1, true], ['IF(1,A1,0)', 1, true], ['+A1', 1, true],
+          ['FLOOR(2.5)', 2, null], ['FLOOR(-2.5)', -3, null], ['CEILING(2.5)', 3, null], ['CEILING(-2.5)', -2, null], ['ROUND(5.5)', 6, null],
+          ['ROUNDUP(5.1)', 6, null], ['ROUNDDOWN(5.9)', 5, null], ['IF(1)', 1, null], ['IF(0,5)', 0, false],
+          ['DATE(1900,1,1)', 2, 1], ['DATE(1900,2,29)', 61, 60], ['YEAR(1)', 1899, 1900], ['DAY(59)', 27, 28],
+          ['INT(2.9999999999999996)', 3, 2], ['COUNT("1,5")', 1, 0], ['"50%"+0', '#VALUE!', 0.5], ['AND(D1)', 1, '#VALUE!'],
+          ['DATEDIF(1,40,"md")', '#NUM!', 8], ['DATEDIF(1,40,"yd")', '#NUM!', 39]
+        ];
+        for (const [formula, plus] of exceptions) {
+          checks.push(assertEqual(`documented exception ${formula}`, precise(formula), plus));
+          checks.push(assertEqual(`documented exception is not cached: ${formula}`,
+            evaluateFormulaForExport(formula, [{ name: 'S', rows: 9, cols: 9, cellData }], 0).kind, 'unknown'));
+        }
+
+        // Зайвий аргумент (часто це десяткова кома) — помилка, а не тихо інший результат.
+        for (const formula of ['ABS(-2, 5)', 'ROUND(-2.5,0,1)', 'INT(A1,9)', 'SUM()', 'TODAY(1)', 'IF(1,2,3,4)', 'COUNTIF(A1:B1)']) {
+          checks.push(assertThrows(`wrong number of arguments: ${formula}`, () => { calcDepth = 0; return evaluateFormula(formula); }, '#VALUE!'));
+        }
+        eq('CEIL and POW still work in old files', 'CEIL(2.1)+POW(2,3)', 11);
+        eq('an imported TRUE cell works as a condition', 'IF(D1,"так","ні")', 'так');
+        eq('an imported TRUE cell equals TRUE', 'D1=TRUE', 1);
+        cellData = { A1: '1', A2: '=A3', A3: '=A2', B1: 'x' };
+        eq('COUNT does not hide a cycle', 'COUNT(A1:A3)', '#CIRC!');
+        eq('COUNTIF does not hide a cycle', 'COUNTIF(A1:A3,1)', '#CIRC!');
+        eq('COUNTBLANK does not hide a cycle', 'COUNTBLANK(A2)', '#CIRC!');
+        eq('VLOOKUP does not hide a cycle', 'VLOOKUP(1,A1:B3,2,0)', '#CIRC!');
+        eq('IF still evaluates only the needed branch', 'IF(1,5,A2)', 5);
+        cellData = { A1: '=COUNTA(INDEX(B1:B2,C1),A1)', A2: '=COUNT(CHOOSE(C1,1,2),A2)', A3: '=IFERROR(COUNT(INDEX(B1:B2,C1),A3),9)', C1: '=1/0' };
+        eq('COUNTA with a broken argument does not hide a cycle', 'A1', '#CIRC!');
+        eq('COUNT with a broken argument does not hide a cycle', 'A2', '#CIRC!');
+        eq('IFERROR over COUNT does not hide a cycle', 'A3', '#CIRC!');
+
+        // Діапазон там, де потрібне одне значення: Excel рахує масив, тож лише #VALUE! і жодного кешу.
+        cellData = { A1: 'кіт', A2: 'пес', A3: 'кіт', B1: '10', B2: '20', B3: '30' };
+        for (const formula of ['COUNTIF(A1:A3,A1:A3)', 'SUMIF(A1:A3,A1:A3,B1:B3)', 'SUMIFS(B1:B3,A1:A3,A1:A3)', 'AVERAGEIF(A1:A3,A1:A3,B1:B3)',
+          'SUMPRODUCT(B1:B3*2)', 'SUMPRODUCT((A1:A3="кіт")*B1:B3)', 'B1:B3*2', 'ABS(B1:B1)', 'B1:B3']) {
+          checks.push(assertEqual(`array formula: ${formula}`, precise(formula), '#VALUE!'));
+          checks.push(assertEqual(`array formula is not cached: ${formula}`,
+            evaluateFormulaForExport(formula, [{ name: 'S', rows: 9, cols: 9, cellData }], 0).kind, 'unknown'));
+        }
+        eq('a one-cell range is a criterion', 'COUNTIF(A1:A3,A1:A1)', 2);
+
+        // Логічні клітинки, відкриті з XLSX, містять слова TRUE і FALSE.
+        cellData = { A1: 'TRUE', A2: 'FALSE', A3: 'TRUE', B1: '5', B2: '6', B3: '7' };
+        eq('COUNTIF finds imported logical cells', 'COUNTIF(A1:A3,TRUE)', 2);
+        eq('SUMIF by a logical expression', 'SUMIF(A1:A3,1>2,B1:B3)', 6);
+        eq('COUNTIF by the word TRUE', 'COUNTIF(A1:A3,"TRUE")', 2);
+        eq('MATCH finds an imported logical cell', 'MATCH(FALSE,A1:A3,0)', 2);
+        eq('VLOOKUP finds an imported logical cell', 'VLOOKUP(TRUE,A1:B3,2,0)', 5);
+        eq('an imported logical cell equals a comparison', 'IF(A1=(5>3),1,2)', 1);
+        cellData = { A1: '0x10', A2: '5' };
+        checks.push(assertEqual('hex text is cached: XLSX stores it as text too',
+          evaluateFormulaForExport('SUM(A1:A2)', [{ name: 'S', rows: 9, cols: 9, cellData }], 0).value, 5));
+
+        // Десяткова кома просто у формулі: «;» розділяє аргументи, а кома між цифрами — дріб.
+        cellData = { A1: '4', A2: '1,5' };
+        for (const [formula, expected] of [
+          ['SUM(1,5;2)', 3.5], ['ROUND(2,5;0)', 3], ['ROUND(-2,5;0)', -3], ['2,5*2', 5], ['(1,5+2)*2', 7], ['SQRT(6,25)', 2.5], ['ABS(-2,5)', 2.5],
+          ['IF(A1>2,5;1,5;0)', 1.5], ['SUM(A1,5;1)', 10], ['1,5E2', 150], ['A2*1,2', 1.8], ['SUM((1,5+2)*2,1)', 8], ['LEN("1,5;2")', 5],
+          // Без «;» усередині функції кома лишається роздільником: так записано відкриті файли Excel.
+          ['SUM(1,5)', 6], ['SUM(1,2,3)', 6], ['ROUND(2.5,0)', 3], ['IF(LEN("a;b")=3,1,2)', 1], ['SUM(1.5,3;2)', 6.5]
+        ]) checks.push(assertClose(`decimal comma: ${formula}`, precise(formula), expected));
+        checks.push(assertEqual('a shifted formula keeps the comma', offsetFormulaRefs('=SUM(1,5;A1)', 1, 0), '=SUM(1,5;A2)'));
+
+        // Довгі ланцюжки: справжній результат, а #CIRC! — лише для справжнього циклу.
+        const column = (firstCell, next, count = 500) => {
+          const data = { A1: firstCell };
+          for (let r = 2; r <= count; r++) data[`A${r}`] = next(r - 1);
+          return data;
+        };
+        const previousRows = ROWS;
+        ROWS = 500;
+        cellData = column('1', r => `=A${r}+1`);
+        eq('a chain of 500 formulas', 'A500', 500);
+        cellData = column('1', r => `=INDIRECT("A"&${r})+1`);
+        eq('a chain of 500 INDIRECT formulas', 'A500', 500);
+        cellData = column('=1/0', r => `=A${r}`);
+        eq('a long chain passes the error on', 'A500', '#DIV/0!');
+        eq('IFERROR over a long chain', 'IFERROR(A500,7)', 7);
+        cellData = column('=IF(1,5,A500)', r => `=A${r}+1`);
+        eq('an unused branch does not make a cycle', 'A500', 504);
+        cellData = column('=A500', r => `=IFERROR(A${r},0)+1`);
+        eq('a cycle of 500 cells', 'A250', '#CIRC!');
+        eq('COUNT does not hide a long cycle', 'COUNT(A1:A500)', '#CIRC!');
+        cellData = column('=A500', r => `=IFERROR(A${r},0)+1`);
+        cellData.A1 = '1';
+        eq('the chain recovers once the cycle is broken', 'A500', 500);
+        ROWS = previousRows;
+
+        // XLSX: формули, яких Excel не приймає (перевірено на Excel 16).
+        const inFile = window.TablesXlsxFormula.toFileFormula;
+        for (const [formula, expected] of [
+          ['SUM(1,5;2)', 'SUM(1.5,2)'], ['SQRT(6,25)', 'SQRT(6.25)'], ['ROUND(5.5)', 'ROUND(5.5,0)'], ['ROUNDUP(ROUNDDOWN(5.5))', 'ROUNDUP(ROUNDDOWN(5.5,0),0)'],
+          ['FLOOR(2.5)', 'FLOOR(2.5,1)'], ['CEILING(2.5)', 'CEILING(2.5,1)'], ['IF(A1!=1;2)', 'IF(A1<>1,2)'], ['SUM(A:A)', 'SUM(A:A)'], ['SUM({1,2;3,4})', 'SUM({1,2;3,4})'],
+          ["SUM('Мій аркуш'!A1:B2)", "SUM('Мій аркуш'!A1:B2)"], ['ROW(INDEX(A1:A3,1))', 'ROW(INDEX(A1:A3,1))'], ['XLOOKUP(1,A:A,B:B)', 'XLOOKUP(1,A:A,B:B)'], ['Т[Сума]*2', 'Т[Сума]*2'],
+          ['SUM(', null], ['1+', null], ['', null], ['#CIRC!', null], ['COUNTIF(5;1)', null], ['ROW(A1+1)', null], ['VLOOKUP(1;A1:B2)', null], ['SUM(1 2)', null], ['A1)', null],
+          ['R1C1', null], [`LEN("${'a'.repeat(256)}")`, null], [`${'ABS('.repeat(66)}1${')'.repeat(66)}`, null], ['1E308', null]
+        ]) checks.push(assertEqual(`XLSX formula: ${formula.slice(0, 40)}`, inFile(formula), expected));
+        checks.push(assertEqual('a literal over 15 digits is not cached',
+          evaluateFormulaForExport('INT(1.9999999999999999)', [{ name: 'S', rows: 9, cols: 9, cellData }], 0).kind, 'unknown'));
+        checks.push(assertEqual('doubled quotes survive a shifted formula',
+          stringifyFormulaTokens(tokenizeFormula('IF(A1="x","так ""х""",1)'), () => 'B2'), '=IF(B2="x","так ""х""",1)'));
+
+        // Десяткова кома в клітинках.
+        cellData = { A1: '1,5', A2: '2,5', A3: '2,5', A4: 'текст', B1: '-100', B2: '60,5', B3: '60,5', C1: '0,5' };
+        close('STDEV reads decimal commas', 'STDEV(A1:A5)', 0.5773502692);
+        eq('MODE reads decimal commas', 'MODE(A1:A5)', 2.5);
+        eq('PERCENTILE with a comma in the share cell', 'PERCENTILE(A1:A3;C1)', 2.5);
+        close('IRR reads decimal commas', 'IRR(B1:B3)', 0.1370694998);
+        eq('HOUR of a decimal comma', 'HOUR(C1)', 12);
+        eq('POWER operator reads decimal commas', 'A1^2', 2.25);
+
+        // Посилання, обчислені формулою.
+        cellData = {
+          A1: '10', A2: '20', A3: '30', B1: 'A2', B2: 'Витрати', C1: '=OFFSET(C1,0,0)', C2: '=INDIRECT("C2")', C3: '=INDIRECT("C4")', C4: '=C3',
+          C5: '=OFFSET(C5,1,0)', C6: '7', C7: '=SUM(OFFSET(A1,0,0,3,3))', D1: '=ROW()*100+COLUMN()', D2: '=IFERROR(INDIRECT("D2"),1)', D3: '=CHOOSE(2,1,D3)',
+          D4: '=ROW(D4)', E1: '=TIME(10,20,0)'
+        };
+        sheets = [
+          { name: 'Аркуш1', cellData, cellStyles: {}, colWidths: {}, condRules: [], rows: ROWS, cols: COL_COUNT },
+          { name: 'Мій клас', cellData: { A1: '5', A2: '6', B1: '=INDIRECT("A2")', B2: '=ROW()' }, cellStyles: {}, colWidths: {}, condRules: [], rows: 60, cols: 30 }
+        ];
+        activeSheet = 0;
+        workbookNames = [{ name: 'Витрати', sheet: 'Аркуш1', range: [0, 1, 0, 3] }, { name: 'Days', sheet: 'Аркуш1', range: [0, 2, 0, 2] }];
+        eq('INDIRECT literal address', 'INDIRECT("$A$1")', 10);
+        eq('INDIRECT address from a cell', 'INDIRECT(B1)', 20);
+        eq('INDIRECT range inside SUM', 'SUM(INDIRECT("A1:A3"))', 60);
+        eq('INDIRECT built with &', 'INDIRECT("A"&ROW(A3))', 30);
+        eq('INDIRECT workbook name', 'SUM(INDIRECT(B2))', 60);
+        eq('INDIRECT another sheet', "SUM(INDIRECT(\"'Мій клас'!A1:A2\"))", 11);
+        eq('INDIRECT inside another sheet reads that sheet', "'Мій клас'!B1", 6);
+        eq('ROW() inside another sheet', "'Мій клас'!B2", 2);
+        eq('INDIRECT R1C1', 'INDIRECT("R2C1",FALSE)', 20);
+        eq('INDIRECT relative R1C1', 'INDIRECT("R[-1]C[-1]",FALSE)', 10, { col: 1, row: 2 });
+        eq('INDIRECT unknown sheet is #REF!', 'INDIRECT("Немає!A1")', '#REF!');
+        eq('INDIRECT of plain text is #REF!', 'INDIRECT("не адреса")', '#REF!');
+        eq('INDIRECT does not run formulas', 'INDIRECT("1+1")', '#REF!');
+        eq('INDIRECT of an enormous range is #REF!, not a freeze', 'SUM(INDIRECT("A1:XFD1048576"))', '#REF!');
+        eq('OFFSET above the sheet is #REF!', 'OFFSET(A1,-1,0)', '#REF!');
+        eq('OFFSET with skipped arguments', 'SUM(OFFSET(A1,,,2))', 30);
+        eq('OFFSET inside VLOOKUP and ROWS', 'VLOOKUP(20,OFFSET(A1,0,0,3,1),1,0)+ROWS(OFFSET(A1,0,0,3,1))', 23);
+        eq('CHOOSE returns a range', 'SUM(CHOOSE(2,B1:B2,A1:A3))', 60);
+        eq('CHOOSE is lazy', 'CHOOSE(1,5,1/0)', 5);
+        eq('ROW and COLUMN of the formula cell', 'D1', 104);
+        eq('ROW of its own cell is not a cycle', 'D4', 4);
+        eq('ROW of several rows is an array: #VALUE!', 'SUMPRODUCT(ROW(A1:A3))', '#VALUE!');
+        eq('OFFSET cycle', 'C1', '#CIRC!');
+        eq('INDIRECT cycle', 'C2', '#CIRC!');
+        eq('INDIRECT cycle through two cells', 'C3', '#CIRC!');
+        eq('OFFSET cycle through a computed range', 'C7', '#CIRC!');
+        eq('IFERROR does not hide an INDIRECT cycle', 'D2', '#CIRC!');
+        eq('CHOOSE cycle', 'D3', '#CIRC!');
+        eq('OFFSET from its own cell to another is not a cycle', 'C5', 7);
+        cellData.A2 = '25';
+        eq('INDIRECT follows a changed cell', 'INDIRECT(B1)', 25);
+        eq('time keeps full precision between cells', 'E1*1440', 620);
+
+        // Назва діапазону, що збігається з новою функцією, лишається чинною у збережених файлах.
+        eq('a saved name equal to a function name still works', 'Days*2', 50);
+        checks.push(assertEqual('files with such names still open', normalizeNamedRanges([{ name: 'Rate', sheet: 'Аркуш1', range: [0, 1, 0, 1] }], sheets, { strict: true }).length, 1));
+        checks.push(assertEqual('a new name cannot repeat a function name', namedRangeNameError('Rate', []).includes('назва функції'), true));
+
+        // Кирилиця в CHAR і CODE: Windows-1251.
+        eq('CHAR(192)', 'CHAR(192)', 'А');
+        eq('CODE of a Ukrainian letter', 'CODE("ї")', 191);
+        eq('CHAR(CODE()) round-trip', 'CHAR(CODE("Ґ"))', 'Ґ');
+        eq('CODE of a symbol outside the table', 'CODE("中")', 63);
+
+        // HYPERLINK: показує напис, а відкривати дозволяє лише http, https і mailto.
+        eq('HYPERLINK shows the label', 'HYPERLINK("https://example.com";"Сайт")', 'Сайт');
+        const link = raw => TablesFormulaEngine.hyperlinkOfFormula(raw)?.safe ?? null;
+        checks.push(assertEqual('https link opens', link('=HYPERLINK("https://example.com/a?b=1";"Сайт")'), 'https://example.com/a?b=1'));
+        checks.push(assertEqual('mailto link opens', link('=hyperlink("mailto:school@example.com")'), 'mailto:school@example.com'));
+        for (const bad of ['javascript:alert(1)', ' javascript:alert(1)', 'data:text/html,x', 'file:///C:/a', '\\\\server\\x', 'https:', 'ftp://example.com', '#A1', 'vbscript:x']) {
+          checks.push(assertEqual(`unsafe address does not open: ${bad}`, link(`=HYPERLINK("${bad}";"x")`), ''));
+        }
+        checks.push(assertEqual('ordinary formula is not a link', link('=A1'), null));
+
+        // Довідка описує кожну функцію рушія рівно один раз.
+        const helpNames = TablesFormulaHelp.CATALOG.map(entry => entry.name);
+        checks.push(assertEqual('help covers every function', Object.keys(FORMULA_FUNCTIONS).filter(name => !helpNames.includes(name)).join(','), ''));
+        checks.push(assertEqual('help lists no unknown or repeated functions', helpNames.filter((name, i) => !FORMULA_FUNCTIONS[name] || helpNames.indexOf(name) !== i).join(','), ''));
+        checks.push(assertEqual('help search starts with matching names', TablesFormulaHelp.find('stdev')[0].name, 'STDEV'));
+
+        // Кеш XLSX: лише там, де Excel дасть те саме.
+        const book = [{ name: 'Дані', rows: 20, cols: 5, cellStyles: { C1: 'style-nf-text' }, cellData: { A1: '1', A2: '=A1>0', A3: '3', A4: '7', B1: '=ROW()', C1: '5' } }];
+        const cache = formula => evaluateFormulaForExport(formula, book, 0).kind;
+        checks.push(assertEqual('STDEV is cached', cache('STDEV(A3:A4)'), 'number'));
+        checks.push(assertEqual('a range with TRUE/FALSE is not cached', cache('STDEV(A1:A4)'), 'unknown'));
+        checks.push(assertEqual('a text-formatted number is not cached', cache('STDEV(A3;C1)'), 'unknown'));
+        checks.push(assertEqual('ISEVEN is cached as a boolean', cache('ISEVEN(A3)'), 'boolean'));
+        checks.push(assertEqual('OFFSET is cached', cache('SUM(OFFSET(A3;0;0;2;1))'), 'number'));
+        checks.push(assertEqual('Cyrillic CHAR is not cached', cache('CHAR(192)'), 'unknown'));
+        checks.push(assertEqual('ASCII CHAR is cached', cache('CHAR(65)'), 'string'));
+        checks.push(assertEqual('a control character is not cached: XML forbids it', cache('"a"&CHAR(1)'), 'unknown'));
+        checks.push(assertEqual('ROW() without a known cell is not cached', cache('ROW()'), 'unknown'));
+
+        workbookNames = [];
+        sheets = savedSheets;
+        activeSheet = savedActive;
         cellData = savedCellData;
       }
 

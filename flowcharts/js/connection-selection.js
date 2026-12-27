@@ -57,6 +57,7 @@
       onSelect,
       onClear,
       onRouteChange,
+      onSelectionChange,
       getSelectedShapes,
     } = options || {};
 
@@ -151,6 +152,7 @@
 
       if (editShapeButton) editShapeButton.disabled = selectedShapeCount !== 1 || hasSelectedConn;
       if (deleteButton) deleteButton.disabled = !hasAnySelection;
+      onSelectionChange?.();
     }
 
     function cycleSelectedConnectionRouteMode() {

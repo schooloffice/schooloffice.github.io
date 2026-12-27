@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Text phone view smoke</title>
+  <style>iframe { width: 375px; height: 720px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="textFrame" src="../text/index.html" title="ПЛЮС Текст"></iframe>
+  <script>
+    // Вигляд «зручний текст» — лише екран: документ, історія, файл, друк і номери змісту від нього не залежать.
+    const result = document.getElementById('result');
+    const frame = document.getElementById('textFrame');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await wait(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => {
+      checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+    };
+
+    async function run() {
+      await waitFor(() => frame.contentWindow.art?.editor && frame.contentDocument.querySelector('#editor .page-content'), 'Text boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const editor = doc.getElementById('editor');
+      const scroller = doc.querySelector('.editor-scroll');
+      const { editor: app, history, state } = win.art;
+      const pages = () => [...editor.querySelectorAll('.page')];
+      const layout = () => doc.querySelector('.pages-wrap').dataset.view;
+      const box = node => node.getBoundingClientRect();
+      const resize = async (width, height = 720) => {
+        frame.style.width = `${width}px`;
+        frame.style.height = `${height}px`;
+        await wait(250);
+      };
+      const load = async html => {
+        app.restoreDraft({ version: 2, fileName: 'x', fileFormat: 'docx', document: {}, html });
+        await wait(120);
+      };
+      const textNode = text => {
+        const walker = doc.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) if (walker.currentNode.data.includes(text)) return walker.currentNode;
+        throw new Error(`No text «${text}»`);
+      };
+      const caret = (text, offset = 0) => {
+        editor.focus();
+        const node = textNode(text);
+        const range = doc.createRange();
+        range.setStart(node, node.data.indexOf(text) + offset);
+        range.collapse(true);
+        win.getSelection().removeAllRanges();
+        win.getSelection().addRange(range);
+      };
+      const caretText = () => {
+        const { startContainer, startOffset } = win.getSelection().getRangeAt(0);
+        const range = doc.createRange();
+        range.selectNodeContents((startContainer.nodeType === 1 ? startContainer : startContainer.parentElement).closest('p,h1,h2,li'));
+        range.setStart(startContainer, startOffset);
+        return range.toString().slice(0, 12);
+      };
+      const press = async (key, init = {}) => {
+        editor.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+        await wait(80);
+      };
+
+      // ── Телефон ──
+      check('a phone starts with the readable view', [app.getView(), layout(), state.get('zoom')], ['flow', 'flow', 85]);
+      await load(`<p>${'Довге речення про погоду й спостереження. '.repeat(12)}</p><p style="line-height:1.15">кінець</p>`);
+      const paragraph = editor.querySelector('.page-content > p');
+      const scale = () => box(paragraph).width / paragraph.offsetWidth;
+      check('text is readable on a phone', parseFloat(win.getComputedStyle(paragraph).fontSize) * scale() >= 14);
+      check('a whole line fits the phone', box(paragraph).left >= 0 && box(paragraph).right <= 375 && box(paragraph).width >= 300);
+      check('no sideways scrolling', scroller.scrollWidth <= scroller.clientWidth + 1);
+      const last = editor.querySelector('.page:last-child');
+      check('the sheet has no blank tail below it', scroller.scrollHeight - (box(last).bottom - box(scroller).top + scroller.scrollTop) <= 90);
+      check('the ruler and page numbers are hidden', [win.getComputedStyle(doc.getElementById('pageRuler')).display, win.getComputedStyle(pages()[0], '::after').display], ['none', 'none']);
+      app.setZoom(150);
+      await wait(60);
+      check('zoom reflows the text instead of cutting it', box(paragraph).left >= 0 && box(paragraph).right <= 375 && Math.abs(scale() - 1.5) < .02);
+      app.setZoom(85);
+      const typed = textNode('кінець');
+      caret('кінець', 3);
+      typed.insertData(3, 'X');
+      editor.dispatchEvent(new win.InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+      let mutations = 0;
+      const observer = new win.MutationObserver(list => { mutations += list.filter(item => item.type === 'childList').length; });
+      observer.observe(editor, { childList: true, subtree: true });
+      await wait(250);
+      observer.disconnect();
+      check('typing does not rearrange the document', mutations, 0);
+
+      // ── Довгий документ, історія, файл ──
+      const long = Array.from({ length: 320 }, (_, i) => `<p>Абзац ${i + 1}. ${'Слова тексту для перевірки. '.repeat(i % 7 + 1)}</p>`).join('');
+      await load(`<h1>Тема</h1>${long}<ul><li>а</li><li>б</li></ul>`);
+      check('a long document is one sheet in the readable view', [pages().length, editor.querySelectorAll('.page-content > p').length], [1, 320]);
+      caret('Абзац 200.', 6);
+      const html = app.getExportHTML();
+      const entries = history.getStats().entries;
+      const dirtyRevision = app.getDocumentRevision();
+      app.setView('page');
+      check('«whole page» shows sheets', [app.getView(), pages().length > 10], ['page', true]);
+      const sheet = box(pages()[0]);
+      check('the whole sheet fits the screen', sheet.width <= scroller.clientWidth && sheet.height <= scroller.clientHeight);
+      check('sheets keep the file unchanged', app.getExportHTML() === html);
+      check('sheets keep the caret', caretText(), '200. Слова т');
+      const sheetCount = pages().length;
+      const lastSheet = pages()[sheetCount - 1];
+      check('small sheets leave no blank tail', scroller.scrollHeight - (box(lastSheet).bottom - box(scroller).top + scroller.scrollTop) <= 90);
+      app.setView('flow');
+      check('the readable view joins sheets again', [pages().length, editor.querySelectorAll('.page-content > p').length, editor.querySelectorAll('[data-art-continued],[data-art-flow-tail]').length], [1, 320, 0]);
+      check('the readable view keeps the file, caret and history', [app.getExportHTML() === html, caretText(), history.getStats().entries, app.getDocumentRevision()], [true, '200. Слова т', entries, dirtyRevision]);
+      await wait(250);
+      history.pushNow();
+      check('changing the view is not an undo step', history.getStats().entries, entries);
+
+      const target = [...editor.querySelectorAll('.page-content > p')][99];
+      scroller.scrollTop += box(target).top - box(scroller).top;
+      app.setView('page');
+      const readingPage = target.closest('.page');
+      check('the reader stays at the same place', box(readingPage).top >= box(scroller).top - 2 && box(readingPage).top < box(scroller).bottom);
+      app.setView('flow');
+      check('the reader returns to the same place', box(target).bottom > box(scroller).top && box(target).top < box(scroller).bottom);
+
+      // ── Друк ──
+      win.dispatchEvent(new win.Event('beforeprint'));
+      check('print uses sheets', [layout(), pages().length], ['page', sheetCount]);
+      win.dispatchEvent(new win.Event('afterprint'));
+      check('the readable view returns after print', [layout(), pages().length, app.getExportHTML() === html], ['flow', 1, true]);
+
+      // ── Розриви, розділи й колонки ──
+      await load('<p>один</p><hr style="break-after: page;"><p>два</p><p>три</p><hr style="break-after: page;" data-art-section="landscape a4 2 1.5 2 3 2"><p>чотири</p>');
+      const parts = () => pages().map(page => [...page.querySelectorAll('.page-content > p')].map(p => p.textContent).join());
+      check('breaks still separate the text', parts(), ['один', 'два,три', 'чотири']);
+      check('a landscape section with columns also fits', [win.getComputedStyle(pages()[2].querySelector('.page-content')).columnCount, box(pages()[2]).right <= 375, box(pages()[2]).width === box(pages()[0]).width], ['auto', true, true]);
+      const sectioned = app.getExportHTML();
+      app.setView('page');
+      check('sections keep their geometry on sheets', [parts(), pages()[2].offsetWidth > pages()[0].offsetWidth, app.getExportHTML() === sectioned], [['один', 'два,три', 'чотири'], true, true]);
+      app.setView('flow');
+      caret('три');
+      app.insertPageBreak();
+      await wait(100);
+      check('a new page break splits the text', parts(), ['один', 'два', 'три', 'чотири']);
+      history.undo();
+      await wait(100);
+      check('undo joins it back', parts(), ['один', 'два,три', 'чотири']);
+
+      // ── Зміст ──
+      await load(`<p>вступ</p>${Array.from({ length: 6 }, (_, i) => `<h2>Розділ ${i + 1}</h2>${`<p>${'Текст розділу для кількох рядків. '.repeat(9)}</p>`.repeat(6)}`).join('')}`);
+      caret('вступ');
+      app.insertToc();
+      await wait(250);
+      const numbers = () => [...editor.querySelectorAll('[data-art-toc="2"]')].map(item => item.lastElementChild.textContent);
+      const stale = () => !!editor.querySelector('[data-art-toc-stale]');
+      const flowNumbers = numbers();
+      check('contents numbers come from sheets', [layout(), pages().length, flowNumbers.length, Number(flowNumbers[5]) > 2, stale()], ['flow', 1, 6, true, false]);
+      check('the caret stays after the contents', caretText(), 'вступ');
+      app.setView('page');
+      check('contents are up to date on sheets', stale(), false);
+      app.updateToc();
+      check('sheets give the same numbers', numbers(), flowNumbers);
+      app.setView('flow');
+      editor.querySelectorAll('.page-content > h2')[2].append(' новий');
+      editor.dispatchEvent(new win.Event('input', { bubbles: true }));
+      await wait(300);
+      check('a changed heading marks the contents as old', stale());
+      app.updateToc();
+      check('update clears the mark', [stale(), numbers().length], [false, 6]);
+
+      // ── Відступ «шапки» заяви ──
+      await load('<p style="margin-left:9cm">Директору ліцею</p><p style="text-indent:1.25cm">Прошу</p>');
+      const [head, body] = editor.querySelectorAll('.page-content > p');
+      check('a wide indent leaves room for text', [head.dataset.artWideIndent, head.offsetWidth > 250, body.hasAttribute('data-art-wide-indent')], ['left', true, false]);
+      check('the indent itself is not changed', /margin-left: ?9cm/.test(app.getExportHTML()) && !/wide-indent/.test(app.getExportHTML()));
+      app.setView('page');
+      check('sheets show the full indent', [head.hasAttribute('data-art-wide-indent'), Math.round(parseFloat(win.getComputedStyle(head).marginLeft))], [false, 340]);
+
+      // ── Enter продовжує оформлення абзацу ──
+      const format = 'text-align: justify; margin-bottom: 0px; text-indent: 47px; line-height: 1.725;';
+      await load(`<p style="${format}">перша друга</p><h2 style="text-align: center;">Назва тут</h2>`);
+      caret('друга');
+      await press('Enter');
+      check('Enter keeps the paragraph format', [...editor.querySelectorAll('.page-content > p')].map(p => p.getAttribute('style')), [format, format]);
+      caret('тут');
+      await press('Enter');
+      check('Enter after a heading starts a plain paragraph', textNode('тут').parentElement.getAttribute('style'), null);
+      caret('друга', 2);
+      app.insertPageBreak();
+      check('a page break inside a paragraph keeps its format', textNode('уга').parentElement.getAttribute('style'), format);
+
+      // ── Попередження RTF ──
+      const { rtf } = win.art.formats;
+      const describe = rtf.describeExportLimits;
+      const originalSave = win.OfficeShell.saveFile;
+      const saved = [];
+      rtf.describeExportLimits = () => ['перевірка'];
+      win.OfficeShell.saveFile = async options => { saved.push(options.extension); return 'cancelled'; };
+      await app.saveAs('rtf');
+      check('RTF warns before saving', [doc.getElementById('modalConfirm').classList.contains('active'), /^У \.rtf .*\n• перевірка/.test(doc.getElementById('modalConfirmText').textContent), doc.querySelector('[data-confirm-choice="yes"]').textContent, saved.length], [true, true, 'Зберегти .rtf', 0]);
+      doc.querySelector('[data-confirm-choice="yes"]').click();
+      await wait(60);
+      await app.saveAs('rtf');
+      check('RTF saves after the answer and does not ask again', saved, ['rtf', 'rtf']);
+      rtf.describeExportLimits = describe;
+      win.OfficeShell.saveFile = originalSave;
+
+      // ── Комп'ютер і зміна ширини без явного вибору ──
+      frame.style.width = '1366px';
+      const reloaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      await win.OfficeStorage?.clear?.('text').catch?.(() => {});
+      win.onbeforeunload = null;
+      state.setDirty(false);
+      win.location.reload();
+      await reloaded;
+      await waitFor(() => frame.contentWindow.art?.editor, 'Text reboot');
+      const next = frame.contentWindow.art;
+      const nextLayout = () => frame.contentDocument.querySelector('.pages-wrap').dataset.view;
+      check('a computer starts with sheets at 100 %', [next.editor.getView(), nextLayout(), next.state.get('zoom')], ['page', 'page', 100]);
+      next.editor.setZoom(125);
+      await resize(375);
+      check('a narrow window gets the readable view', [next.editor.getView(), next.state.get('zoom')], ['flow', 85]);
+      next.editor.setZoom(110);
+      await resize(375, 420);
+      check('the on-screen keyboard changes nothing', [next.editor.getView(), next.state.get('zoom')], ['flow', 110]);
+      await resize(1366);
+      check('a wide window gets sheets with its own zoom', [next.editor.getView(), next.state.get('zoom')], ['page', 125]);
+      next.editor.setView('flow');
+      next.editor.setZoom(100);
+      const wide = frame.contentDocument.querySelector('.page').getBoundingClientRect();
+      check('the readable view is centred on a computer', wide.width <= 800 && Math.abs(wide.left - (1366 - wide.right)) < 24);
+      await resize(1000);
+      await resize(375);
+      await resize(1366);
+      check('an explicit choice survives resizing', next.editor.getView(), 'flow');
+      next.editor.setView('page');
+      const whole = frame.contentDocument.querySelector('.page').getBoundingClientRect();
+      check('«whole page» fits a computer screen', whole.height <= frame.contentDocument.querySelector('.editor-scroll').clientHeight && next.state.get('zoom') < 100);
+    }
+
+    const show = () => {
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+    };
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      show();
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.textView = 'passed';
+    }).catch(error => {
+      document.body.dataset.textView = 'failed';
+      show();
+      result.textContent += `\nERROR ${error.message}`;
+    });
+  </script>
+</body>
+</html>

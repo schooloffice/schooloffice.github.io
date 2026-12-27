@@ -13,6 +13,7 @@ function applyStyleToSelection(fn) {
     }
   }
 
+  syncGridLayout();
   persistStateToStorage();
   setSaveBadge();
   saveToHistory();
@@ -39,32 +40,21 @@ function autoFitColumns() {
   for (let c = b.cMin; c <= b.cMax; c++) colsToFit.push(c);
   if (colsToFit.length === 0) return;
 
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-
-  const sampleInput = document.querySelector('.cell-input');
-  let font = '700 16px Nunito';
-  if (sampleInput) {
-    const cs = getComputedStyle(sampleInput);
-    font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  }
-  ctx.font = font;
-
+  const { cssFont, measure } = TablesRowHeights;
   colsToFit.forEach(cIdx => {
-    let maxWidth = 0;
-
-    const th = document.querySelector(`th[data-col="${cIdx}"]`);
-    if (th) maxWidth = Math.max(maxWidth, ctx.measureText(th.innerText || '').width);
+    let maxWidth = measure(COLS[cIdx], cssFont(describeCellLayout('')));
 
     for (let r = 1; r <= ROWS; r++) {
       const cellId = getCellId(cIdx, r);
-      const value = getCalculatedCellValue(cellId);
+      const merge = mergeAt(sheetMerges, cIdx, r);
+      if (merge && merge[2] > merge[0]) continue;
       // Ширина за показаним текстом (з урахуванням формату числа), а не за збереженим значенням.
-      const nf = window.TablesNumberFormat;
-      const spec = nf?.specFromClasses(cellStyles[cellId]);
-      const text = String((spec ? nf.format(spec, value) : value) || '');
+      const text = String(cellData[cellId] ?? '') === '' ? '' : cellDisplayText(cellId);
       if (!text) continue;
-      maxWidth = Math.max(maxWidth, ctx.measureText(text).width);
+      const layout = describeCellLayout(cellStyles[cellId]);
+      // Перенесений текст підлаштується сам: стовпець має вмістити лише найдовше слово.
+      const parts = layout.wrap ? text.split(/\s+/) : [text];
+      for (const part of parts) maxWidth = Math.max(maxWidth, measure(part, cssFont(layout)));
     }
 
     const padding = 32;
@@ -72,7 +62,8 @@ function autoFitColumns() {
     colWidths[cIdx] = finalWidth;
   });
 
-  applyColWidths();
+  rebuildGrid();
+  recalculateAll();
   persistStateToStorage();
   setSaveBadge();
   saveToHistory();

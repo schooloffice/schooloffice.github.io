@@ -110,7 +110,7 @@ function promptRenameSheet(i) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); commit(); }
     else if (e.key === 'Escape') { done = true; renderSheetTabs(); }
-  });
+  }, 'Видалити аркуш');
   input.addEventListener('blur', commit);
   tab.replaceWith(input);
   input.focus();

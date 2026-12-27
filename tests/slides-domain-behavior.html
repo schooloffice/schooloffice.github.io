@@ -334,7 +334,7 @@
       checks.push(check('pptx adapter exports supported editable objects', ['text', 'shape', 'image', 'table', 'chart', 'notes'].every(type => pptxCalls.some(call => call[0] === type))));
       checks.push(check('pptx adapter maps internal slide hyperlinks', pptxCalls.find(call => call[0] === 'text')?.[2]?.hyperlink?.slide === 2));
       checks.push(check('pptx adapter maps merged cells and native charts', pptxCalls.find(call => call[0] === 'table')?.[1]?.[0]?.[0]?.options?.colspan === 2 && pptxCalls.find(call => call[0] === 'chart')?.[1] === 'bar'));
-      checks.push(check('pptx adapter reports honest approximations and placeholders', pptxBuilt.report.skippedPlaceholders === 1 && pptxBuilt.report.warnings.length >= 3));
+      checks.push(check('pptx adapter reports honest approximations and placeholders', pptxBuilt.report.skippedPlaceholders === 1 && pptxBuilt.report.warnings.length === 2 && !pptxBuilt.report.warnings.some(text => /рех/.test(text)) && pptxBuilt.report.animations[0].transition.type === 'fade'));
       const realPptx = buildPptxPresentation('School', pptxFixture.slides, window.PptxGenJS);
       const realPptxBlob = await realPptx.presentation.write({ outputType: 'blob', compression: true });
       checks.push(check('vendored PptxGenJS builds a non-empty presentation offline', realPptxBlob instanceof Blob && realPptxBlob.size > 1000));

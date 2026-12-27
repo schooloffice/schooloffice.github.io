@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Text paragraph, index, case smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="textFrame" src="../text/index.html" title="ПЛЮС Текст"></iframe>
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('textFrame');
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await pause(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => {
+      checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+    };
+
+    async function run() {
+      await waitFor(() => frame.contentWindow.art?.editor && frame.contentDocument.querySelector('#editor .page-content'), 'Text boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const editor = doc.getElementById('editor');
+      const { history, editor: artEditor, formats } = win.art;
+      // Крок історії записується в requestAnimationFrame: на зайнятому комп'ютері самої паузи замало.
+      const wait = async ms => { await pause(ms); await new Promise(done => win.requestAnimationFrame(() => win.requestAnimationFrame(done))); };
+      const byId = id => doc.getElementById(id);
+      const page = () => editor.querySelector('.page-content');
+      const html = () => artEditor.getExportHTML().replace(/\u200b/g, '');
+      const parse = source => { const box = doc.createElement('div'); box.innerHTML = source; return box; };
+      const block = (index, root = parse(html())) => root.querySelectorAll('p,h1,h2,h3,h4,blockquote,li')[index];
+      const set = async source => {
+        [...editor.querySelectorAll('.page')].slice(1).forEach(sheet => sheet.remove());
+        page().innerHTML = source;
+        editor.dispatchEvent(new win.Event('input', { bubbles: true }));
+        await wait(80);
+        history.pushNow();
+      };
+      const textNode = text => {
+        const walker = doc.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) if (walker.currentNode.data.includes(text)) return walker.currentNode;
+        throw new Error(`No text «${text}»`);
+      };
+      // select('Абв', 1) — курсор; select('Абв', 0, 'где', 3) — від початку «Абв» до «где» + 3.
+      const select = async (from, start, to = from, end = start) => {
+        editor.focus();
+        const range = doc.createRange();
+        const point = (item, offset) => (typeof item === 'string' ? [textNode(item), textNode(item).data.indexOf(item) + offset] : [item, offset]);
+        range.setStart(...point(from, start));
+        range.setEnd(...point(to, end));
+        win.getSelection().removeAllRanges();
+        win.getSelection().addRange(range);
+        doc.dispatchEvent(new win.Event('selectionchange'));
+        await wait(30);
+      };
+      const menu = async action => { doc.querySelector(`.menu-item[data-action="${action}"]`).click(); await wait(90); };
+      const press = async (key, init = {}) => {
+        const event = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        editor.dispatchEvent(event);
+        await wait(90);
+        return event.defaultPrevented;
+      };
+      const selected = () => win.getSelection().toString().replace(/\u200b/g, '');
+      const type = async text => { doc.execCommand('insertText', false, text); await wait(30); };
+      const undo = async () => { history.undo(); await wait(90); };
+      const steps = () => history.getStats().entries;
+      const fill = values => Object.entries(values).forEach(([id, value]) => {
+        byId(id).value = value;
+        byId(id).dispatchEvent(new win.Event('input', { bubbles: true }));
+        byId(id).dispatchEvent(new win.Event('change', { bubbles: true }));
+      });
+      const line = async value => { byId('tbLineSpacing').value = value; byId('tbLineSpacing').dispatchEvent(new win.Event('change', { bubbles: true })); await wait(90); };
+      const apply = async () => { doc.querySelector('[data-paragraph-apply]').click(); await wait(120); };
+      const isOpen = () => byId('modalParagraph').classList.contains('active');
+      const css = (node, ...props) => props.map(prop => node.style[prop]);
+      const roundTrip = async format => {
+        const blob = format === 'docx' ? await formats.docx.exportDocx(html(), {}) : new win.Blob([formats.rtf.exportRtf(html(), {})]);
+        const file = new win.File([blob], `a.${format}`);
+        const { html: back } = await (format === 'docx' ? formats.docx.importDocx(file) : formats.rtf.importRtf(file));
+        return parse(back);
+      };
+
+      // ── Вікно «Абзац» ──
+      await set('<p>Перший абзац</p><p style="text-align:center">Другий абзац</p><p>Третій абзац</p>');
+      await select('Перший', 3, 'Другий', 3);
+      await menu('paragraph');
+      check('the paragraph window opens', isOpen());
+      check('different alignments show as mixed', byId('paragraphAlign').value, '');
+      check('common values are shown', ['paragraphLeft', 'paragraphRight', 'paragraphFirstKind', 'paragraphLine'].map(id => byId(id).value), ['0', '0', 'none', '1.5']);
+      check('first line size waits for its kind', byId('paragraphFirst').disabled);
+      fill({ paragraphFirstKind: 'indent' });
+      check('first line suggests 1,25 cm', byId('paragraphFirst').value, '1,25');
+      fill({ paragraphLeft: '1,5', paragraphRight: '1', paragraphBefore: '6', paragraphAfter: '12', paragraphLine: '2' });
+      const before = steps();
+      await apply();
+      const wanted = ['57px', '38px', '47px', '6pt', '12pt', '2.3'];
+      const props = ['marginLeft', 'marginRight', 'textIndent', 'marginTop', 'marginBottom', 'lineHeight'];
+      check('settings reach every selected paragraph', [css(block(0), ...props), css(block(1), ...props)], [wanted, wanted]);
+      check('paragraphs outside the selection stay', block(2).getAttribute('style'), null);
+      check('untouched mixed alignment stays', [css(block(0), 'textAlign'), css(block(1), 'textAlign')], [[''], ['center']]);
+      check('the window makes one history step', steps() - before, 1);
+      check('the selection stays', selected().replace(/\s+/g, ' '), 'ший абзац Дру');
+      const saved = html();
+
+      for (const format of ['docx', 'rtf']) {
+        const back = await roundTrip(format);
+        check(`${format} keeps paragraph settings`, [0, 1, 2].map(index => css(block(index, back), ...props)), [wanted, wanted, ['', '', '', '', '', '']]);
+      }
+      const draft = JSON.parse(JSON.stringify(artEditor.getDraftPayload()));
+
+      await menu('paragraph');
+      check('saved values come back as typed', ['paragraphLeft', 'paragraphRight', 'paragraphFirst', 'paragraphBefore', 'paragraphAfter', 'paragraphLine'].map(id => byId(id).value), ['1,5', '1', '1,25', '6', '12', '2']);
+      const idle = steps();
+      await apply();
+      check('applying without changes changes nothing', [html() === saved, steps()], [true, idle]);
+      await undo();
+      check('one undo reverts the window', [block(0), block(1)].map(node => node.getAttribute('style')), [null, 'text-align:center']);
+      history.redo();
+      await wait(90);
+      check('redo returns the settings', html(), saved);
+      artEditor.newDoc();
+      artEditor.restoreDraft(draft);
+      await wait(120);
+      check('the draft keeps paragraph settings', html(), saved);
+
+      // ── Перевірка введеного ──
+      await set('<p>Текст один</p>');
+      await select('Текст', 2);
+      await menu('paragraph');
+      const rejected = async values => {
+        fill(values);
+        await apply();
+        return [isOpen(), !!byId('paragraphError').textContent, doc.activeElement.id];
+      };
+      check('letters are rejected', await rejected({ paragraphLeft: 'абв' }), [true, true, 'paragraphLeft']);
+      check('a negative indent is rejected', await rejected({ paragraphLeft: '-2' }), [true, true, 'paragraphLeft']);
+      check('indents that leave no room are rejected', await rejected({ paragraphLeft: '9', paragraphRight: '9' }), [true, true, 'paragraphLeft']);
+      check('a hanging line cannot leave the margin', await rejected({ paragraphLeft: '1', paragraphRight: '0', paragraphFirstKind: 'hanging', paragraphFirst: '2' }), [true, true, 'paragraphFirst']);
+      check('too much space is rejected', await rejected({ paragraphFirst: '1', paragraphBefore: '900' }), [true, true, 'paragraphBefore']);
+      check('nothing changed while errors were shown', html(), '<p>Текст один</p>');
+      fill({ paragraphBefore: '0' });
+      await apply();
+      check('a hanging first line is applied', css(block(0), 'marginLeft', 'textIndent'), ['38px', '-38px']);
+      await menu('paragraph');
+      check('a hanging first line is read back', [byId('paragraphFirstKind').value, byId('paragraphFirst').value], ['hanging', '1']);
+      fill({ paragraphLeft: '0', paragraphFirstKind: 'none' });
+      await apply();
+      check('zero indents leave no style behind', css(block(0), 'marginLeft', 'textIndent'), ['', '']);
+
+      // ── Панель, списки, таблиця ──
+      await set('<p>а1</p><ul><li>б1</li><li>б2<ul><li>в1</li></ul></li></ul><p>г1</p>');
+      await select('а1', 0, 'б2', 2);
+      const spacing = byId('tbLineSpacing');
+      spacing.value = '1';
+      spacing.dispatchEvent(new win.Event('change', { bubbles: true }));
+      await wait(120);
+      const lines = root => [...root.querySelectorAll('p,li')].map(node => node.style.lineHeight);
+      check('toolbar line spacing covers paragraphs and items', lines(parse(html())), ['1.15', '1.15', '1.15', '', '']);
+      check('nested items keep their own spacing', win.getComputedStyle(textNode('в1').parentElement).lineHeight !== win.getComputedStyle(textNode('б2').parentElement).lineHeight);
+      for (const format of ['docx', 'rtf']) check(`${format} keeps item line spacing`, lines(await roundTrip(format)), ['1.15', '1.15', '1.15', '', '']);
+      await select('а1', 1);
+      check('the toolbar shows the spacing at the caret', spacing.value, '1');
+      await select('а1', 0, 'г1', 2);
+      check('the toolbar shows mixed spacing', [spacing.value, spacing.selectedOptions[0].textContent], ['', 'різні']);
+      await select('б1', 1);
+      await menu('paragraph');
+      check('list items have no indent fields', ['paragraphLeft', 'paragraphRight', 'paragraphFirstKind', 'paragraphFirst'].map(id => byId(id).disabled), [true, true, true, true]);
+      check('the window explains list indents', !byId('paragraphNote').hidden);
+      doc.querySelector('[data-close-modal="modalParagraph"]').click();
+
+      await set('<table><tbody><tr><td>к1</td><td>к2</td></tr></tbody></table><p>після</p>');
+      await select('к1', 0, 'к2', 2);
+      doc.querySelector('[data-align="center"]').click();
+      await wait(120);
+      check('alignment reaches cells, not the table', [...parse(html()).querySelectorAll('table,td')].map(node => node.style.textAlign), ['', 'center', 'center']);
+      await select('к1', 1);
+      await menu('paragraph');
+      fill({ paragraphFirstKind: 'indent', paragraphFirst: '1' });
+      await apply();
+      check('a first line in a cell gets its own paragraph', parse(html()).querySelector('td').innerHTML, '<p style="margin-top: 0pt; margin-bottom: 0pt; text-align: center; text-indent: 38px;">к1</p>');
+      check('DOCX keeps the cell paragraph', css((await roundTrip('docx')).querySelector('td p'), 'textIndent', 'textAlign'), ['38px', 'center']);
+
+      // Абзац, розрізаний межею аркуша, лишається одним абзацом з одним оформленням.
+      const words = Array.from({ length: 900 }, (_, index) => `слово${index}`).join(' ');
+      await set(`<p>${words}</p>`);
+      await waitFor(() => editor.querySelectorAll('.page').length > 1, 'split paragraph');
+      const last = [...editor.querySelectorAll('.page-content p')].pop().firstChild;
+      await select(last, 3);
+      await menu('paragraph');
+      fill({ paragraphLeft: '2', paragraphLine: '1.15' });
+      await apply();
+      check('a paragraph split by a page is formatted whole', [parse(html()).querySelectorAll('p').length, css(block(0), 'marginLeft', 'lineHeight')], [1, ['76px', '1.3225']]);
+      check('every part on the sheets agrees', new Set([...editor.querySelectorAll('.page-content p')].map(node => node.style.marginLeft)).size, 1);
+
+      // Enter продовжує оформлення абзацу.
+      await set('<p style="text-indent:47px;line-height:1.725">рядок</p>');
+      await select('рядок', 5);
+      await press('Enter');
+      check('Enter carries paragraph settings on', css(block(1), 'textIndent', 'lineHeight'), ['47px', '1.725']);
+
+      // ── Індекси ──
+      const scripts = (root = parse(html())) => [...root.querySelectorAll('span')].filter(node => node.style.verticalAlign).map(node => `${node.style.verticalAlign}:${node.textContent}`);
+      await set('<p>H2O</p>');
+      await select('H2O', 1, 'H2O', 2);
+      await menu('subscript');
+      check('subscript wraps the selection', html(), '<p>H<span style="vertical-align: sub; font-size: 0.7em;">2</span>O</p>');
+      check('the menu shows the state', ['subscript', 'superscript'].map(name => doc.querySelector(`.menu-item[data-action="${name}"]`).getAttribute('aria-checked')), ['true', 'false']);
+      for (const format of ['docx', 'rtf']) check(`${format} keeps the subscript`, scripts(await roundTrip(format)), ['sub:2']);
+      await press('ю', { code: 'Period', ctrlKey: true });
+      check('Ctrl+. on a Ukrainian layout makes a superscript', scripts(), ['super:2']);
+      await press('.', { code: 'Period', ctrlKey: true });
+      check('the same command removes it', html(), '<p>H2O</p>');
+      await undo();
+      check('undo returns the index in one step', scripts(), ['super:2']);
+      check('Ctrl+= stays with the browser zoom', [await press('=', { code: 'Equal', ctrlKey: true }), await press('+', { code: 'Equal', ctrlKey: true, shiftKey: true })], [false, false]);
+
+      await set('<p>x</p>');
+      await select('x', 1);
+      await press('.', { code: 'Period', ctrlKey: true });
+      await type('2');
+      await press('.', { code: 'Period', ctrlKey: true });
+      await type('+y');
+      check('typing goes into the index and out of it', [parse(html()).textContent, scripts()], ['x2+y', ['super:2']]);
+
+      await set('<p><strong>a<span style="color:#ff0000">bcd</span>e</strong></p>');
+      await select('bcd', 1, 'bcd', 2);
+      await menu('superscript');
+      const mixed = parse(html());
+      check('an index keeps bold and colour around it', [scripts(mixed), mixed.querySelector('strong').textContent, [...mixed.querySelectorAll('span')].filter(node => node.style.color).map(node => node.textContent).join('')], [['super:c'], 'abcde', 'bcd']);
+      const parts = '<p>a<span style="vertical-align:super;font-size:.7em">123</span>b</p><p>c<span style="vertical-align:sub;font-size:.7em">4</span></p>';
+      await set(parts);
+      await select('123', 1, '123', 2);
+      await menu('superscript');
+      check('only the selected part leaves the index', [scripts(), parse(html()).textContent], [['super:1', 'super:3', 'sub:4'], 'a123bc4']);
+      await set(parts);
+      await select('a', 0, '4', 1);
+      win.art.toolbar.applySize(20);
+      await wait(120);
+      const size = text => parseFloat(win.getComputedStyle(textNode(text).parentElement).fontSize);
+      check('a new size keeps indexes small', [size('123') < size('b') * 0.75, size('4') < size('c') * 0.75, scripts()], [true, true, ['super:123', 'sub:4']]);
+
+      // ── Очистити форматування ──
+      const rich = '<h2 style="text-align:center">За<em>го</em>ловок</h2><p style="line-height:2.3;text-indent:47px"><strong>жир<u>ний</u></strong> <a href="https://itnauka.org/">сай<span style="color:#ff0000">т</span></a> <span style="font-size:20pt">великий</span></p>';
+      await set(rich);
+      await select('жир', 0, 'жир', 2);
+      await press('\\', { code: 'Backslash', ctrlKey: true });
+      check('part of a paragraph loses only its own look', [html().includes('<p style="line-height:2.3;text-indent:47px">жи<strong>р<u>ний</u></strong>'), selected()], [true, 'жи']);
+      await undo();
+      await select('За', 0, 'великий', 7);
+      await menu('clear-format');
+      check('whole paragraphs become plain, links stay', html(), '<p>Заголовок</p><p>жирний <a href="https://itnauka.org/">сайт</a> великий</p>');
+      await undo();
+      check('one undo returns the formatting', [parse(html()).querySelectorAll('h2 em, strong u, a span').length], [3]);
+      await select('ний', 1);
+      await menu('clear-format');
+      check('without a selection the paragraph at the caret is cleared', [parse(html()).querySelector('h2') !== null, block(1, parse(html())).innerHTML], [true, 'жирний <a href="https://itnauka.org/">сайт</a> великий']);
+      await set('<ul><li style="text-align:center"><b>один</b><ul><li><b>два</b></li></ul></li></ul><table><tbody><tr><td style="width:40%;background-color:#ffff00"><b>три</b></td><td>4</td></tr></tbody></table>');
+      await select('один', 1);
+      await menu('clear-format');
+      await select('три', 1);
+      await menu('clear-format');
+      const kept = parse(html());
+      check('lists and tables survive clearing', [kept.querySelectorAll('ul li').length, [...kept.querySelectorAll('b')].map(node => node.textContent), kept.querySelector('td').style.width, kept.querySelector('td').textContent], [2, ['два'], '40%', 'три']);
+
+      // ── Регістр ──
+      const cased = async (mode, source, from, to) => {
+        await set(source);
+        const nodes = [textNode(from), textNode(to)];
+        await select(nodes[0], 0, nodes[1], nodes[1].length);
+        await menu(`case-${mode}`);
+        return html();
+      };
+      const phrase = '<p>привІТ, <b>сві</b>те! ЯК справи? п’ять ґав</p>';
+      check('upper case', await cased('upper', phrase, 'прив', 'справи'), '<p>ПРИВІТ, <b>СВІ</b>ТЕ! ЯК СПРАВИ? П’ЯТЬ ҐАВ</p>');
+      check('case change keeps the selection', selected(), 'ПРИВІТ, СВІТЕ! ЯК СПРАВИ? П’ЯТЬ ҐАВ');
+      await undo();
+      check('undo returns the letters', html(), phrase);
+      check('lower case', await cased('lower', phrase, 'прив', 'справи'), '<p>привіт, <b>сві</b>те! як справи? п’ять ґав</p>');
+      check('sentence case', await cased('sentence', phrase, 'прив', 'справи'), '<p>Привіт, <b>сві</b>те! Як справи? П’ять ґав</p>');
+      check('title case treats a split word as one', await cased('title', phrase, 'прив', 'справи'), '<p>Привіт, <b>Сві</b>те! Як Справи? П’ять Ґав</p>');
+      check('sentence case starts anew in each paragraph', await cased('sentence', '<p>ОДИН</p><p>ДВА 2.5 ТРИ</p>', 'ОДИН', 'ДВА'), '<p>Один</p><p>Два 2.5 три</p>');
+      await set('<p>одне слово</p>');
+      await select('слово', 2);
+      await menu('case-upper');
+      check('without a selection the word at the caret changes', html(), '<p>одне СЛОВО</p>');
+      await type('!');
+      check('the caret stays in the word', html(), '<p>одне СЛ!ОВО</p>');
+
+      await set('<p>одне сло<b>во</b> тут</p>');
+      await select('сло', 1);
+      await type('о');
+      await wait(200);
+      await menu('case-upper');
+      check('the word at the caret changes right after typing, across bold', html(), '<p>одне СОЛО<b>ВО</b> тут</p>');
+      await menu('case-lower');
+      check('the next case command works too', html(), '<p>одне соло<b>во</b> тут</p>');
+      check('title case starts a word after a line break', await cased('title', '<p>садок вишневий<br>коло хати</p>', 'садок', 'коло'), '<p>Садок Вишневий<br>Коло Хати</p>');
+      const long = Array.from({ length: 900 }, (_, i) => `слово${i}`).join(' ');
+      await set(`<p>${long}</p>`);
+      await wait(400);
+      const sheets = [...editor.querySelectorAll('.page-content')].map(node => node.querySelector('p')).filter(Boolean);
+      const lastText = node => { const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT); let last = null; while (walker.nextNode()) last = walker.currentNode; return last; };
+      await select(sheets[0], 0, lastText(sheets[sheets.length - 1]), 3);
+      await menu('case-sentence');
+      check('sentence case ignores the page break inside a paragraph', [sheets.length > 1, (html().match(/С/g) || []).length], [true, 1]);
+
+      // ── Знахідки рев'ю: клітинки, вирівнювання, виступ, індекс ──
+      await set('<table><tbody><tr><td>один</td><td>два</td></tr></tbody></table><p>z</p>');
+      const cell = editor.querySelector('td');
+      await select(cell, 0);
+      await line('1');
+      await line('2');
+      check('a second spacing command reaches the paragraph of the cell', css(editor.querySelector('td p'), 'lineHeight'), ['2.3']);
+      await select(cell, 0);
+      doc.querySelector('[data-align="center"]').click();
+      await wait(90);
+      check('alignment stays in the cell', [editor.querySelector('table').style.textAlign, editor.querySelector('td p').style.textAlign], ['', 'center']);
+      await select(cell, 0);
+      await press('.', { code: 'Period', ctrlKey: true });
+      await type('5');
+      check('an index typed at the cell start goes into its paragraph', [editor.querySelector('td').children.length, editor.querySelector('td p').textContent.replace(/\u200b/g, '')], [1, '5один']);
+      const alignOf = text => { editor.normalize(); return win.getComputedStyle(textNode(text).parentElement).textAlign; };
+      const inherited = '<ul><li style="text-align:center">батько<ul><li>дитина</li></ul></li></ul><table><tbody><tr><td style="text-align:center"><p>абзац</p><p>інший</p></td></tr></tbody></table>';
+      await set(inherited);
+      for (const text of ['дитина', 'абзац']) {
+        await select(text, 1);
+        doc.querySelector('[data-align="left"]').click();
+        await wait(90);
+      }
+      check('left beats an inherited alignment', [alignOf('дитина'), alignOf('абзац'), alignOf('батько'), alignOf('інший')], ['left', 'left', 'center', 'center']);
+      await set('<table><tbody><tr><td style="text-align:center"><ul><li>пункт</li></ul></td></tr></tbody></table>');
+      const listCell = await roundTrip('docx');
+      check('docx keeps the alignment of a list in a cell', [...listCell.querySelectorAll('li,td')].some(node => node.style.textAlign === 'center'));
+      await set('<p style="margin-left:38px;text-indent:-38px">Виступ</p>');
+      await select('Виступ', 1);
+      doc.querySelector('[data-cmd="outdent"]').click();
+      await wait(90);
+      check('outdent keeps a hanging line inside the margin', css(block(0), 'marginLeft', 'textIndent'), ['38px', '-38px']);
+      await set('<p>x<span style="vertical-align:super;font-size:.7em"><strong>2</strong></span>y</p>');
+      await select('2', 0, '2', 1);
+      win.art.toolbar.applySize(20);
+      await wait(120);
+      check('a bold index stays small after a new size', [Math.round(size('2') / (20 * 96 / 72) * 10), scripts()], [7, ['super:2']]);
+
+      // Екран змінив розмір, поки вікно відкрите: фокус і місце лишаються.
+      const frameWidth = frame.style.width;
+      await set(Array.from({ length: 60 }, (_, i) => `<p>рядок ${i}.</p>`).join(''));
+      await wait(300);
+      const target = editor.querySelectorAll('.page')[1].querySelector('p').textContent;
+      await select(target, 2);
+      await menu('paragraph');
+      byId('paragraphLeft').focus();
+      frame.style.width = '1000px';
+      await wait(400);
+      check('resizing leaves the focus in the window', doc.activeElement.id, 'paragraphLeft');
+      fill({ paragraphLeft: '2' });
+      await apply();
+      check('the window still changes its paragraph after a resize', [...parse(html()).querySelectorAll('p')].filter(node => node.style.marginLeft).map(node => node.textContent), [target]);
+      frame.style.width = frameWidth;
+      await wait(300);
+
+      // Незмінний зміст і порожній документ команди не псують.
+      await set('<p><br></p>');
+      await select(page().firstElementChild, 0);
+      for (const action of ['clear-format', 'case-upper']) await menu(action);
+      check('commands are safe in an empty document', html(), '<p><br></p>');
+
+      const context = [...doc.querySelectorAll('#textContextMenu [data-context-action]')].map(node => node.dataset.contextAction);
+      check('the context menu has the paragraph window', context.includes('paragraph') && context.includes('clear-format'));
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = [...checks].sort((a, b) => a.ok - b.ok).map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.textParagraph = 'passed';
+    }).catch(error => {
+      document.body.dataset.textParagraph = 'failed';
+      const failed = checks.filter(item => !item.ok).map(item => `FAIL ${item.label} — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`);
+      result.textContent = `ERROR ${error.message}\n${failed.join('\n')}\n(passed ${checks.length - failed.length}, last: ${checks[checks.length - 1]?.label})`;
+    });
+  </script>
+</body>
+</html>

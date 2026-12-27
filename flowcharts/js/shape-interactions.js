@@ -31,6 +31,7 @@
         longPressTimer = setTimeout(() => {
           longPressTimer = null;
           longPressPointerId = null;
+          state?.dragState?.cancel?.(); // палець ще на блоці: під вікном він нічого не тягне
           openTextModal?.(shape);
         }, 650);
       });
@@ -66,6 +67,9 @@
       });
 
       shape.addEventListener('keydown', (event) => {
+        if (document.querySelector('.modal.active')) return;
+        // На темі карти пробіл рухає полотно, а текст відкривають F2 і набір літер.
+        if (event.key === ' ' && shape.classList.contains('topic')) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           openTextModal?.(shape);

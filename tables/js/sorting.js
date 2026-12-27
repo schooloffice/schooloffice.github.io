@@ -20,8 +20,12 @@ function sortSelection(desc = false) {
     return;
   }
 
+  // Приховані рядки лишаються на місці разом зі своїми даними.
   const rows = [];
+  const places = [];
   for (let r = b.rMin; r <= b.rMax; r++) {
+    if (TablesGridViewport.isRowHidden(r)) continue;
+    places.push(r);
     const rowData = [];
     const rowStyles = [];
     for (let c = b.cMin; c <= b.cMax; c++) {
@@ -36,7 +40,7 @@ function sortSelection(desc = false) {
   rows.sort((a, b2) => compareSortValues(a.keyValue, b2.keyValue, desc));
 
   rows.forEach((row, rowOffset) => {
-    const r = b.rMin + rowOffset;
+    const r = places[rowOffset];
     for (let c = b.cMin; c <= b.cMax; c++) {
       const id = getCellId(c, r);
       const idx = c - b.cMin;

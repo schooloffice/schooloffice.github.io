@@ -754,7 +754,7 @@ window.ArtVector = window.ArtVector || {};
       name: titleOf(element),
       hidden: allHidden,
       locked: false,
-      // Прихована група ховає членів сама: показана в панелі «Об'єкти», вона має з'явитися вся.
+      // Прихована група ховає членів сама: показана в панелі «Шари», вона має з'явитися вся.
       objects: allHidden ? members.map(member => ({ ...member, hidden: false })) : members
     };
     if (geometry.groupDepth(group) > projectIo.LIMITS.MAX_GROUP_DEPTH) {
@@ -1125,8 +1125,22 @@ window.ArtVector = window.ArtVector || {};
     return ctx;
   }
 
+  // Імпорт замінює вміст активного шару. Доки інші шари порожні, це весь малюнок разом із полотном
+  // і назвою файла; інакше решта лишається на місці, а полотно лише росте, щоб умістити обидва.
+  function mergeIntoActiveLayer(basePayload, imported, { fileName, canvasWidth, canvasHeight }) {
+    const { layers, activeLayerId, objects = [] } = basePayload;
+    const kept = layers ? objects.filter(obj => obj.layerId !== activeLayerId) : [];
+    const own = layers ? imported.map(obj => ({ ...obj, layerId: activeLayerId })) : imported;
+    if (!kept.length) return { fileName, canvasWidth, canvasHeight, objects: own };
+    return {
+      canvasWidth: Math.max(basePayload.canvasWidth, canvasWidth),
+      canvasHeight: Math.max(basePayload.canvasHeight, canvasHeight),
+      objects: [...kept, ...own]
+    };
+  }
+
   // Єдина точка входу: текст файла -> XML DOM -> перевірка безпеки -> модель -> нормалізація.
-  // basePayload — поточні налаштування редактора (сітка, кольори), які імпорт не змінює.
+  // basePayload — поточний проєкт: налаштування редактора (сітка, кольори) і шари імпорт не змінює.
   function parseSvgText(text, { fileName = '', basePayload = {} } = {}) {
     let ctx = null;
     try {
@@ -1143,14 +1157,12 @@ window.ArtVector = window.ArtVector || {};
       walk(root, rootState || baseState, ctx);
       if (!ctx.objects.length) fail('empty');
 
+      const { canvasWidth, canvasHeight } = ctx.viewport;
       const payload = projectIo.normalizeProject({
         ...basePayload,
         format: projectIo.PROJECT_FORMAT,
         version: projectIo.PROJECT_VERSION,
-        fileName,
-        canvasWidth: ctx.viewport.canvasWidth,
-        canvasHeight: ctx.viewport.canvasHeight,
-        objects: importedObjects(ctx)
+        ...mergeIntoActiveLayer(basePayload, importedObjects(ctx), { fileName, canvasWidth, canvasHeight })
       });
       if (!payload) fail('too-complex', 'малюнок перевищує межі проєкту');
       return {
@@ -1158,7 +1170,7 @@ window.ArtVector = window.ArtVector || {};
         reason: null,
         payload,
         report: {
-          objects: geometry.leaves(payload.objects).length,
+          objects: geometry.leaves(payload.objects.filter(obj => obj.layerId === payload.activeLayerId)).length,
           canvasWidth: payload.canvasWidth,
           canvasHeight: payload.canvasHeight,
           warnings: ctx.warnings()

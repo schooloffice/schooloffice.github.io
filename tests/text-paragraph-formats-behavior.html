@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Text paragraph formats smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="textFrame" src="../text/index.html" title="ПЛЮС Текст"></iframe>
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('textFrame');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await wait(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => {
+      const same = JSON.stringify(got) === JSON.stringify(expected);
+      checks.push({ label, ok: same, got, expected });
+    };
+
+    async function run() {
+      await waitFor(() => frame.contentWindow.art?.editor && frame.contentDocument.querySelector('#editor .page-content'), 'Text boot');
+      const win = frame.contentWindow;
+      const { rtf, docx } = win.art.formats;
+      const parse = html => { const box = document.implementation.createHTMLDocument('').createElement('div'); box.innerHTML = html; return box; };
+      const normal = html => {
+        const box = parse(html);
+        box.querySelectorAll('[style]').forEach(node => node.setAttribute('style', node.style.cssText.split(';').map(part => part.trim()).filter(Boolean).sort().join(';')));
+        return box.innerHTML;
+      };
+      const readRtf = async text => (await rtf.importRtf(new win.File([text], 'a.rtf'))).html;
+      const viaRtf = html => readRtf(rtf.exportRtf(html));
+      const viaDocx = async html => (await docx.importDocx(new win.File([await docx.exportDocx(html, {})], 'a.docx'))).html;
+      const script = (kind, text) => `<span style="vertical-align:${kind};font-size:.7em">${text}</span>`;
+
+      // ── Зберегти → відкрити: оформлення абзацу й індекси лишаються точно такими ──
+      const same = [
+        ['plain paragraph gets no styles', '<p>звичайний</p>'],
+        ['multiple line spacing', '<p style="line-height:1.15">один</p><p style="line-height:1.725">півтора</p><p style="line-height:2.3">подвійний</p>'],
+        ['line height in points', '<p style="line-height:18pt">точно</p>'],
+        ['space before and after', '<p style="margin-top:6pt;margin-bottom:12pt">а</p><p style="margin-bottom:0pt">б</p>'],
+        ['indents', '<p style="margin-left:38px;margin-right:19px;text-indent:47px">а</p>'],
+        ['hanging indent', '<p style="margin-left:47px;text-indent:-47px">а</p>'],
+        ['everything with alignment', '<p style="text-align:justify;margin-left:10px;margin-right:20px;text-indent:30px;margin-top:3pt;margin-bottom:4.5pt;line-height:1.38">а</p>'],
+        ['headings', '<h1>1</h1><h2 style="margin-top:0pt;margin-bottom:3pt;line-height:2.3">2</h2><h3 style="text-align:center;text-indent:15px">3</h3><h4 style="margin-left:20px;line-height:1.15">4</h4>'],
+        ['quote', '<blockquote>а</blockquote><blockquote style="margin-left:48px;margin-top:0pt;margin-bottom:12pt;text-indent:20px;line-height:1.15">б</blockquote>'],
+        ['list items', '<ol><li>а</li><li style="text-align:center;margin-top:6pt;margin-bottom:0pt;line-height:1.725">б<ul><li style="text-align:center;line-height:2.3">в</li></ul></li></ol>'],
+        ['super- and subscript', `<p>H${script('sub', '2')}O і x${script('super', '2')} далі</p>`],
+        ['script in styled text', `<p><strong>м</strong><strong>${script('super', '3')}</strong> <span style="color:#dc2626">CO</span><span style="color:#dc2626">${script('sub', '2')}</span></p>`]
+      ];
+      for (const [label, source] of same) {
+        const once = await viaRtf(source);
+        const wanted = normal(source).replace(/<(\/?)strong>/g, '<$1b>');
+        check(`RTF: ${label}`, normal(once), wanted);
+        check(`RTF twice: ${label}`, await viaRtf(once), once);
+        check(`DOCX: ${label}`, normal(await viaDocx(source)), normal(source));
+      }
+      check('a script nested in styled text keeps both looks', await viaRtf(`<p><b>м${script('super', '3')}</b></p>`), `<p><b>м</b><b>${script('super', '3')}</b></p>`);
+      // Типові інтервали аркуша, задані явно, вигляду не змінюють і стилів не додають.
+      check('RTF: explicit screen defaults become plain', await viaRtf('<p style="margin-bottom:5.6pt;line-height:1.7">а</p>'), '<p>а</p>');
+      check('RTF: a nested baseline ends the script',
+        (await viaRtf(`<p>a<span style="vertical-align:super;font-size:.7em">b<span style="vertical-align:baseline">c</span></span></p>`)), `<p>a${script('super', 'b')}c</p>`);
+
+      const cells = '<table><tbody><tr><td style="text-align:center">а</td><td><p style="margin-top:0pt;margin-bottom:0pt;line-height:1.725;text-indent:47px">б</p></td></tr>'
+        + '<tr><td><p style="text-align:right">в</p><p style="line-height:2.3">г</p></td><td>д</td></tr></tbody></table>';
+      check('DOCX: paragraphs in cells', normal(await viaDocx(cells)), normal(cells));
+      check('DOCX: a cell paragraph takes the cell alignment',
+        parse(await viaDocx('<table><tbody><tr><td style="text-align:right"><p style="line-height:2.3">а</p></td></tr></tbody></table>')).querySelector('p').style.textAlign, 'right');
+
+      // ── Що саме бачить Word ──
+      const written = rtf.exportRtf('<p>а</p><p style="margin-left:48px;margin-right:24px;text-indent:-24px;margin-top:6pt;margin-bottom:0pt;line-height:2.3">б</p><p style="line-height:18pt">в</p>');
+      check('RTF writes the default look of a paragraph', written.includes('\\pard\\sa112\\sl355\\slmult1 '));
+      check('RTF writes indents and spacing', written.includes('\\pard\\li720\\ri360\\fi-360\\sb120\\sa0\\sl480\\slmult1 '));
+      check('RTF writes exact line height', written.includes('\\sl360\\slmult0 '));
+
+      // ── Чужі файли: стилі дають лише слова, які в них є ──
+      const foreign = body => readRtf(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Times New Roman;}}{\*\generator Riched20;}\fs28 ${body}}`);
+      check('foreign RTF without paragraph words', await foreign(String.raw`\pard a\par`), '<p>a</p>');
+      check('foreign RTF from Word', normal(await foreign(String.raw`\pard\plain \ltrpar\ql \fi709\li284\ri0\sb120\sa160\sl360\slmult1\widctlpar\lin284\itap0 \fs28 x{\super 2}y{\sub i}\nosupersub z\par \pard\sa200\sl276\slmult1 b\par`)),
+        normal(`<p style="margin-left:19px;text-indent:47px;margin-top:6pt;margin-bottom:8pt;line-height:1.725">x${script('super', '2')}y${script('sub', 'i')}z</p><p style="margin-bottom:10pt;line-height:1.322">b</p>`));
+      check('\\pard and \\plain reset spacing and scripts', await foreign(String.raw`\pard\li720\sl480\slmult1\super a\par\pard b\plain\fs28 c\par`),
+        `<p style="margin-left:48px;line-height:2.3">${script('super', 'a')}</p><p>${script('super', 'b')}c</p>`);
+      check('automatic spacing and \\sl0 give no styles', await foreign(String.raw`\pard\sb100\sa100\sbauto1\saauto1\sl0\slmult1 a\par`), '<p>a</p>');
+      check('exact line height is read as points', await foreign(String.raw`\pard\sl-320\slmult0 a\par`), '<p style="line-height:16pt">a</p>');
+      check('absurd numbers are clamped', await foreign(String.raw`\pard\li99999999999999999999\ri-500\fi-999999\sb99999\sa-7\sl1\slmult1 a\par`),
+        '<p style="margin-left:378px;text-indent:-378px;margin-top:144pt;margin-bottom:0pt;line-height:0.287">a</p>');
+      check('absurd line height is clamped', await foreign(String.raw`\pard\sl999999999 a\par`), '<p style="line-height:158.4pt">a</p>');
+      check('garbage after a word stays text', parse(await foreign(String.raw`\pard\li;x\sa"<b>\par`)).querySelectorAll('b,[style]').length, 0);
+
+      // ── Файли попередніх версій редактора: їхні типові інтервали стилями не стають ──
+      const oldBody = String.raw`\pard\s1\sb240\sa120\outlinelevel0{\b\fs56 T}\par
+\pard\sa160 a\par
+\pard\s5\li720\sa160 q\par
+}`;
+      const oldHead = String.raw`{\rtf1\ansi\ansicpg1251\uc1\deff0{\fonttbl{\f0\froman\fcharset204 Times New Roman;}}
+{\stylesheet{\s0\f0\fs28 Normal;}{\s1\sb240\sa120\outlinelevel0\b\f0\fs56\sbasedon0\snext0 heading 1;}{\s5\li720\sa160\f0\fs28\sbasedon0\snext0 Quote;}}
+\widowctrl\hyphauto\f0\fs28
+`;
+      check('old own RTF opens without new styles', await readRtf(oldHead + oldBody), '<h1>T</h1><p>a</p><blockquote>q</blockquote>');
+      const older = String.raw`{\rtf1\ansi\ansicpg1251\uc1\deff0{\fonttbl{\f0\froman\fcharset204 Times New Roman;}{\f1\fswiss\fcharset204 Arial;}}
+\widowctrl\hyphauto\f1\fs28
+\pard\sb240\sa120{\b\fs48 T}\par
+\pard\sa160 a\par
+}`;
+      check('the oldest own RTF opens without new styles', await readRtf(older), '<h1>T</h1><p>a</p>');
+
+      // ── Чого RTF не збереже ──
+      check('nothing is lost for plain formatting', rtf.describeExportLimits(same.map(item => item[1]).join('')), []);
+      const limits = rtf.describeExportLimits('<p><img src="data:,"></p>' + cells + '<p data-art-toc="empty">x</p>');
+      check('limits name images, tables and contents', [limits.length, /зображ/.test(limits[0]), /таблиц/.test(limits[1]), /зміст/.test(limits[2])], [3, true, true, true]);
+      const flat = parse(await viaRtf('<p>до</p><table><tbody><tr><th>А</th><th>Б</th></tr><tr><td><p>в</p><p>г</p></td><td><br></td></tr></tbody></table><p>після</p>'));
+      check('a table becomes one paragraph per row', [...flat.children].map(p => p.innerHTML.replace(/(?:&nbsp;)+/g, '|')), ['до', 'А|Б', 'в<br>г|', 'після']);
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.textParagraphFormats = 'passed';
+    }).catch(error => {
+      document.body.dataset.textParagraphFormats = 'failed';
+      result.textContent += `\nERROR ${error.message}`;
+    });
+  </script>
+</body>
+</html>

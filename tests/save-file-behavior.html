@@ -233,6 +233,40 @@
       check(label('without the API the file is downloaded'), downloads.length === 1 && await holds(win, downloads[0].blob, 'завантаження'), `downloads=${downloads.length}`);
       await wait(50);
       check(label('and the document counts as saved'), !warns() && !doc.querySelector('.office-storage-confirm'));
+
+      // Вихід стрілкою в шапці: власне вікно з трьома діями замість вікна браузера.
+      if (service === 'tables') {
+        doc.getElementById('fileName').click();
+        const field = await until(() => doc.querySelector('.office-storage-input'), 2000);
+        field.value = 'нова назва';
+        field.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        check(label('the file is renamed in an own dialog'), await until(() => doc.getElementById('fileName').textContent === 'нова назва', 2000), doc.getElementById('fileName').textContent);
+      }
+      const leaveDialog = () => doc.querySelector('.office-storage-confirm');
+      const choose = async index => {
+        doc.querySelector('.back-link').dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, view: win }));
+        await until(leaveDialog, 2000);
+        const buttons = [...leaveDialog().querySelectorAll('button')];
+        const names = buttons.map(button => button.textContent).join('|');
+        buttons[index].click();
+        return names;
+      };
+      editor.edit(win, 'перед-виходом');
+      check(label('leaving names the three choices'), await choose(0) === 'Залишитися|Вийти без збереження|Зберегти й вийти');
+      await wait(100);
+      check(label('staying keeps the document open'), !leaveDialog() && warns() && frame.contentWindow.document === doc);
+      const last = makeHandle(editor.name);
+      win.showSaveFilePicker = async () => { if (nextSave === 'cancel') throw new win.DOMException('cancelled', 'AbortError'); return nextSave; };
+      win.OfficeShell.fileOpened();
+      nextSave = 'cancel';
+      await choose(2);
+      await wait(300);
+      check(label('a cancelled save does not leave'), frame.contentWindow.document === doc && warns());
+      nextSave = last;
+      const saves = !['slides', 'vector'].includes(service);
+      await choose(saves ? 2 : 1);
+      const gone = await until(() => frame.contentDocument !== doc && !frame.contentWindow.location.pathname.includes(service), 5000);
+      check(label(saves ? 'save and leave writes the file, then opens the home page' : 'leaving without saving opens the home page'), gone && last.writes === (saves ? 1 : 0), `gone=${gone} writes=${last.writes}`);
       frame.remove();
     }
 

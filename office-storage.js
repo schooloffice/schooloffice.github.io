@@ -773,7 +773,8 @@
     });
   }
 
-  function showConfirmation({ title, message, confirmText, cancelText = 'Скасувати', danger = true, own = false }) {
+  // Повертає true / false; з extraText — ще й 'extra' (третя дія), з input — введений рядок замість true.
+  function showConfirmation({ title, message, confirmText, cancelText = 'Скасувати', extraText = '', input = null, danger = true, own = false }) {
     return new Promise(resolve => {
       const modal = document.createElement('div');
       modal.className = 'modal-overlay office-storage-confirm';
@@ -798,8 +799,20 @@
       confirm.type = 'button';
       confirm.className = danger ? 'office-button office-storage-danger' : 'office-button office-storage-primary';
       confirm.textContent = confirmText;
-      actions.append(...(cancelText ? [cancel, confirm] : [confirm]));
-      panel.append(heading, body, actions);
+      const extra = document.createElement('button');
+      extra.type = 'button';
+      extra.className = 'office-button office-storage-extra';
+      extra.textContent = extraText;
+      actions.append(...(cancelText ? [cancel] : []), ...(extraText ? [extra] : []), confirm);
+      const field = input === null ? null : document.createElement('input');
+      if (field) {
+        field.type = 'text';
+        field.className = 'office-storage-input';
+        field.value = input;
+        field.maxLength = 80;
+        field.setAttribute('aria-label', title);
+      }
+      panel.append(heading, body, ...(field ? [field] : []), actions);
       modal.appendChild(panel);
       document.body.appendChild(modal);
 
@@ -816,7 +829,13 @@
         resolve(value);
       };
       cancel.addEventListener('click', () => finish(false));
-      confirm.addEventListener('click', () => finish(true));
+      extra.addEventListener('click', () => finish('extra'));
+      confirm.addEventListener('click', () => finish(field ? field.value : true));
+      field?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        finish(field.value);
+      });
       modal.addEventListener('click', event => {
         if (event.target === modal) finish(false);
       });
@@ -838,6 +857,7 @@
         modal.setAttribute('aria-hidden', 'false');
         confirm.focus();
       }
+      if (field) requestAnimationFrame(() => { field.focus(); field.select(); });
     });
   }
 

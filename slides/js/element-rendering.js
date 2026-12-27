@@ -54,7 +54,8 @@ export function applyTextVisualStyles(node, element, { visiblePlaceholder = !!el
   node.style.fontFamily = FONT_FAMILY_CSS[element.style.fontFamily] || 'inherit';
   node.style.lineHeight = String(element.style.lineHeight || 1.15);
   node.style.fontStyle = visiblePlaceholder ? 'normal' : (element.style.italic ? 'italic' : 'normal');
-  node.style.textDecoration = visiblePlaceholder ? 'none' : (element.style.underline ? 'underline' : 'none');
+  const lines = [element.style.underline && 'underline', element.style.strike && 'line-through'].filter(Boolean);
+  node.style.textDecoration = visiblePlaceholder || !lines.length ? 'none' : lines.join(' ');
   node.style.textAlign = element.style.align || 'left';
   node.classList.toggle('is-placeholder', visiblePlaceholder);
 }

@@ -1,9 +1,10 @@
+import { ANIMATION_KIND_LABELS } from './animations.js';
 import { LINE_SHAPE_TYPES, STAGE_HEIGHT, STAGE_WIDTH, TEXT_SHAPE_TYPES } from './constants.js';
 import { appendShapeGraphic, applyTextVisualStyles } from './element-rendering.js';
 import { captureState, commitState } from './history.js';
 import { getCropFractions, getCropGeometry } from './image-geometry.js';
 import { getCurrentSlide, isSelected, state } from './state.js';
-import { createTextContainer, getTextFromTextContainer, setTextContainerContent, splitListItemAtSelection } from './text-list.js';
+import { createTextContainer, readTextContainer, setTextContainerContent, splitListItemAtSelection } from './text-list.js';
 import { createChartNode } from './chart-element.js';
 import { createTableNode, setTableCellText } from './table-element.js';
 
@@ -81,7 +82,7 @@ function renderElementNode(element, handlers) {
     const box = document.createElement('div');
     box.className = 'image-placeholder';
     box.innerHTML = '<i class="oi oi-image"></i><span>Додати зображення</span>';
-    box.addEventListener('dblclick', event => {
+    wrap.addEventListener('dblclick', event => {
       event.stopPropagation();
       handlers.selectElement(element.id);
       handlers.onImagePlaceholderActivate?.(element.id);
@@ -121,7 +122,7 @@ function renderElementNode(element, handlers) {
   if (element.type === 'shape') {
     content.appendChild(createShapeNode(element));
     if (TEXT_SHAPE_TYPES.includes(element.shape)) {
-      content.appendChild(createTextNode(element, handlers, { shapeText: true }));
+      content.appendChild(createTextNode(element, handlers, { shapeText: true, host: wrap }));
     }
   }
 
@@ -172,6 +173,14 @@ function renderElementNode(element, handlers) {
     wrap.appendChild(createBadge('start-hidden-badge', 'oi-eye-off', 'Прихований на початку показу'));
   }
 
+  if (element.animations?.length) {
+    const badge = document.createElement('span');
+    badge.className = 'animation-badge';
+    badge.title = element.animations.map(item => `${item.order} — ${ANIMATION_KIND_LABELS[item.kind].toLowerCase()}`).join(', ');
+    badge.textContent = element.animations.map(item => item.order).join(' · ');
+    wrap.appendChild(badge);
+  }
+
   wrap.appendChild(content);
   wrap.appendChild(createHandles(element, handlers.onHandlePointerDown, handlers.onRotateHandlePointerDown));
   wrap.addEventListener('pointerdown', event => handlers.onElementPointerDown(event, element.id));
@@ -194,18 +203,19 @@ function createBadge(className, icon, title) {
   return badge;
 }
 
-function createTextNode(element, { markDirty, renderCurrentSlideThumbnail, selectElement }, { shapeText = false } = {}) {
+function createTextNode(element, { markDirty, renderCurrentSlideThumbnail, selectElement }, { shapeText = false, host = null } = {}) {
   const textBox = createTextContainer(element.style.listType);
   textBox.className = `text-element${shapeText ? ' shape-text-element' : ''}`;
   textBox.contentEditable = shapeText ? 'false' : 'true';
   textBox.spellcheck = false;
-  setTextContainerContent(textBox, element.content, element.style.listType);
+  setTextContainerContent(textBox, element.content, element.style.listType, element.scripts);
   applyTextStylesToNode(textBox, element);
   // Безперервне введення тексту коаліс­уємо в один крок історії. Пре-стан
   // захоплюємо на focus — ДО очищення плейсхолдера, — а записуємо лише на
   // першій реальній зміні, щоб undo повертав саме початковий стан поля.
   let pendingSnapshot = null;
   const beginShapeTextEditing = event => {
+    if (textBox.contentEditable === 'true') return;
     event.preventDefault();
     event.stopPropagation();
     selectElement(element.id);
@@ -228,13 +238,15 @@ function createTextNode(element, { markDirty, renderCurrentSlideThumbnail, selec
     selectElement(element.id);
   });
   if (shapeText) {
-    textBox.addEventListener('dblclick', beginShapeTextEditing);
+    // Захоплення вказівника для перетягування переносить dblclick із напису на рамку об'єкта.
+    host.addEventListener('dblclick', beginShapeTextEditing);
   }
   textBox.addEventListener('focus', () => {
     pendingSnapshot = captureState();
     selectElement(element.id);
     if (element.isPlaceholder) {
       element.content = '';
+      element.scripts = [];
       element.isPlaceholder = false;
       setTextContainerContent(textBox, '', element.style.listType);
       applyTextStylesToNode(textBox, element);
@@ -245,8 +257,10 @@ function createTextNode(element, { markDirty, renderCurrentSlideThumbnail, selec
       commitState(pendingSnapshot);
       pendingSnapshot = null;
     }
-    const value = getTextFromTextContainer(textBox, element.style.listType);
-    element.content = value;
+    if (shapeText && element.style.listType === 'none') keepShapeTextWrapped(textBox);
+    const { content, scripts } = readTextContainer(textBox, element.style.listType);
+    element.content = content;
+    element.scripts = scripts;
     element.isPlaceholder = false;
     markDirty('Текст змінено');
     renderCurrentSlideThumbnail();
@@ -259,9 +273,10 @@ function createTextNode(element, { markDirty, renderCurrentSlideThumbnail, selec
   });
   textBox.addEventListener('input', syncTextContent);
   textBox.addEventListener('blur', () => {
-    const value = getTextFromTextContainer(textBox, element.style.listType).trim();
+    const value = readTextContainer(textBox, element.style.listType).content.trim();
     if (!value && element.placeholder) {
       element.content = element.placeholder;
+      element.scripts = [];
       element.isPlaceholder = true;
       setTextContainerContent(textBox, element.placeholder, element.style.listType);
       applyTextStylesToNode(textBox, element);
@@ -270,7 +285,52 @@ function createTextNode(element, { markDirty, renderCurrentSlideThumbnail, selec
     }
   });
   if (shapeText) textBox.addEventListener('blur', () => { textBox.contentEditable = 'false'; });
+  // Команда над виділеним текстом — окремий крок історії, не злитий із набором до неї й після неї.
+  // Знімок, зроблений до очищення підказки, лишаємо, доки поле порожнє: інакше Undo не поверне її.
+  textEditors.set(textBox, () => {
+    if (!pendingSnapshot || element.content) pendingSnapshot = captureState();
+  });
   return textBox;
+}
+
+const textEditors = new WeakMap();
+
+// Після видалення всього тексту браузер прибирає обгортку напису, а без неї кожен індекс
+// став би окремим елементом flex-стовпця.
+function keepShapeTextWrapped(textBox) {
+  if (Array.from(textBox.childNodes).every(node => node.nodeName === 'DIV')) return;
+  const selection = window.getSelection();
+  const range = selection.rangeCount ? selection.getRangeAt(0) : null;
+  const caret = range && textBox.contains(range.startContainer) ? { node: range.startContainer, offset: range.startOffset } : null;
+  const wrapper = document.createElement('div');
+  wrapper.append(...textBox.childNodes);
+  textBox.appendChild(wrapper);
+  if (caret) selection.collapse(caret.node === textBox ? wrapper : caret.node, caret.offset);
+}
+
+// Текстове поле, у якому зараз друкують, або null.
+export function getActiveTextEditor() {
+  const node = document.activeElement;
+  return textEditors.has(node) && node.isContentEditable ? node : null;
+}
+
+const SCRIPT_COMMANDS = { super: 'superscript', sub: 'subscript' };
+
+export function activeScript() {
+  return Object.keys(SCRIPT_COMMANDS).find(type => document.queryCommandState(SCRIPT_COMMANDS[type])) || null;
+}
+
+// Індекс для виділених символів або для того, що буде набрано далі. Штатна команда браузера
+// сама викликає input, тож модель оновлює звичайний обробник.
+export function toggleEditorScript(textBox, type) {
+  const checkpoint = textEditors.get(textBox);
+  if (!checkpoint) return;
+  checkpoint();
+  document.execCommand('styleWithCSS', false, false);
+  const current = activeScript();
+  if (current && current !== type) document.execCommand(SCRIPT_COMMANDS[current]);
+  document.execCommand(SCRIPT_COMMANDS[type]);
+  checkpoint();
 }
 
 function createShapeNode(element) {

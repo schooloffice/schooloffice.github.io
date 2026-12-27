@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Slides present tools smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="slidesFrame" src="../slides/index.html" title="ПЛЮС Слайди"></iframe>
+  <script type="module">
+    const result = document.getElementById('result');
+    const frame = document.getElementById('slidesFrame');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await wait(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+
+    async function run() {
+      await waitFor(() => frame.contentDocument.querySelector('#stage .stage-element'), 'Slides boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      // Той самий екземпляр модуля стану, що й у редактора: модулі живуть окремо в кожному документі.
+      const probe = doc.createElement('script');
+      probe.type = 'module';
+      probe.src = '../tests/fixtures/slides-state-probe.js';
+      doc.head.appendChild(probe);
+      await waitFor(() => win.slidesStateProbe, 'state probe');
+      const { serializePresentation, state: editorState } = win.slidesStateProbe;
+      const state = () => editorState;
+      const $ = selector => doc.querySelector(selector);
+      const click = action => doc.querySelector(`[data-action="${action}"]`).click();
+      const key = (name, init = {}) => {
+        const event = new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init });
+        (doc.activeElement || doc).dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const overlay = $('#presentOverlay');
+      const wrap = $('#presentStageWrap');
+      const tool = () => overlay.dataset.activeTool || null;
+      const button = name => $(`[data-present-tool="${name}"]`);
+      const lines = () => [...doc.querySelectorAll('.present-ink path')];
+      const counter = () => $('#presentSlideCounter').textContent;
+      const open = async () => { click('present'); await waitFor(() => !overlay.classList.contains('hidden'), 'show starts'); };
+      // Точка в координатах слайда 960×540.
+      const pointer = (type, x, y, init = {}) => {
+        const box = $('.present-stage').getBoundingClientRect();
+        const node = $('.present-stage');
+        node.dispatchEvent(new win.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+          clientX: box.left + x / 960 * box.width, clientY: box.top + y / 540 * box.height, ...init }));
+      };
+      const stroke = (from, to) => {
+        pointer('pointerdown', ...from);
+        pointer('pointermove', (from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
+        pointer('pointermove', ...to);
+        pointer('pointerup', ...to);
+        $('.present-stage').click();
+      };
+      // Штучний pointerId браузер захопити не може; справжнє перо й миша захоплюються як звичайно.
+      wrap.setPointerCapture = () => {};
+
+      click('new-slide');
+      await wait(80);
+      click('insert-rect');
+      await wait(80);
+      click('new-slide');
+      await wait(80);
+      $('#slideList .slide-card').click();
+      await wait(80);
+      const before = JSON.stringify(serializePresentation());
+      const undoBefore = state().undoStack.length;
+
+      await open();
+      const first = counter();
+      check('the show starts without tools', [tool(), $('.present-laser').hidden, $('.present-colors').hidden, button('clear').disabled], [null, true, true, true]);
+
+      key('l');
+      pointer('pointermove', 480, 270);
+      const dot = $('.present-laser').getBoundingClientRect();
+      const box = $('.present-stage').getBoundingClientRect();
+      check('the laser follows the pointer', [tool(), button('laser').getAttribute('aria-pressed'), Math.round(dot.left + dot.width / 2 - box.left - box.width / 2), Math.round(dot.top + dot.height / 2 - box.top - box.height / 2)], ['laser', 'true', 0, 0]);
+      wrap.dispatchEvent(new win.PointerEvent('pointerleave', { pointerId: 1 }));
+      check('the laser disappears outside the slide', $('.present-laser').hidden);
+      stroke([100, 100], [400, 100]);
+      check('a laser drag does not turn the page', counter(), first);
+      $('.present-stage').dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+      $('.present-stage').click();
+      check('a click with the laser turns the page', counter() !== first);
+      key('ArrowLeft');
+
+      button('pen').click();
+      check('the pen button switches the laser off', [tool(), $('.present-laser').hidden, $('.present-colors').hidden], ['pen', true, false]);
+      stroke([100, 100], [300, 100]);
+      check('the pen draws and does not turn the page', [lines().length, counter() === first, lines()[0].getAttribute('d')], [1, true, 'M100.0 100.0L200.0 100.0L300.0 100.0']);
+      key('4');
+      stroke([100, 300], [300, 300]);
+      doc.querySelectorAll('[data-pen-color]')[1].click();
+      stroke([500, 300], [500, 400]);
+      check('colors come from keys and buttons', lines().map(node => node.getAttribute('stroke')), ['#dc2626', '#2563eb', '#facc15']);
+
+      key('ArrowRight');
+      check('another slide has its own clean layer', [counter() !== first, lines().length], [true, 0]);
+      stroke([10, 10], [20, 20]);
+      key('ArrowLeft');
+      check('the drawing waits on its slide', lines().length, 3);
+      key('p');
+      check('presenter mode keeps the drawing and the tool', [overlay.classList.contains('presenter-mode'), lines().length, tool()], [true, 3, 'pen']);
+      stroke([600, 100], [700, 100]);
+      check('drawing works beside the presenter panel', lines()[3].getAttribute('d'), 'M600.0 100.0L650.0 100.0L700.0 100.0');
+      key('p');
+
+      key('у', { code: 'KeyE' });
+      check('the eraser key works on the Ukrainian layout', tool(), 'eraser');
+      stroke([200, 40], [200, 160]);
+      check('the eraser removes the line it crosses', lines().map(node => node.getAttribute('stroke')), ['#2563eb', '#facc15', '#facc15']);
+      stroke([800, 500], [900, 500]);
+      check('the eraser leaves other lines', lines().length, 3);
+      key('E', { shiftKey: true });
+      check('erase all clears only this slide', [lines().length, button('clear').disabled], [0, true]);
+      key('ArrowRight');
+      check('drawings of other slides stay', lines().length, 1);
+      button('clear').click();
+      check('the erase button works', lines().length, 0);
+
+      key('Escape');
+      check('Escape first puts the tool away', [tool(), overlay.classList.contains('hidden')], [null, false]);
+      key('Escape');
+      check('the second Escape ends the show', overlay.classList.contains('hidden'));
+
+      await open();
+      key('d');
+      stroke([100, 100], [200, 200]);
+      key('d', { repeat: true });
+      check('a held key does not flip the tool', tool(), 'pen');
+      const drag = new win.Event('dragstart', { bubbles: true, cancelable: true });
+      $('.present-stage').dispatchEvent(drag);
+      check('the browser does not drag pictures out of the slide', drag.defaultPrevented);
+      key('d');
+      check('the same key puts the pen away', tool(), null);
+      key('Escape');
+      await open();
+      check('a new show starts clean', [lines().length, tool()], [0, null]);
+      check('browser shortcuts are not taken over', [key('l', { ctrlKey: true }), key('d', { ctrlKey: true }), tool()], [false, false, null]);
+      button('pen').focus();
+      check('Space on a focused tool button belongs to the button', [key(' '), counter()], [false, counter()]);
+      button('pen').blur();
+      key('d');
+      stroke([100, 100], [200, 200]);
+      key('Escape');
+      key('Escape');
+      check('drawing leaves the presentation and its history alone', [JSON.stringify(serializePresentation()) === before, state().undoStack.length], [true, undoBefore]);
+      check('no ink stays in the editor', doc.querySelectorAll('.present-ink').length, 0);
+
+      // Низький і вузький екрани: кнопки в межах вікна й не одна на одній.
+      const fits = () => {
+        const boxes = [...overlay.querySelectorAll('button')].map(node => node.getBoundingClientRect()).filter(item => item.width);
+        const inside = boxes.every(item => item.left >= 0 && item.top >= 0 && item.right <= win.innerWidth && item.bottom <= win.innerHeight);
+        const apart = boxes.every((a, index) => boxes.slice(index + 1).every(b => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1));
+        const slide = $('.present-stage').getBoundingClientRect();
+        const clear = [...overlay.querySelectorAll('.present-tool')].map(node => node.getBoundingClientRect())
+          .every(item => item.right <= slide.left + 1 || item.left >= slide.right - 1 || item.top >= slide.bottom - 1 || item.bottom <= slide.top + 1);
+        return [inside, apart, clear];
+      };
+      const sizes = [[1366, 768], [375, 667], [667, 375], [844, 390], [1280, 600], [1024, 600], [760, 700], [700, 450]];
+      for (const [width, height] of sizes) {
+        frame.style.width = `${width}px`;
+        frame.style.height = `${height}px`;
+        await wait(120);
+        await open();
+        key('d');
+        check(`tools fit ${width}×${height}`, fits(), [true, true, true]);
+        const slideNow = editorState.slides[editorState.presentationIndex];
+        const keptNotes = slideNow.notes;
+        slideNow.notes = 'Рядок нотаток\n'.repeat(8);
+        key('n');
+        const strip = $('#presentNotes').getBoundingClientRect();
+        const covered = [...overlay.querySelectorAll('.present-tools button')].map(node => node.getBoundingClientRect()).filter(item => item.width)
+          .some(item => item.right > strip.left + 1 && item.left < strip.right - 1 && item.bottom > strip.top + 1 && item.top < strip.bottom - 1);
+        check(`notes stay readable beside the tools ${width}×${height}`, [strip.height > 0, covered], [true, false]);
+        key('n');
+        slideNow.notes = keptNotes;
+        key('p');
+        await wait(60);
+        check(`tools fit ${width}×${height} with the presenter panel`, fits(), [true, true, true]);
+        key('Escape');
+        key('Escape');
+      }
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.slidesPresentTools = 'passed';
+    }).catch(error => {
+      document.body.dataset.slidesPresentTools = 'failed';
+      result.textContent += `\n${checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}`).join('\n')}\nERROR ${error.message}`;
+    });
+  </script>
+</body>
+</html>

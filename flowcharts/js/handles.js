@@ -109,6 +109,8 @@
     }
 
     function createHandleGroup(shapeEl) {
+      // Теми карти з'єднує сама карта; кружечки лише закривали б їх від дотику й перетягування.
+      if (shapeEl.classList.contains('topic')) return null;
       const group = document.createElementNS(SVG_NS, 'g');
       group.dataset.shapeId = shapeEl.id;
 

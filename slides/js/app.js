@@ -1,4 +1,4 @@
-﻿import { DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, FONT_FAMILIES, FONT_SIZES, LAYOUTS, LAYOUT_KEYS, LIMITS, LINE_SHAPE_TYPES, STAGE_HEIGHT, STAGE_WIDTH, TEXT_SHAPE_TYPES, THEMES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_TYPES } from './constants.js';
+﻿import { DEFAULT_SHAPE_STYLE, DEFAULT_TEXT_STYLE, FONT_FAMILIES, FONT_SIZES, LAYOUTS, LAYOUT_KEYS, LIMITS, LINE_SHAPE_TYPES, STAGE_HEIGHT, STAGE_WIDTH, TEXT_SHAPE_TYPES, THEMES, THEME_KEYS, TRANSITION_DURATIONS, TRANSITION_LABELS, TRANSITION_TYPES } from './constants.js';
 import { bindBrowserPrint, printPresentation, createSlideSnapshot, createThumbSnapshot, setSnapshotElementHidden } from './export.js';
 import { preparePptxExport, writePptxPresentation } from './pptx-export.js';
 import { captureState, commitState, pushHistory, redo, resetHistory, undo } from './history.js';
@@ -10,8 +10,13 @@ import {
 } from './modal-ui.js';
 import { alignSelectionUnits, createSelectionUnits, distributeSelectionUnits, groupElements, remapActionTargets, remapGroupIds, ungroupElements } from './object-commands.js';
 import { normalizeAction, normalizeElement, normalizeLink, normalizePresentation, normalizeSlideActions, parsePresentationText, savePresentationFile } from './project.js';
+import { buildAnimationTimeline, hiddenAtStep, playEffects } from './animations.js';
+import { createAnimationForm } from './animation-dialog.js';
+import { createPresentTools } from './present-tools.js';
+import { createFindDialog } from './find-dialog.js';
 import { applyLayoutToSlide, applyThemeToPresentation, getTheme } from './presentation-design.js';
-import { renderStage as renderStageView, syncSelectionUi as syncStageSelectionUi, applyImageCropToNode } from './stage-renderer.js';
+import { activeScript, applyImageCropToNode, getActiveTextEditor, renderStage as renderStageView, syncSelectionUi as syncStageSelectionUi, toggleEditorScript } from './stage-renderer.js';
+import { hasWholeScript, setWholeScript } from './text-scripts.js';
 import { renderSlideList as renderSlideListView, renderSlideThumbnail as renderSlideThumbnailView } from './slide-list.js';
 import {
   bindStage as bindStageInteractions,
@@ -30,7 +35,7 @@ import { clearDraft, loadDraft, saveDraft, startNewDraft } from './storage.js';
 import { createChartController } from './chart-controller.js';
 import { createTableController } from './table-controller.js';
 import { createBasicSlideElements, createDefaultPresentation, createImageElement, createShapeElement, createSlide, createTemplateDefinition, createTextElement } from './templates.js';
-import { $, $$, clamp, createNode, debounce, deepClone, getTextFromContentEditable, readFileAsDataURL, readFileAsText, uid } from './utils.js';
+import { $, $$, clamp, createNode, debounce, deepClone, readFileAsDataURL, readFileAsText, uid } from './utils.js';
 
 window.SlidesApp = window.SlidesApp || {};
 
@@ -99,13 +104,56 @@ const chartController = createChartController({
   showModal
 });
 
+const findDialog = createFindDialog({
+  getSlides: () => state.slides,
+  getCurrentSlideId: () => state.currentSlideId,
+  showMatch: showFindMatch,
+  pushHistory,
+  onReplaced({ replaced }) {
+    notesEditSession = false;
+    renderWorkspace();
+    markDirty(replaced === 1 ? 'Текст замінено' : `Замінено збігів: ${replaced}`);
+  }
+});
+
+function showFindMatch(match) {
+  if (match.slideId !== state.currentSlideId) {
+    state.currentSlideId = match.slideId;
+    state.cropElementId = null;
+    state.selectedElementIds = [];
+    renderWorkspace();
+  }
+  selectElement(match.elementId);
+  if (match.target !== 'notes') return;
+  if (dom.notesPanel.classList.contains('hidden')) {
+    dom.notesPanel.classList.remove('hidden');
+    dom.notesToggleItem?.classList.add('snap-on');
+    if (autoFitZoom) fitStageToWorkspace();
+  }
+  renderNotes();
+}
+
+function openFindDialog(mode) {
+  // Поверх іншого вікна пошук не відкриваємо: два модальні вікна сперечалися б за фокус.
+  if (!findDialog.isOpen() && document.querySelector('.modal-overlay.active, .office-storage-confirm.active')) return;
+  closeMenus();
+  closeColorPopover();
+  findDialog.open(mode);
+}
+
 function invalidateAutosave({ cancelPending = false } = {}) {
   autosaveGeneration += 1;
   if (cancelPending) autosave.cancel();
 }
 
+let statusFreshTimer = 0;
+
 function setStatusRight(text) {
   dom.statusRight.textContent = text;
+  // На низькому екрані місця для рядка стану немає: повідомлення лише спливає.
+  dom.statusRight.classList.add('fresh');
+  clearTimeout(statusFreshTimer);
+  statusFreshTimer = setTimeout(() => dom.statusRight.classList.remove('fresh'), 4000);
 }
 
 function updateDirtyUi() {
@@ -153,8 +201,10 @@ function toggleSnapToGrid() {
 function fitStageToWorkspace() {
   const ws = dom.workspace;
   if (!ws || !ws.clientWidth) { setZoom(1, { auto: true }); return; }
-  const availW = ws.clientWidth - 48;
-  const availH = ws.clientHeight - 48;
+  // На низькому екрані (телефон горизонтально) кожен піксель поля — менший слайд.
+  const margin = window.matchMedia('(max-height: 420px) and (min-width: 480px)').matches ? 16 : 48;
+  const availW = ws.clientWidth - margin;
+  const availH = ws.clientHeight - margin;
   const fit = Math.min(availW / STAGE_WIDTH, availH / STAGE_HEIGHT);
   setZoom(clamp(fit, ZOOM_MIN, 1), { auto: true });
 }
@@ -309,6 +359,7 @@ function renderAll() {
   // Палітра залежить від теми — оновлюємо разом зі станом (undo/redo/open/import).
   renderColorPalette();
   renderWorkspace();
+  findDialog.refresh();
 }
 
 function renderWorkspace() {
@@ -329,6 +380,8 @@ function renderNotes() {
 function toggleNotesPanel() {
   const visible = dom.notesPanel.classList.toggle('hidden') === false;
   dom.notesToggleItem?.classList.toggle('snap-on', visible);
+  // На низькому екрані нотатки стоять збоку й забирають у слайда ширину.
+  if (autoFitZoom) fitStageToWorkspace();
   if (visible) { renderNotes(); dom.notesField.focus(); }
 }
 
@@ -491,7 +544,7 @@ function showLayoutPicker() {
   });
   showModal({
     title: 'Макет слайда',
-    text: 'Застосовується до поточного слайда. Заповнений вміст зберігається — оновлюються лише порожні слоти.',
+    text: 'Застосовується до поточного слайда. Заповнений вміст зберігається. Поля, які ви не пересували, стають на місця нового макета.',
     bodyNode: grid,
     confirmText: 'Закрити',
     showCancel: false
@@ -510,10 +563,7 @@ function applySlideTransition(type, duration, applyToAll = false) {
 function showSlideTransitionModal() {
   const transition = getCurrentSlide()?.transition || { type: 'none', duration: 'normal' };
   const typeField = createNode('select', { id: 'transitionType' },
-    createNode('option', { text: 'Без переходу', properties: { value: 'none' } }),
-    createNode('option', { text: 'Поява', properties: { value: 'fade' } }),
-    createNode('option', { text: 'Зсув ліворуч', properties: { value: 'slide-left' } }),
-    createNode('option', { text: 'Наближення', properties: { value: 'zoom' } })
+    ...Object.entries(TRANSITION_LABELS).map(([value, text]) => createNode('option', { text, properties: { value } }))
   );
   const durationField = createNode('select', { id: 'transitionDuration' },
     createNode('option', { text: 'Швидко', properties: { value: 'fast' } }),
@@ -664,13 +714,45 @@ function showActionError(message) {
   box.classList.remove('hidden');
 }
 
-function describeActionTarget(element, index) {
+function describeElementContent(element) {
   const typeLabels = { text: 'Текст', image: 'Зображення', shape: 'Фігура', table: 'Таблиця', chart: 'Діаграма' };
   const text = element.type === 'text' || element.type === 'shape'
     ? (element.isPlaceholder ? '' : String(element.content || ''))
     : (element.alt || '');
   const snippet = text.replace(/\s+/g, ' ').trim().slice(0, 40);
-  return `${index + 1}. ${typeLabels[element.type] || 'Об’єкт'}${snippet ? ` — ${snippet}` : ''}`;
+  return `${typeLabels[element.type] || 'Об’єкт'}${snippet ? ` — ${snippet}` : ''}`;
+}
+
+function describeActionTarget(element, index) {
+  return `${index + 1}. ${describeElementContent(element)}`;
+}
+
+// Порядок і ефекти всіх об'єктів слайда — один крок Undo. animations: ID об'єкта → список ефектів.
+function setSlideAnimations(slide, animations) {
+  const next = element => animations.get(element.id) || [];
+  if (slide.elements.every(element => JSON.stringify(element.animations || []) === JSON.stringify(next(element)))) return;
+  pushHistory();
+  slide.elements.forEach(element => { element.animations = next(element); });
+  normalizeSlideActions(slide);
+  renderStage();
+  renderToolbarState();
+  markDirty(animations.size ? 'Анімацію налаштовано' : 'Анімацію прибрано');
+}
+
+function showAnimationModal() {
+  const slide = getCurrentSlide();
+  if (!slide?.elements.length) {
+    showInfoModal('Анімація об’єктів', 'Додайте на слайд об’єкт, який потрібно анімувати в показі.');
+    return;
+  }
+  const form = createAnimationForm(slide, getSelectedElements(), describeElementContent);
+  showModal({
+    title: 'Анімація об’єктів',
+    text: 'Ефекти виконуються в показі в порядку списку. Один об’єкт може мати появу, виділення й вихід. На друк і PDF це не впливає.',
+    bodyNode: form.node,
+    confirmText: 'Застосувати',
+    onConfirm: () => setSlideAnimations(slide, form.read())
+  });
 }
 
 // Дія при кліку на вибраному об'єкті: у показі клік або Enter/Space показує, ховає
@@ -802,7 +884,7 @@ function renderToolbarState() {
   dom.fontSizeSelect.value = String(textEl?.style?.fontSize || primary?.style?.fontSize || FONT_SIZES[1]);
   dom.fontFamilySelect.value = textEl?.style?.fontFamily || DEFAULT_TEXT_STYLE.fontFamily;
   dom.lineHeightSelect.value = String(textEl?.style?.lineHeight || DEFAULT_TEXT_STYLE.lineHeight);
-  $$('[data-action="bold"], [data-action="italic"], [data-action="underline"], [data-action="align-left"], [data-action="align-center"], [data-action="align-right"], [data-action="list-bullet"], [data-action="list-number"]').forEach(button => {
+  $$('[data-action="bold"], [data-action="italic"], [data-action="underline"], [data-action="strike"], [data-action="align-left"], [data-action="align-center"], [data-action="align-right"], [data-action="align-justify"], [data-action="list-bullet"], [data-action="list-number"]').forEach(button => {
     button.classList.remove('active');
   });
 
@@ -810,9 +892,12 @@ function renderToolbarState() {
     if (textEl.style.bold) $$('[data-action="bold"]').forEach(btn => btn.classList.add('active'));
     if (textEl.style.italic) $$('[data-action="italic"]').forEach(btn => btn.classList.add('active'));
     if (textEl.style.underline) $$('[data-action="underline"]').forEach(btn => btn.classList.add('active'));
+    if (textEl.style.strike) $$('[data-action="strike"]').forEach(btn => btn.classList.add('active'));
     $$(`[data-action="align-${textEl.style.align || 'left'}"]`).forEach(btn => btn.classList.add('active'));
     if (textEl.style.listType !== 'none') $$(`[data-action="list-${textEl.style.listType}"]`).forEach(btn => btn.classList.add('active'));
   }
+
+  renderScriptState();
 
   // Група інструментів зображення видима лише коли у вибірці є зображення.
   const imageEl = getPrimaryImageElement();
@@ -837,6 +922,15 @@ function renderToolbarState() {
   $$('[data-action="distribute-h"], [data-action="distribute-v"]').forEach(btn => { btn.disabled = unitCount < 3; });
   $$('[data-action="group-objects"]').forEach(btn => { btn.disabled = unitCount < 2; });
   $$('[data-action="ungroup-objects"]').forEach(btn => { btn.disabled = !hasGroup; });
+}
+
+// Під час набору кнопки індексів показують стан біля каретки, інакше — чи весь текст об'єкта в індексі.
+function renderScriptState() {
+  const textEl = getPrimaryTextElement();
+  const editing = getActiveTextEditor();
+  const current = editing ? activeScript() : ['super', 'sub'].find(type => textEl && !textEl.isPlaceholder && hasWholeScript(textEl, type));
+  $$('[data-action="superscript"]').forEach(btn => btn.classList.toggle('active', current === 'super'));
+  $$('[data-action="subscript"]').forEach(btn => btn.classList.toggle('active', current === 'sub'));
 }
 
 function syncSelectionUi() {
@@ -1016,6 +1110,11 @@ function bindToolbar() {
     if (button.closest('.menu-dropdown')) return;
     button.addEventListener('click', event => dispatchAction(button.dataset.action, event.currentTarget));
   });
+  // Кнопки індексів не забирають фокус: виділені символи мають лишитися виділеними.
+  $$('[data-action="superscript"], [data-action="subscript"]').forEach(button => {
+    button.addEventListener('mousedown', event => event.preventDefault());
+  });
+  document.addEventListener('selectionchange', renderScriptState);
 }
 
 function bindContextMenu() {
@@ -1185,6 +1284,7 @@ function bindInputs() {
   window.addEventListener('resize', () => {
     if (!dom.colorPopover.classList.contains('hidden')) positionColorPopover();
     if (autoFitZoom) fitStageToWorkspace();
+    fitPresentationSlide();
   });
 
   // Ctrl+колесо — масштабування полотна.
@@ -1201,9 +1301,11 @@ function bindPresentation() {
   dom.presentPrev.addEventListener('click', showPreviousPresentationSlide);
   dom.presentNext.addEventListener('click', showNextPresentationSlide);
   dom.presentModeToggle.addEventListener('click', togglePresenterMode);
+  presentTools = createPresentTools({ overlay: dom.presentOverlay, wrap: dom.presentStageWrap });
   // Клік по об'єкту з посиланням у режимі показу: https — нова вкладка; слайд — перехід.
   // Клік по тригеру дії показує чи ховає інший об'єкт слайда (лише в DOM показу).
   dom.presentStageWrap.addEventListener('click', event => {
+    if (presentTools.ownsClick()) return;
     const trigger = event.target.closest('[data-action-kind]');
     if (trigger) {
       event.stopPropagation();
@@ -1211,7 +1313,11 @@ function bindPresentation() {
       return;
     }
     const target = event.target.closest('[data-link-kind]');
-    if (!target) return;
+    if (!target) {
+      // Клацання по слайду — наступний об'єкт або слайд, як у PowerPoint.
+      showNextPresentationSlide();
+      return;
+    }
     event.stopPropagation();
     if (target.dataset.linkKind === 'url' && /^https:\/\//i.test(target.dataset.linkHref || '')) {
       window.open(target.dataset.linkHref, '_blank', 'noopener,noreferrer');
@@ -1350,7 +1456,8 @@ function beginRenameFile() {
 function handleKeyboardShortcuts(event) {
   const activeElement = document.activeElement;
   const isTypingInText = activeElement?.isContentEditable || activeElement?.classList?.contains('text-element');
-  const isTypingInInput = activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName);
+  // У відкритому вікні (зокрема пошуку) клавіші не мають змінювати вибраний об'єкт за ним.
+  const isTypingInInput = activeElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName) || !!activeElement.closest('.modal-overlay.active'));
   const ctrlOrMeta = event.ctrlKey || event.metaKey;
   const tableCellFocused = activeElement?.classList?.contains('slide-table-cell');
 
@@ -1365,6 +1472,12 @@ function handleKeyboardShortcuts(event) {
     if ((event.key === 'Enter' || event.key === ' ') && dom.presentStageWrap.contains(activeElement) && activeElement.matches('[data-action-kind]')) {
       event.preventDefault();
       runPresentationAction(activeElement);
+      return;
+    }
+    // Пробіл на кнопці засобу, до якої дійшли клавішею Tab, натискає її, а не гортає показ.
+    if (event.key === ' ' && activeElement?.closest('.present-tools')) return;
+    if (presentTools.handleKey(event)) {
+      event.preventDefault();
       return;
     }
     if (event.key === 'Escape') stopPresentation();
@@ -1402,6 +1515,11 @@ function handleKeyboardShortcuts(event) {
 
   if (ctrlOrMeta) {
     const key = window.OfficeUI.shortcutKey(event);
+    if ((key === 'f' || key === 'h') && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      openFindDialog(key === 'h' ? 'replace' : 'find');
+      return;
+    }
     if (key === 'c' && !(tableCellFocused && tableController.getActiveRange()?.count > 1)) tableController.clearClipboard();
     if (tableCellFocused && key === 'c' && tableController.getActiveRange()?.count > 1) {
       event.preventDefault();
@@ -1464,6 +1582,14 @@ function handleKeyboardShortcuts(event) {
     if (textStyle && !event.shiftKey && !event.altKey && !isTypingInInput) {
       event.preventDefault();
       toggleTextStyle(textStyle);
+      return;
+    }
+
+    // За фізичною клавішею: в українській розкладці крапка й кома стоять інакше.
+    const script = { Period: 'super', Comma: 'sub' }[event.code];
+    if (script && !event.shiftKey && !event.altKey && !isTypingInInput) {
+      event.preventDefault();
+      toggleTextScript(script);
       return;
     }
 
@@ -1559,6 +1685,8 @@ function dispatchAction(action, trigger = null) {
     case 'clear-draft': confirmClearDraft(); break;
     case 'undo': runOfficeCommand('undo') || handleUndo(); break;
     case 'redo': runOfficeCommand('redo') || handleRedo(); break;
+    case 'find': openFindDialog('find'); break;
+    case 'replace': openFindDialog('replace'); break;
     case 'copy': copySelectedElement(); break;
     case 'paste': pasteElement(); break;
     case 'duplicate-element': duplicateSelectedElement(); break;
@@ -1597,6 +1725,7 @@ function dispatchAction(action, trigger = null) {
     case 'show-themes': showThemePicker(); break;
     case 'show-layouts': showLayoutPicker(); break;
     case 'slide-transition': showSlideTransitionModal(); break;
+    case 'edit-animations': showAnimationModal(); break;
     case 'template-title': applyTemplate('title'); break;
     case 'template-text-image': applyTemplate('text-image'); break;
     case 'template-three-blocks': applyTemplate('three-blocks'); break;
@@ -1613,6 +1742,10 @@ function dispatchAction(action, trigger = null) {
     case 'bold': toggleTextStyle('bold'); break;
     case 'italic': toggleTextStyle('italic'); break;
     case 'underline': toggleTextStyle('underline'); break;
+    case 'strike': toggleTextStyle('strike'); break;
+    case 'superscript': toggleTextScript('super'); break;
+    case 'subscript': toggleTextScript('sub'); break;
+    case 'align-justify': setSelectedTextStyle({ align: 'justify' }); break;
     case 'align-left': setSelectedTextStyle({ align: 'left' }); break;
     case 'align-center': setSelectedTextStyle({ align: 'center' }); break;
     case 'align-right': setSelectedTextStyle({ align: 'right' }); break;
@@ -1658,7 +1791,7 @@ function handleRedo() {
 function confirmNewProject() {
   showConfirmModal({
     title: 'Нова презентація',
-    text: 'Поточна презентація буде очищена. Продовжити?',
+    text: 'Поточна презентація буде очищена.',
     confirmText: 'Створити',
     onConfirm: () => {
       cancelDraftHydration();
@@ -2149,8 +2282,12 @@ function findElementById(elementId) {
   return slide.elements.find(element => element.id === elementId) || null;
 }
 
+function isTextTarget(element) {
+  return element.type === 'text' || (element.type === 'shape' && TEXT_SHAPE_TYPES.includes(element.shape));
+}
+
 function setSelectedTextStyle(partial) {
-  const targets = getSelectedElements().filter(element => element.type === 'text' || (element.type === 'shape' && TEXT_SHAPE_TYPES.includes(element.shape)));
+  const targets = getSelectedElements().filter(isTextTarget);
   if (!targets.length) return;
   const changedTargets = targets.filter(element => Object.entries(partial).some(([key, value]) => element.style[key] !== value));
   if (!changedTargets.length) return;
@@ -2262,6 +2399,26 @@ function toggleTextStyle(key) {
   const textEl = getPrimaryTextElement();
   if (!textEl) return;
   setSelectedTextStyle({ [key]: !textEl.style[key] });
+}
+
+// Коли текст редагують — індекс для виділених символів; коли вибрано сам об'єкт — для всього тексту.
+function toggleTextScript(type) {
+  const editor = getActiveTextEditor();
+  if (editor) {
+    toggleEditorScript(editor, type);
+    renderScriptState();
+    return;
+  }
+  const targets = getSelectedElements().filter(element => isTextTarget(element) && !element.isPlaceholder && element.content.trim());
+  if (!targets.length) return;
+  const primary = targets.includes(getPrimaryTextElement()) ? getPrimaryTextElement() : targets[0];
+  const next = hasWholeScript(primary, type) ? null : type;
+  pushHistory();
+  targets.forEach(element => setWholeScript(element, next));
+  renderStage();
+  renderToolbarState();
+  renderCurrentSlideThumbnail();
+  markDirty('Формат тексту змінено');
 }
 
 function toggleTextList(listType) {
@@ -2481,7 +2638,7 @@ async function handleExportPptx() {
 async function writePreparedPptx(presentation, report) {
   setStatusRight('Створюємо PPTX…');
   try {
-    await writePptxPresentation(presentation, state.fileName);
+    await writePptxPresentation(presentation, state.fileName, report.animations);
     showInfoModal('PPTX створено', `Експортовано ${report.slideCount} слайдів і ${report.exportedElements} об’єктів.`);
     setStatusRight('PPTX експортовано');
   } catch (error) {
@@ -2499,12 +2656,17 @@ function handlePrint() {
 // показу, скидається при зміні слайда й новому запуску; модель не змінюється.
 let presentHiddenSlideId = null;
 let presentHiddenOverrides = new Map();
+let presentTools = null;
+// Анімація об'єктів: послідовність поточного слайда й кількість уже виконаних клацань.
+let presentTimeline = { auto: [], clicks: [] };
+let presentStep = 0;
 
 function startPresentation({ presenter = false } = {}) {
   state.presentationIndex = getCurrentSlideIndex();
   presentNotesVisible = false;
   presenterModeActive = presenter;
   presentHiddenSlideId = null;
+  presentTools.reset();
   presentationStartedAt = Date.now();
   clearInterval(presentationTimerId);
   presentationTimerId = window.setInterval(renderPresentationTimer, 1000);
@@ -2546,18 +2708,31 @@ function stopPresentation() {
   dom.presentOverlay.classList.remove('presenter-mode');
   dom.presentOverlay.setAttribute('aria-hidden', 'true');
   dom.presenterPanel.classList.add('hidden');
+  presentTools.reset();
   dom.presentStageWrap.replaceChildren();
   dom.presentNextPreview.replaceChildren();
 }
 
+// Назад: спершу повертаємо видимість до останнього клацання; попередній слайд відкриваємо вже після всіх ефектів.
 function showPreviousPresentationSlide() {
-  if (state.presentationIndex > 0) {
-    state.presentationIndex -= 1;
+  if (presentStep > 0) {
+    presentStep -= 1;
+    const before = hiddenAtStep(state.slides[state.presentationIndex], presentTimeline, presentStep);
+    presentTimeline.clicks[presentStep].filter(item => before.has(item.id)).forEach(item => presentHiddenOverrides.set(item.id, before.get(item.id)));
     renderPresentationSlide();
+  } else if (state.presentationIndex > 0) {
+    state.presentationIndex -= 1;
+    renderPresentationSlide({ complete: true });
   }
 }
 
 function showNextPresentationSlide() {
+  if (presentStep < presentTimeline.clicks.length) {
+    playPresentationStep(presentTimeline.clicks[presentStep]);
+    presentStep += 1;
+    renderPresentationCounter();
+    return;
+  }
   if (state.presentationIndex < state.slides.length - 1) {
     state.presentationIndex += 1;
     renderPresentationSlide();
@@ -2566,13 +2741,55 @@ function showNextPresentationSlide() {
   }
 }
 
-function renderPresentationSlide() {
+// Вузол одразу отримує кінцевий стан кроку, а рух іде поверх нього й лише в DOM показу:
+// після перемальовування слайда він не повторюється, а наступне клацання обриває недограний.
+function playPresentationStep(items) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  dom.presentStageWrap.querySelectorAll('[data-element-id]').forEach(node => {
+    const id = node.dataset.elementId;
+    const own = items.filter(item => item.id === id);
+    if (!own.length) {
+      node.getAnimations().forEach(animation => animation.cancel());
+      return;
+    }
+    const wasHidden = node.style.visibility === 'hidden';
+    const last = own.filter(item => item.kind !== 'emphasis').at(-1);
+    if (last) {
+      presentHiddenOverrides.set(id, last.kind === 'out');
+      setSnapshotElementHidden(node, last.kind === 'out');
+    }
+    playEffects(node, own, { wasHidden, reduced });
+  });
+}
+
+function renderPresentationCounter() {
+  const left = presentTimeline.clicks.length - presentStep;
+  dom.presentSlideCounter.textContent = `Слайд ${state.presentationIndex + 1} із ${state.slides.length}${left ? ` · ще клацань: ${left}` : ''}`;
+}
+
+// Знімок слайда має сталі 960×540: на вузькому чи низькому екрані зменшуємо його, щоб не обрізало.
+function fitPresentationSlide() {
+  const wrap = dom.presentStageWrap;
+  const stage = wrap.querySelector('.present-stage');
+  if (!stage || !wrap.clientWidth) return;
+  const space = getComputedStyle(wrap);
+  const width = wrap.clientWidth - parseFloat(space.paddingLeft) - parseFloat(space.paddingRight);
+  const height = wrap.clientHeight - parseFloat(space.paddingTop) - parseFloat(space.paddingBottom);
+  stage.style.setProperty('--present-stage-scale', String(Math.min(1, width / STAGE_WIDTH, height / STAGE_HEIGHT)));
+}
+
+function renderPresentationSlide({ complete = false } = {}) {
   dom.presentStageWrap.replaceChildren();
   const slide = state.slides[state.presentationIndex];
   if (!slide) return;
-  if (presentHiddenSlideId !== slide.id) {
+  let entered = false;
+  const changed = presentHiddenSlideId !== slide.id;
+  if (changed) {
     presentHiddenSlideId = slide.id;
-    presentHiddenOverrides = new Map();
+    presentTimeline = buildAnimationTimeline(slide);
+    presentStep = complete ? presentTimeline.clicks.length : 0;
+    presentHiddenOverrides = hiddenAtStep(slide, presentTimeline, complete ? presentStep : -1);
+    entered = !complete;
   }
   const snapshot = createSlideSnapshot(slide, { presentation: true });
   // Перемальовування того ж слайда (нотатки, режим доповідача) зберігає показане.
@@ -2580,16 +2797,20 @@ function renderPresentationSlide() {
     if (presentHiddenOverrides.has(node.dataset.elementId)) setSnapshotElementHidden(node, presentHiddenOverrides.get(node.dataset.elementId));
   });
   snapshot.classList.add('present-stage');
-  if (slide.transition?.type && slide.transition.type !== 'none') {
+  // Перехід грає лише на вході до слайда, а не після ввімкнення нотаток чи режиму доповідача.
+  if (changed && slide.transition?.type && slide.transition.type !== 'none') {
     snapshot.classList.add(`present-transition-${slide.transition.type}`, `present-transition-${slide.transition.duration || 'normal'}`);
   }
   dom.presentStageWrap.appendChild(snapshot);
+  fitPresentationSlide();
+  presentTools.attach(snapshot, slide.id);
+  if (entered) playPresentationStep(presentTimeline.auto);
   // Нотатки доповідача — нижня смуга, вмикається клавішею N (за наявності тексту).
   const notes = slide.notes || '';
   dom.presentNotes.textContent = notes;
   dom.presentNotes.classList.toggle('hidden', !(presentNotesVisible && notes));
   dom.presenterNotes.textContent = notes || 'Для цього слайда нотаток немає.';
-  dom.presentSlideCounter.textContent = `Слайд ${state.presentationIndex + 1} із ${state.slides.length}`;
+  renderPresentationCounter();
   dom.presentNextPreview.replaceChildren();
   const nextSlide = state.slides[state.presentationIndex + 1];
   if (nextSlide) {
@@ -2607,6 +2828,7 @@ function runPresentationAction(trigger) {
   const target = [...stageNode.querySelectorAll('[data-element-id]')].find(node => node.dataset.elementId === action.targetId);
   if (!target || target === trigger) return false;
   const hidden = action.kind === 'toggle' ? target.style.visibility !== 'hidden' : action.kind === 'hide';
+  target.getAnimations().forEach(animation => animation.cancel());
   setSnapshotElementHidden(target, hidden);
   presentHiddenOverrides.set(action.targetId, hidden);
   return true;
@@ -2649,7 +2871,7 @@ function showAbout() {
 }
 
 function showShortcuts() {
-  showInfoModal('Клавіатурні скорочення', 'Ctrl+N — нова презентація\nCtrl+O — відкрити\nCtrl+S — зберегти файл\nCtrl+Shift+S — зберегти як…\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+C / Ctrl+V — копіювати / вставити об’єкт\nCtrl+D — дублювати\nDelete — видалити\nСтрілки — рух об’єкта\nF5 — показ');
+  showInfoModal('Клавіатурні скорочення', 'Ctrl+N — нова презентація\nCtrl+O — відкрити\nCtrl+S — зберегти файл\nCtrl+Shift+S — зберегти як…\nCtrl+Z / Ctrl+Y — скасувати / повернути\nCtrl+C / Ctrl+V — копіювати / вставити об’єкт\nCtrl+D — дублювати\nCtrl+F / Ctrl+H — знайти / замінити\nCtrl+B / Ctrl+I / Ctrl+U — жирний / курсив / підкреслення\nCtrl+. / Ctrl+, — верхній / нижній індекс\nDelete — видалити\nСтрілки — рух об’єкта\nF5 / Shift+F5 — показ / показ із панеллю доповідача\n\nУ показі:\n← / → або пробіл — назад / далі\nL — лазерна вказівка\nD — перо, 1–5 — його колір\nE — гумка, Shift+E — стерти все на слайді\nP — режим доповідача, N — нотатки\nEsc — вимкнути засіб або закінчити показ');
 }
 
 function showModal({ title, text = '', bodyNode = null, confirmText = 'Гаразд', cancelText = 'Скасувати', icon = 'oi oi-info', onConfirm = null, onMount = null, onClose = null, showCancel = true }) {

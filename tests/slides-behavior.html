@@ -1411,7 +1411,17 @@
       doc.querySelector('#modalConfirm').click();
       await waitFor(() => doc.querySelector('#modalOverlay').classList.contains('hidden'), 'transition modal closes');
 
-      // Застереження PPTX (перехід не переноситься) показуються ДО запису файлу.
+      // Застереження PPTX показуються ДО запису файлу. Приклад втрати — групування об'єктів.
+      const probe = doc.createElement('script');
+      probe.type = 'module';
+      probe.src = '../tests/fixtures/slides-state-probe.js';
+      doc.head.appendChild(probe);
+      await waitFor(() => win.slidesStateProbe, 'state probe');
+      const groupedElement = win.slidesStateProbe.state.slides.flatMap(slide => slide.elements).find(element => !element.isPlaceholder && element.type === 'text' && !element.groupId);
+      groupedElement.groupId = 'pptx-warning';
+      // Підставна бібліотека не створює пакета, у який дописуються переходи: їх перевіряє slides-animation-behavior.html.
+      const keptTransitions = win.slidesStateProbe.state.slides.map(slide => [slide, slide.transition]);
+      keptTransitions.forEach(([slide]) => { slide.transition = { type: 'none', duration: 'normal' }; });
       let warnedPptxWrites = 0;
       const PptxBeforeWarning = win.PptxGenJS;
       win.PptxGenJS = class {
@@ -1428,7 +1438,7 @@
       const pptxWarningShown = () => slidesModalOpen() && doc.querySelector('#modalConfirm').textContent.includes('Експортувати PPTX');
       clickAction('export-pptx');
       await waitFor(pptxWarningShown, 'pptx warning dialog opens before writing');
-      checks.push(check('PPTX warnings are shown before the file is written', warnedPptxWrites === 0 && doc.querySelector('#modalText').textContent.includes('Переходи')));
+      checks.push(check('PPTX warnings are shown before the file is written', warnedPptxWrites === 0 && doc.querySelector('#modalText').textContent.includes('Групування') && !doc.querySelector('#modalText').textContent.includes('Переходи')));
       doc.querySelector('#modalCancel').click();
       await wait(200);
       checks.push(check('cancelling the PPTX warning writes nothing', warnedPptxWrites === 0 && !slidesModalOpen()));
@@ -1437,7 +1447,9 @@
       doc.querySelector('#modalConfirm').click();
       await waitFor(() => warnedPptxWrites === 1, 'confirmed pptx export writes file');
       await waitFor(() => slidesModalOpen() && doc.querySelector('#modalTitle').textContent === 'PPTX створено', 'pptx result dialog');
-      checks.push(check('confirmed PPTX export writes once and does not repeat warnings', warnedPptxWrites === 1 && !doc.querySelector('#modalText').textContent.includes('Переходи')));
+      checks.push(check('confirmed PPTX export writes once and does not repeat warnings', warnedPptxWrites === 1 && !doc.querySelector('#modalText').textContent.includes('Групування')));
+      groupedElement.groupId = null;
+      keptTransitions.forEach(([slide, transition]) => { slide.transition = transition; });
       doc.querySelector('#modalConfirm').click();
       await waitFor(() => !slidesModalOpen(), 'pptx result dialog closes');
       win.PptxGenJS = PptxBeforeWarning;

@@ -13,7 +13,6 @@
 
   /* Layout heights */
   --office-header-height: 40px;
-  --office-header-strip: 3px;
   --office-menu-height: 34px;
   --office-toolbar-height: 50px;
   --office-contextbar-height: 38px;
@@ -54,7 +53,6 @@
   /* Neutrals */
   --office-color-bg-app: #f4f7fb;
   --office-color-bg-shell: #ffffff;
-  --office-color-bg-header: #f3f4f6;
   --office-color-bg-toolbar: #f8fafc;
   --office-color-bg-context: #f5f7fb;
   --office-color-bg-statusbar: #eef2f7;
@@ -78,7 +76,7 @@
   --office-color-success: #15803d;
   --office-color-warning: #b45309;
 
-  /* Service accents: header strip and icon; primary buttons put white text on them, so each keeps >= 4.5:1 with #fff */
+  /* Service accents: header fill, menu tint and icon; primary buttons put white text on them, so each keeps >= 4.5:1 with #fff */
   --office-accent-text: #2563eb;
   --office-accent-tables: #15803d;
   --office-accent-paint: #b45309;
@@ -88,9 +86,6 @@
 
   /* Default accent slot; override per app root */
   --office-accent: var(--office-accent-text);
-  --office-accent-strong: var(--office-accent);
-  --office-accent-soft: color-mix(in srgb, var(--office-accent) 14%, white);
-  --office-accent-border: color-mix(in srgb, var(--office-accent) 28%, white);
 
   /* Layers */
   --office-z-header: 50;
@@ -108,6 +103,19 @@
 [data-office-service="flowcharts"] { --office-accent: var(--office-accent-flowcharts); }
 [data-office-service="vector"] { --office-accent: var(--office-accent-vector); }
 
+/* Похідні кольори рахуємо там, де задано акцент: у самому :root вони лишилися б синіми для всіх. */
+:root,
+[data-office-service] {
+  --office-accent-strong: var(--office-accent);
+  --office-accent-soft: color-mix(in srgb, var(--office-accent) 14%, white);
+  --office-accent-border: color-mix(in srgb, var(--office-accent) 28%, white);
+  /* Шапка трохи темніша за акцент, щоб велика заливка не різала око, а білий текст читався. */
+  --office-color-bg-header: color-mix(in srgb, var(--office-accent) 88%, black);
+  --office-color-header-text: #ffffff;
+  --office-color-bg-tint: color-mix(in srgb, var(--office-accent) 9%, white);
+  --office-color-bg-tint-strong: color-mix(in srgb, var(--office-accent) 20%, white);
+}
+
 .office-app {
   font-family: var(--office-font-family-base);
   color: var(--office-color-text);
@@ -120,9 +128,8 @@
   align-items: center;
   gap: var(--office-space-10);
   padding: 0 var(--office-shell-inline-padding);
-  color: var(--office-color-text);
+  color: var(--office-color-header-text);
   background: var(--office-color-bg-header);
-  border-bottom: var(--office-header-strip) solid var(--office-accent);
 }
 
 .office-menubar,

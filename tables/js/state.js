@@ -10,6 +10,7 @@ let resizeCol = null;
 
 // Autofill (маркер заповнення)
 let isFilling = false;
+let fillSelectsOnly = false; // порожній зразок: перетягування за кут лише виділяє
 let fillSource = null; // {cMin,cMax,rMin,rMax}
 let fillTarget = null; // {cMin,cMax,rMin,rMax}
 
@@ -161,10 +162,10 @@ function statesEqual(a, b) {
 function saveToHistory() {
   const state = snapshotState();
 
-  // skip duplicates
-  const last = history[history.length - 1];
-  if (statesEqual(last, state)) {
-    if (historyIndex === history.length - 1) last.file = state.file;
+  // Порівнюємо з поточним кроком, а не з останнім: після undo незмінений аркуш не має обрізати redo.
+  const current = history[historyIndex];
+  if (statesEqual(current, state)) {
+    if (historyIndex === history.length - 1) current.file = state.file;
     updateUndoRedoButtons();
     return;
   }

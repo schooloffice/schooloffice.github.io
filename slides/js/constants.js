@@ -53,6 +53,7 @@ export const FONT_FAMILIES = [
 export const FONT_FAMILY_KEYS = FONT_FAMILIES.map(f => f.key);
 export const FONT_FAMILY_CSS = Object.fromEntries(FONT_FAMILIES.map(f => [f.key, f.css]));
 
+export const TEXT_ALIGNMENTS = ['left', 'center', 'right', 'justify'];
 export const LIST_TYPES = ['none', 'bullet', 'number'];
 
 export const DEFAULT_TEXT_STYLE = {
@@ -61,6 +62,7 @@ export const DEFAULT_TEXT_STYLE = {
   bold: false,
   italic: false,
   underline: false,
+  strike: false,
   align: 'left',
   fontFamily: 'sans',
   lineHeight: 1.15,
@@ -150,11 +152,41 @@ export const LAYOUTS = [
       { type: 'title', x: 70, y: 48, w: 820, h: 90, style: { fontSize: 40, bold: true } },
       { type: 'image', x: 230, y: 160, w: 500, h: 320 }
     ]
+  },
+  {
+    key: 'comparison', name: 'Порівняння', slots: [
+      { type: 'title', x: 70, y: 40, w: 820, h: 80, style: { fontSize: 40, bold: true } },
+      { type: 'subtitle', x: 70, y: 132, w: 390, h: 56, style: { fontSize: 28, bold: true } },
+      { type: 'body', x: 70, y: 196, w: 390, h: 290, style: { fontSize: 24 } },
+      { type: 'subtitle', x: 500, y: 132, w: 390, h: 56, style: { fontSize: 28, bold: true } },
+      { type: 'body', x: 500, y: 196, w: 390, h: 290, style: { fontSize: 24 } }
+    ]
+  },
+  {
+    key: 'section', name: 'Заголовок розділу', slots: [
+      { type: 'title', x: 70, y: 190, w: 820, h: 130, style: { fontSize: 54, bold: true } },
+      { type: 'subtitle', x: 70, y: 330, w: 820, h: 90, style: { fontSize: 28, color: '#475569' } }
+    ]
+  },
+  {
+    key: 'title-only', name: 'Лише заголовок', slots: [
+      { type: 'title', x: 70, y: 48, w: 820, h: 90, style: { fontSize: 40, bold: true } }
+    ]
   }
 ];
 export const LAYOUT_KEYS = LAYOUTS.map(layout => layout.key);
 export const DEFAULT_LAYOUT = 'blank';
-export const TRANSITION_TYPES = ['none', 'fade', 'slide-left', 'zoom'];
+export const TRANSITION_LABELS = {
+  none: 'Без переходу',
+  fade: 'Поява',
+  'slide-left': 'Зсув ліворуч',
+  'slide-up': 'Зсув угору',
+  wipe: 'Витирання',
+  split: 'Розкриття від центра',
+  circle: 'Коло',
+  zoom: 'Наближення'
+};
+export const TRANSITION_TYPES = Object.keys(TRANSITION_LABELS);
 export const TRANSITION_DURATIONS = ['fast', 'normal', 'slow'];
 export const DEFAULT_TRANSITION = { type: 'none', duration: 'normal' };
 // Дії при кліку в показі (allowlist): показати, сховати чи перемкнути інший об'єкт слайда.

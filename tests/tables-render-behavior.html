@@ -401,7 +401,7 @@
         win.URL.createObjectURL = origCreateUrl;
         win.HTMLAnchorElement.prototype.click = origAnchorClick;
       }
-      checks.push(['.arttab stores number formats in file version 5', savedProject?.version === 5 && savedProject.sheets[0].cellStyles.P1.includes('style-nf-cur-2-uah')
+      checks.push(['.arttab stores number formats in file version 6', savedProject?.version === 6 && savedProject.sheets[0].cellStyles.P1.includes('style-nf-cur-2-uah')
         && savedProject.sheets[0].cellStyles.P4 === 'style-nf-frac-1']);
       win.TablesWorkbookFile.applyWorkbookPayload(JSON.parse(JSON.stringify(savedProject)));
       await wait(50);
@@ -426,6 +426,89 @@
       });
       await wait(50);
       checks.push(['old project without formats opens unchanged', shown('A1') === '5' && model().cellStyles.A1 === 'style-text-bold']);
+
+      // Виділення мишею по діагоналі, ширина номерів рядків і значок вставлення.
+      const mouse = (target, type) => target.dispatchEvent(new win.MouseEvent(type, { bubbles: type !== 'mouseenter', cancelable: true, button: 0 }));
+      const cellAt = id => doc.querySelector(`td[data-id="${id}"]`);
+      const selection = () => doc.getElementById('selectionInfo')?.textContent || doc.body.innerText.match(/Виділення: (\S+)/)?.[1] || '';
+      const dragHandle = (from, to) => {
+        selectCell(from);
+        mouse(doc.querySelector('.fill-handle'), 'mousedown');
+        mouse(cellAt(to), 'mouseenter');
+        mouse(doc, 'mouseup');
+      };
+      dragHandle('C3', 'E6');
+      checks.push(['dragging the corner of an empty cell selects a diagonal range', selection().includes('C3:E6') && !model().cellData.E6]);
+      dragHandle('E6', 'C3');
+      checks.push(['the corner also selects up and to the left', selection().includes('C3:E6')]);
+      dragHandle('A1', 'A3');
+      checks.push(['the corner of a filled cell still fills', model().cellData.A3 === '5']);
+      const nativeDrag = new win.DragEvent('dragstart', { bubbles: true, cancelable: true });
+      doc.getElementById('inp_A1').dispatchEvent(nativeDrag);
+      checks.push(['text selected in a cell is not dragged instead of the range', nativeDrag.defaultPrevented]);
+
+      const boxOf = node => node.getBoundingClientRect();
+      const near = (a, b, tolerance = 1) => Math.abs(a - b) <= tolerance;
+      checks.push(['row numbers column is narrow', near(boxOf(doc.querySelector('#bodyRows th.row-header')).width, 50)]);
+      const headA = boxOf(doc.querySelector('th[data-col="0"]'));
+      checks.push(['column is as wide as the model says', near(headA.width, 80)]);
+      doc.getElementById('gridWrap').dispatchEvent(new win.MouseEvent('mousemove', { bubbles: true, clientX: headA.right, clientY: headA.top + 10 }));
+      const plus = doc.getElementById('insertColBtn');
+      const plusBox = boxOf(plus);
+      const iconBox = boxOf(plus.querySelector('.oi'));
+      checks.push(['insert button sits on the column border', !plus.classList.contains('hidden') && near(plusBox.left + plusBox.width / 2, headA.right, 1.5)]);
+      checks.push(['plus is centred in the insert button', near(iconBox.left + iconBox.width / 2, plusBox.left + plusBox.width / 2) && near(iconBox.top + iconBox.height / 2, plusBox.top + plusBox.height / 2)]);
+
+      // Escape повертає значення з історії, а Delete/Backspace у полях і діалогах не чіпає клітинок.
+      const press = (target, key) => {
+        const event = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        return event;
+      };
+      const typeAndEscape = (id, value) => {
+        doc.getElementById('inp_' + id).focus();
+        setCell(id, value);
+        press(doc.getElementById('inp_' + id), 'Escape');
+      };
+      const commit = (id, value) => {
+        doc.getElementById('inp_' + id).focus();
+        setCell(id, value);
+        press(doc.getElementById('inp_' + id), 'Enter');
+      };
+      win.closeModal('condFormatModal'); // лишилося відкритим після перевірок умовного форматування, а Escape спершу закриває вікно
+      commit('A1', 'важливе');
+      commit('B2', '=2+3');
+      typeAndEscape('A1', 'чернетка');
+      checks.push(['Escape restores the committed value', model().cellData.A1 === 'важливе' && shown('A1') === 'важливе'
+        && doc.getElementById('formulaBar').value === 'важливе']);
+      typeAndEscape('B2', '7');
+      checks.push(['Escape restores the formula, not its result', model().cellData.B2 === '=2+3' && shown('B2') === '5']);
+      typeAndEscape('D9', 'зайве');
+      checks.push(['Escape in an empty cell leaves no key', !('D9' in model().cellData) && shown('D9') === '']);
+      win.undo();
+      typeAndEscape('A1', 'чернетка');
+      checks.push(['Escape reads the current history step and keeps redo', model().cellData.A1 === 'важливе' && !('B2' in model().cellData)]);
+      win.redo();
+      checks.push(['redo still works after Escape', model().cellData.B2 === '=2+3']);
+      win.TablesSheets.addSheet();
+      commit('A1', 'другий');
+      win.TablesSheets.switchToSheet(0);
+      typeAndEscape('A1', 'чернетка');
+      checks.push(['Escape after switching sheets restores this sheet', model().cellData.A1 === 'важливе']);
+
+      selectCell('B2');
+      doc.activeElement?.blur();
+      win.openModal('namedRangesModal');
+      const editsText = field => { field.focus(); return doc.activeElement === field && !press(field, 'Backspace').defaultPrevented && !press(field, 'Delete').defaultPrevented; };
+      checks.push(['Backspace and Delete edit the range name, not the cells', editsText(doc.getElementById('namedRangeName')) && model().cellData.B2 === '=2+3']);
+      doc.getElementById('namedRangeAddBtn').focus();
+      press(doc.activeElement, 'Delete');
+      checks.push(['Delete on a dialog button keeps the cells', model().cellData.B2 === '=2+3']);
+      win.closeModal('namedRangesModal');
+      checks.push(['Backspace edits the name box, not the cells', editsText(doc.getElementById('activeCellRef')) && model().cellData.B2 === '=2+3']);
+      doc.activeElement.blur();
+      press(doc.body, 'Delete');
+      checks.push(['Delete outside fields still clears the selection', !('B2' in model().cellData)]);
 
       const failures = checks.filter(([, ok]) => !ok).map(([name]) => name);
       result.className = failures.length ? 'fail' : 'pass';

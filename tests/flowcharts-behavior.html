@@ -548,6 +548,12 @@
       addCheck(checks, 'menu actions bind/init help', menuInitCalled === 1 && menuRenderedHelp === 1 && !!menuApi?.handler);
       addCheck(checks, 'menu actions dispatch commands', menuZoom === 1.25 && menuDeleted === 1 && menuHelpPanel.hidden === false && menuMessage.includes('ПЛЮС Схеми'));
 
+      const helpSample = doc.createElement('div');
+      helpSample.innerHTML = '<div class="help-steps"></div>';
+      win.ArtSchemesUI?.renderHelpPanelContent?.(helpSample);
+      addCheck(checks, 'help shows block types', !!helpSample.querySelector('.help-block-types')?.textContent.includes('Типи блоків'));
+      addCheck(checks, 'no link or command to manual.html', !helpSample.querySelector('a[href*="manual"]') && !doc.querySelector('a[href*="manual"], [data-action="open-manual"]'));
+
       const flowState = { snapEnabled: true, lastShapeType: 'process', shapes: [], pendingConn: { fromEl: from, toEl: to } };
       const flowSnapButton = doc.createElement('button');
       const flowShapeButton = doc.createElement('button');
@@ -742,6 +748,8 @@
           const issues = core.validateDiagram(parsed).filter(issue => issue.level !== 'info');
           if (issues.length > 0) allTemplatesClean = false;
 
+          // Місця тем рахує автоматичне розташування: накладання перевіряє flowcharts-mindmap-behavior.html.
+          if (parsed.shapes.every(shape => shape.type === 'topic')) return;
           const shapeBoxes = parsed.shapes.map(getTemplateShapeBox);
           const shapeById = new Map(shapeBoxes.map(shape => [shape.id, shape]));
           for (let i = 0; i < shapeBoxes.length; i++) {

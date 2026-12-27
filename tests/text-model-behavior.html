@@ -389,6 +389,53 @@
       };
     }
 
+    // Друк без зайвих порожніх сторінок: аркуш на екрані не вищий за паперовий.
+    async function runPrintFitChecks(win, doc) {
+      const px = 96 / 2.54;
+      let textAreaFits = true;
+      for (const pageSize of ['a4', 'a5', 'letter']) {
+        for (const orientation of ['portrait', 'landscape']) {
+          for (const margin of [0.5, 2, 5]) {
+            const margins = { top: margin, bottom: margin, left: margin, right: margin };
+            const vars = win.art.page.geometryVars({ pageSize, orientation, margins });
+            const size = win.art.page.SIZES[pageSize];
+            const height = orientation === 'landscape' ? size.width : size.height;
+            const area = parseFloat(vars['--page-height']) - parseFloat(vars['--page-pad-top']) - parseFloat(vars['--page-pad-bottom']);
+            // +1 — допуск пагінації.
+            if (area + 1 > (height - 2 * margin) * px) textAreaFits = false;
+          }
+        }
+      }
+
+      await resetDocument(win, doc);
+      const draft = win.art.editor.getDraftPayload();
+      draft.html = '<table><tbody>' + '<tr><td>Клітинка</td></tr>'.repeat(60) + '</tbody></table>';
+      draft.selection = null;
+      win.art.editor.restoreDraft(draft);
+      win.art.editor.refreshLayout();
+      await wait(300);
+      const pages = Array.from(doc.querySelectorAll('#editor .page'));
+      const sheetHeight = parseFloat(win.getComputedStyle(pages[0]).minHeight);
+      const tableSheetsFit = pages.length > 1 && pages.every(page => page.offsetHeight <= sheetHeight);
+
+      // Ширина паперу вужча за 860px: вузькі відступи оболонки не мають діяти в друку.
+      const rules = Array.from(doc.styleSheets)
+        .filter(sheet => /\/text\/style\.css/.test(sheet.href || ''))
+        .flatMap(sheet => Array.from(sheet.cssRules));
+      const screenOnly = rules
+        .filter(rule => rule.media && /max-width/.test(rule.media.mediaText))
+        .filter(rule => Array.from(rule.cssRules).some(inner => inner.selectorText === '.editor-scroll'))
+        .every(rule => /screen/.test(rule.media.mediaText));
+
+      return {
+        checks: [
+          check('screen text area never exceeds the printed one', textAreaFits),
+          check('sheets starting with a table are not taller than the paper', tableSheetsFit),
+          check('narrow-screen padding does not apply to print', rules.length && screenOnly)
+        ]
+      };
+    }
+
     async function run() {
       await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
 
@@ -404,7 +451,8 @@
       const editor = doc.getElementById('editor');
       const logicalModel = await runLogicalModelChecks(win, doc, editor);
       const pageBreak = await runPageBreakChecks(win, doc, editor);
-      const checks = [...logicalModel.checks, ...pageBreak.checks];
+      const printFit = await runPrintFitChecks(win, doc);
+      const checks = [...logicalModel.checks, ...pageBreak.checks, ...printFit.checks];
       const failed = checks.filter(item => !item.ok);
 
       result.textContent = checks

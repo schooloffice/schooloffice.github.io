@@ -1,5 +1,7 @@
 import { LIMITS, STAGE_HEIGHT, STAGE_WIDTH } from './constants.js';
+import { readAnimations } from './animations.js';
 import { normalizePresentation } from './project.js';
+import { normalizeScripts } from './text-scripts.js';
 
 // PPTX Import Lite (пілот): власний читач обмеженої підмножини PresentationML без сторонніх
 // бібліотек. ZIP розпаковується нативним DecompressionStream із лімітами, XML — DOMParser без DTD.
@@ -317,7 +319,10 @@ const WARNING_TEXT = {
   elementLimit: entry => `Об’єкти понад ліміт слайда пропущено: ${entry.count}`,
   layoutDecor: entry => `Декоративні об’єкти макета чи зразка слайдів не перенесено: ${entry.count}`,
   transitions: entry => `Переходи інших типів не перенесено: ${entry.count}`,
+  transitionEffects: entry => `Переходи замінено схожими: ${entry.count}`,
   animations: entry => `Анімації не перенесено: ${entry.count}`,
+  animationEffects: entry => `Ефекти анімації замінено схожими: ${entry.count}`,
+  animationText: entry => `Текст, що з’являвся за абзацами, з’явиться цілим: ${entry.count}`,
   notes: entry => `Нотатки доповідача не перенесено: ${entry.count}`
 };
 
@@ -507,7 +512,7 @@ function inheritedXfrm(node, chain) {
 
 // --- Текст -------------------------------------------------------------------------------------
 
-const ALIGN = { l: 'left', ctr: 'center', r: 'right', just: 'left', dist: 'left' };
+const ALIGN = { l: 'left', ctr: 'center', r: 'right', just: 'justify', justLow: 'justify', dist: 'justify', thaiDist: 'justify' };
 
 function fontFamilyKey(typeface) {
   const name = String(typeface || '');
@@ -587,6 +592,8 @@ function readText(node, chain, scope, ctx, report, styleNode) {
 
   const paragraphs = [];
   const runs = [];
+  const scripts = [];
+  let contentLength = 0;
   let links = find(nonVisualProps(node), 'p:cNvPr', 'a:hlinkClick') ? 1 : 0;
   let fields = 0;
   let nested = false;
@@ -605,6 +612,11 @@ function readText(node, chain, scope, ctx, report, styleNode) {
       const rPr = child(item, 'a:rPr');
       if (item.localName === 'fld') fields += 1;
       if (child(rPr, 'a:hlinkClick')) links += 1;
+      const baseline = value ? runProp(rPr, level, props => attrNum(props, 'baseline')) : 0;
+      if (baseline) {
+        const start = contentLength + text.length;
+        scripts.push({ start, end: start + value.length, type: baseline > 0 ? 'super' : 'sub' });
+      }
       text += value;
       if (!value.trim()) continue;
       const typeface = runProp(rPr, level, props => child(props, 'a:latin')?.getAttribute('typeface') || null) || '+mn-lt';
@@ -614,12 +626,14 @@ function readText(node, chain, scope, ctx, report, styleNode) {
         bold: !!runProp(rPr, level, flag('b')),
         italic: !!runProp(rPr, level, flag('i')),
         underline: !!runProp(rPr, level, props => (props?.hasAttribute('u') ? props.getAttribute('u') !== 'none' : null)),
+        strike: !!runProp(rPr, level, props => (props?.hasAttribute('strike') ? props.getAttribute('strike') !== 'noStrike' : null)),
         color: runProp(rPr, level, props => colorOf(child(props, 'a:solidFill'), scope), fontRefColor) || '#000000',
         font: fontFamilyKey(typeface === '+mj-lt' ? scope.theme.fonts.major : typeface === '+mn-lt' ? scope.theme.fonts.minor : typeface)
       });
     }
     const hasText = !!text.trim();
     if (hasText && level > 0) nested = true;
+    contentLength += text.length + 1;
     paragraphs.push({
       text,
       hasText,
@@ -636,7 +650,7 @@ function readText(node, chain, scope, ctx, report, styleNode) {
   const textParagraphs = paragraphs.filter(item => item.hasText);
   const bullets = textParagraphs.map(item => ({ bullet: item.bullet, weight: 1 }));
   const aligns = textParagraphs.map(item => ({ align: item.align, weight: 1 }));
-  const mixed = ['size', 'bold', 'italic', 'underline', 'color', 'font'].some(key => new Set(runs.map(run => run[key])).size > 1)
+  const mixed = ['size', 'bold', 'italic', 'underline', 'strike', 'color', 'font'].some(key => new Set(runs.map(run => run[key])).size > 1)
     || new Set(aligns.map(item => item.align)).size > 1
     || new Set(bullets.map(item => item.bullet)).size > 1;
   if (mixed) report.add('mixedText');
@@ -645,12 +659,14 @@ function readText(node, chain, scope, ctx, report, styleNode) {
   const lineSpacing = textParagraphs[0]?.lineSpacing;
   return {
     content,
+    scripts: normalizeScripts(scripts, content),
     style: {
       fontSize: Math.round((majority(runs, 'size') ?? 18) * fontScale * ctx.pointScale * 10) / 10,
       color: majority(runs, 'color') || '#000000',
       bold: !!majority(runs, 'bold'),
       italic: !!majority(runs, 'italic'),
       underline: !!majority(runs, 'underline'),
+      strike: !!majority(runs, 'strike'),
       align: ALIGN[majority(aligns, 'align')] || 'left',
       fontFamily: majority(runs, 'font') || 'sans',
       lineHeight: lineSpacing ? Math.min(3, Math.max(0.8, round2(1.2 * lineSpacing / 100000))) : 1.2,
@@ -734,11 +750,12 @@ function convertShape(node, scope, ctx, report) {
       type: 'shape',
       shape: geometry === 'ellipse' ? 'circle' : 'rect',
       content: text?.content || '',
+      scripts: text?.scripts || [],
       style: { ...(text?.style || {}), fill: fill || 'transparent', stroke: stroke || 'transparent' }
     };
   }
   // Порожній placeholder чи напис у показі PowerPoint не видно — не створюємо порожній блок.
-  return text ? { ...base, type: 'text', content: text.content, style: text.style } : null;
+  return text ? { ...base, type: 'text', content: text.content, scripts: text.scripts, style: text.style } : null;
 }
 
 function imageMime(bytes) {
@@ -854,25 +871,38 @@ function groupContext(node, ctx, report) {
   };
 }
 
-// Переходи PPTX різноманітніші за власні; беремо найближчий із чотирьох і чесно
-// повідомляємо про ті, для яких близького немає.
+// Переходи PPTX різноманітніші за власні; беремо найближчий і чесно повідомляємо
+// і про заміну, і про ті, для яких близького немає.
 const TRANSITION_KINDS = {
   fade: 'fade', dissolve: 'fade', fadeThroughBlack: 'fade',
-  push: 'slide-left', pull: 'slide-left', cover: 'slide-left', wipe: 'slide-left',
-  strips: 'slide-left', comb: 'slide-left', split: 'slide-left',
+  push: 'slide-left', pull: 'slide-left', cover: 'slide-left',
+  wipe: 'wipe', strips: 'wipe', comb: 'wipe',
+  split: 'split', circle: 'circle',
   zoom: 'zoom', newsflash: 'zoom', warp: 'zoom'
+};
+// Чи збігається перехід із власним разом із напрямком (dir без значення в файлі — ліворуч, для split — out).
+const EXACT_TRANSITIONS = {
+  fade: () => true,
+  push: node => ['l', 'u', ''].includes(node.getAttribute('dir') || ''),
+  wipe: node => node.getAttribute('dir') === 'r',
+  split: node => node.getAttribute('orient') === 'vert' && node.getAttribute('dir') !== 'in',
+  circle: () => true,
+  zoom: node => node.getAttribute('dir') !== 'in'
 };
 const TRANSITION_SPEEDS = { slow: 'slow', med: 'normal', fast: 'fast' };
 
 function readTransition(doc, report) {
   const node = doc.getElementsByTagNameNS(NS.p, 'transition')[0];
   if (!node) return { type: 'none', duration: 'normal' };
-  const kind = [...node.children].map(item => item.localName).find(name => name !== 'sndAc');
-  const type = TRANSITION_KINDS[kind] || 'none';
+  const effect = [...node.children].find(item => item.localName !== 'sndAc');
+  const kind = effect?.localName || '';
+  const upward = ['push', 'pull', 'cover'].includes(kind) && effect.getAttribute('dir') === 'u';
+  const type = upward ? 'slide-up' : (Object.hasOwn(TRANSITION_KINDS, kind) && TRANSITION_KINDS[kind]) || 'none';
   if (type === 'none') {
     report.add('transitions');
     return { type: 'none', duration: 'normal' };
   }
+  if (!EXACT_TRANSITIONS[kind]?.(effect)) report.add('transitionEffects');
   return { type, duration: TRANSITION_SPEEDS[node.getAttribute('spd')] || 'normal' };
 }
 
@@ -896,6 +926,7 @@ async function convertTree(tree, scope, ctx, report, elements) {
       continue;
     }
     let element = null;
+    const firstElement = elements.length;
     if (node.localName === 'sp') element = convertShape(node, scope, ctx, report);
     else if (node.localName === 'pic') element = await convertPicture(node, scope, ctx, report);
     else if (node.localName === 'grpSp') {
@@ -907,6 +938,9 @@ async function convertTree(tree, scope, ctx, report, elements) {
     else if (node.localName === 'cxnSp') report.add('lines');
     else if (node.localName === 'contentPart') report.add('embedded');
     if (element) elements.push({ ...element, id: `pptx-${ctx.slideIndex + 1}-${elements.length + 1}`, z: elements.length + 1 });
+    // Анімація посилається на номер фігури або групи у файлі.
+    const shapeId = child(nonVisualProps(node), 'p:cNvPr')?.getAttribute('id');
+    if (shapeId && elements.length > firstElement) scope.shapeIds.set(shapeId, elements.slice(firstElement).map(item => item.id));
   }
 }
 
@@ -930,6 +964,7 @@ async function slideScope(ctx, slidePart, slideDoc, defaultTextStyle) {
     ...attributesOf(find(slideDoc.documentElement, 'p:clrMapOvr', 'a:overrideClrMapping'))
   };
   return {
+    shapeIds: new Map(),
     slideRels, layoutPart, layout, masterPart, master, clrMap, defaultTextStyle,
     theme: ctx.themes.get(themePart),
     layoutPlaceholders: collectPlaceholders(layout),
@@ -991,7 +1026,11 @@ async function convertSlide(ctx, slidePart, defaultTextStyle, report) {
   await convertTree(find(root, 'p:cSld', 'p:spTree'), scope, ctx, report, elements);
   reportLayoutDecor(ctx, scope, doc, report);
   const transition = readTransition(doc, report);
-  if (doc.getElementsByTagNameNS(NS.p, 'spTgt').length) report.add('animations');
+  const { animations, lost, changed, paragraphs } = readAnimations(doc, scope.shapeIds);
+  elements.forEach(element => { element.animations = animations.get(element.id) || []; });
+  if (lost) report.add('animations', { amount: lost });
+  if (changed) report.add('animationEffects', { amount: changed });
+  if (paragraphs) report.add('animationText', { amount: paragraphs });
   const notesDoc = await readXml(ctx, firstRelPart(ctx, scope.slideRels, 'notesSlide'));
   const notesText = [...(notesDoc?.getElementsByTagNameNS(NS.p, 'sp') || [])]
     .some(shape => placeholderOf(shape)?.getAttribute('type') === 'body' && shape.textContent.trim());

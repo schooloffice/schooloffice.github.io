@@ -4,6 +4,7 @@ import { state } from './state.js';
 import { $$ } from './utils.js';
 
 let draggedSlideId = null;
+let revealedSlide = '';
 
 export function renderSlideList({
   host,
@@ -15,6 +16,7 @@ export function renderSlideList({
   renderWorkspace,
   setStatusRight
 }) {
+  const { scrollLeft, scrollTop } = host;
   host.innerHTML = '';
   state.slides.forEach((slide, index) => {
     const card = document.createElement('div');
@@ -71,7 +73,10 @@ export function renderSlideList({
 
     const title = document.createElement('div');
     title.className = 'slide-card-title';
-    title.textContent = `Слайд ${index + 1}`;
+    const titleWord = document.createElement('span');
+    titleWord.className = 'slide-card-title-word';
+    titleWord.textContent = 'Слайд ';
+    title.append(titleWord, String(index + 1));
     titleWrap.append(dragHandle, title);
 
     const cardActions = document.createElement('div');
@@ -98,6 +103,35 @@ export function renderSlideList({
     card.append(head, thumbButton);
     host.appendChild(card);
   });
+  revealActiveInStrip(host, scrollLeft);
+  revealActiveInColumn(host, scrollTop);
+}
+
+// У стовпці прокручуємо лише після переходу чи переміщення, щоб не смикати список під час редагування.
+function revealActiveInColumn(host, scrollTop) {
+  if (host.scrollHeight <= host.clientHeight) return;
+  host.scrollTop = scrollTop;
+  const current = `${state.slides.findIndex(slide => slide.id === state.currentSlideId)}:${state.currentSlideId}`;
+  if (current === revealedSlide) return;
+  const card = host.querySelector('.slide-card.active');
+  if (!card) return;
+  revealedSlide = current;
+  const area = host.getBoundingClientRect();
+  const box = card.getBoundingClientRect();
+  if (box.bottom > area.bottom) host.scrollTop += box.bottom - area.bottom + 6;
+  else if (box.top < area.top) host.scrollTop += box.top - area.top - 6;
+}
+
+// На телефоні список — горизонтальна смуга: вибраний слайд разом із кнопками має бути видно.
+function revealActiveInStrip(host, scrollLeft) {
+  if (host.scrollWidth <= host.clientWidth) return;
+  host.scrollLeft = scrollLeft;
+  const card = host.querySelector('.slide-card.active');
+  if (!card) return;
+  const area = host.getBoundingClientRect();
+  const box = card.getBoundingClientRect();
+  if (box.right > area.right) host.scrollLeft += box.right - area.right + 6;
+  else if (box.left < area.left) host.scrollLeft += box.left - area.left - 6;
 }
 
 export function renderSlideThumbnail(host, slideId = state.currentSlideId) {

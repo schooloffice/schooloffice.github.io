@@ -83,7 +83,7 @@
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="page-setup" role="menuitem">
-          <span><i class="oi oi-file-text"></i> Налаштування сторінки…</span>
+          <span><i class="oi oi-file-cog"></i> Налаштування сторінки…</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="print" role="menuitem">
@@ -126,7 +126,7 @@
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="select-all" role="menuitem">
-          <span><i class="oi oi-square-dashed-mouse-pointer"></i> Виділити все</span>
+          <span><i class="oi oi-text-select"></i> Виділити все</span>
           <span class="shortcut">Ctrl+A</span>
         </button>
         <div class="menu-sep"></div>
@@ -135,7 +135,7 @@
           <span class="shortcut">Ctrl+F</span>
         </button>
         <button class="menu-item" data-action="replace" role="menuitem">
-          <span><i class="oi oi-arrow-right-left"></i> Замінити…</span>
+          <span><i class="oi oi-replace"></i> Замінити…</span>
           <span class="shortcut">Ctrl+H</span>
         </button>
       </div>
@@ -153,18 +153,25 @@
         <button class="menu-item" data-action="insert-image" role="menuitem">
           <span><i class="oi oi-image"></i> Зображення…</span>
         </button>
+        <button class="menu-item" data-action="insert-link" role="menuitem">
+          <span><i class="oi oi-link"></i> Посилання…</span>
+          <span class="shortcut">Ctrl+K</span>
+        </button>
+        <button class="menu-item" data-action="insert-symbol" role="menuitem">
+          <span><i class="oi oi-omega"></i> Символ…</span>
+        </button>
         <button class="menu-item" data-action="insert-hr" role="menuitem">
           <span><i class="oi oi-minus"></i> Горизонтальна лінія</span>
         </button>
         <button class="menu-item" data-action="insert-page-break" role="menuitem">
-          <span><i class="oi oi-file-plus"></i> Розрив сторінки</span>
+          <span><i class="oi oi-separator-horizontal"></i> Розрив сторінки</span>
           <span class="shortcut">Ctrl+Enter</span>
         </button>
         <button class="menu-item" data-action="insert-section-break" role="menuitem">
           <span><i class="oi oi-layers"></i> Розрив розділу (з нової сторінки)</span>
         </button>
         <button class="menu-item" data-action="header-footer" role="menuitem">
-          <span><i class="oi oi-heading"></i> Колонтитули й номери сторінок…</span>
+          <span><i class="oi oi-panel-top-bottom-dashed"></i> Колонтитули й номери сторінок…</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="insert-toc" role="menuitem">
@@ -175,6 +182,45 @@
         </button>
         <button class="menu-item" data-action="remove-toc" role="menuitem">
           <span><i class="oi oi-trash-2"></i> Видалити зміст</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Формат -->
+    <div class="menu-item-wrap">
+      <button class="menu-title" data-menu="format" role="menuitem" aria-haspopup="true" aria-expanded="false">
+        Формат
+      </button>
+      <div class="menu-dropdown" data-menu="format" role="menu">
+        <button class="menu-item" data-action="paragraph" role="menuitem">
+          <span><i class="oi oi-pilcrow"></i> Абзац…</span>
+        </button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="superscript" role="menuitemcheckbox" aria-checked="false">
+          <span><span class="tb-glyph" aria-hidden="true">x²</span> Верхній індекс</span>
+          <span class="shortcut">Ctrl+.</span>
+        </button>
+        <button class="menu-item" data-action="subscript" role="menuitemcheckbox" aria-checked="false">
+          <span><span class="tb-glyph" aria-hidden="true">x₂</span> Нижній індекс</span>
+          <span class="shortcut">Ctrl+,</span>
+        </button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="case-sentence" role="menuitem">
+          <span><span class="tb-glyph" aria-hidden="true">Аб</span> Як у реченні</span>
+        </button>
+        <button class="menu-item" data-action="case-lower" role="menuitem">
+          <span><span class="tb-glyph" aria-hidden="true">аб</span> усі малі</span>
+        </button>
+        <button class="menu-item" data-action="case-upper" role="menuitem">
+          <span><span class="tb-glyph" aria-hidden="true">АБ</span> УСІ ВЕЛИКІ</span>
+        </button>
+        <button class="menu-item" data-action="case-title" role="menuitem">
+          <span><span class="tb-glyph" aria-hidden="true">Аб</span> Кожне Слово З Великої</span>
+        </button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="clear-format" role="menuitem">
+          <span><i class="oi oi-remove-formatting"></i> Очистити форматування</span>
+          <span class="shortcut">Ctrl+\</span>
         </button>
       </div>
     </div>
@@ -190,6 +236,15 @@
         </button>
         <button class="menu-item" data-action="orient-landscape" role="menuitem">
           <span><i class="oi oi-file icon-rotated"></i> Альбомна</span>
+        </button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="view-flow" role="menuitemradio" aria-checked="false"
+          title="Текст перенесено за шириною екрана, поля аркуша приховано. Файл і друк не змінюються">
+          <span><i class="oi oi-book-open"></i> Зручний текст</span>
+        </button>
+        <button class="menu-item" data-action="view-page" role="menuitemradio" aria-checked="false"
+          title="Аркуш цілком, як на папері">
+          <span><i class="oi oi-file-text"></i> Уся сторінка</span>
         </button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="zoom-75" role="menuitem">75%</button>
@@ -317,13 +372,17 @@
         title="По ширині" aria-label="По ширині">
         <i class="oi oi-text-align-justify" aria-hidden="true"></i>
       </button>
-      <button class="tb-btn" data-image-layout="wrap-left"
+      <span class="tb-line-spacing">
+        <span aria-hidden="true">↕</span>
+        <select class="tb-select" id="tbLineSpacing" title="Міжрядковий інтервал" aria-label="Міжрядковий інтервал"></select>
+      </span>
+      <button class="tb-btn" data-image-layout="wrap-left" hidden
         title="Обтікання: ліворуч" aria-label="Обтікання: ліворуч">
         <i class="oi oi-image" aria-hidden="true"></i>
         <i class="oi oi-arrow-left image-layout-arrow" aria-hidden="true"></i>
       </button>
 
-      <button class="tb-btn" data-image-layout="wrap-right"
+      <button class="tb-btn" data-image-layout="wrap-right" hidden
         title="Обтікання: праворуч" aria-label="Обтікання: праворуч">
         <i class="oi oi-image" aria-hidden="true"></i>
         <i class="oi oi-arrow-right image-layout-arrow" aria-hidden="true"></i>
@@ -360,6 +419,9 @@
       <button class="tb-btn tb-btn-wide" type="button" data-menu-action="insert-table" title="Вставити таблицю">
         <i class="oi oi-table" aria-hidden="true"></i><span class="tb-label">Таблиця</span>
       </button>
+      <button class="tb-btn" type="button" data-menu-action="insert-link" title="Посилання (Ctrl+K)" aria-label="Посилання">
+        <i class="oi oi-link" aria-hidden="true"></i>
+      </button>
     </div>
 
     <div class="tb-sep" aria-hidden="true"></div>
@@ -369,7 +431,7 @@
       <div class="palette-wrap">
         <button class="tb-btn palette-toggle" type="button" data-palette="text" title="Колір тексту"
           aria-label="Колір тексту" aria-expanded="false">
-          <i class="oi oi-type" aria-hidden="true"></i>
+          <i class="oi oi-baseline" aria-hidden="true"></i>
         </button>
         <div class="palette-popover" id="textPalette" hidden>
           <div class="palette-title">Колір тексту</div>
@@ -423,9 +485,25 @@
       <span><i class="oi oi-clipboard-paste" aria-hidden="true"></i> Вставити</span><span class="shortcut">Ctrl+V</span>
     </button>
     <button class="menu-item" type="button" data-context-action="select-all">
-      <span><i class="oi oi-square-dashed-mouse-pointer" aria-hidden="true"></i> Виділити все</span><span class="shortcut">Ctrl+A</span>
+      <span><i class="oi oi-text-select" aria-hidden="true"></i> Виділити все</span><span class="shortcut">Ctrl+A</span>
     </button>
     <div class="menu-sep" role="separator"></div>
+    <button class="menu-item" type="button" data-context-action="paragraph">
+      <span><i class="oi oi-pilcrow" aria-hidden="true"></i> Абзац…</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="clear-format">
+      <span><i class="oi oi-remove-formatting" aria-hidden="true"></i> Очистити форматування</span><span class="shortcut">Ctrl+\</span>
+    </button>
+    <div class="menu-sep" role="separator"></div>
+    <button class="menu-item" type="button" data-context-action="open-link" data-context-link hidden>
+      <span><i class="oi oi-external-link" aria-hidden="true"></i> Відкрити посилання</span><span class="shortcut">Ctrl+клац</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="insert-link">
+      <span><i class="oi oi-link" aria-hidden="true"></i> <span class="context-label">Вставити посилання…</span></span><span class="shortcut">Ctrl+K</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="remove-link" data-context-link hidden>
+      <span><i class="oi oi-unlink" aria-hidden="true"></i> Прибрати посилання</span>
+    </button>
     <button class="menu-item" type="button" data-context-action="insert-table">
       <span><i class="oi oi-table" aria-hidden="true"></i> Вставити таблицю…</span>
     </button>
@@ -433,7 +511,7 @@
       <span><i class="oi oi-image" aria-hidden="true"></i> Вставити зображення…</span>
     </button>
     <button class="menu-item" type="button" data-context-action="insert-page-break">
-      <span><i class="oi oi-file-plus" aria-hidden="true"></i> Розрив сторінки</span><span class="shortcut">Ctrl+Enter</span>
+      <span><i class="oi oi-separator-horizontal" aria-hidden="true"></i> Розрив сторінки</span><span class="shortcut">Ctrl+Enter</span>
     </button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" type="button" data-context-action="find">
@@ -467,6 +545,18 @@
     </button>
 
     <div class="menu-sep" role="separator"></div>
+    <div class="table-context-title" role="presentation">Клітинки</div>
+    <button class="menu-item" type="button" data-context-action="cells-merge" role="menuitem">
+      <span><i class="oi oi-table-cells-merge" aria-hidden="true"></i> Об’єднати</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="cells-split" role="menuitem">
+      <span><i class="oi oi-table" aria-hidden="true"></i> Роз’єднати</span>
+    </button>
+    <button class="menu-item" type="button" data-context-action="cells-format" role="menuitem">
+      <span><i class="oi oi-paint-bucket" aria-hidden="true"></i> Межі й заливка…</span>
+    </button>
+
+    <div class="menu-sep" role="separator"></div>
     <div class="table-context-title" role="presentation">Ширина колонки</div>
     <button class="menu-item" type="button" data-context-action="column-narrower" role="menuitem">
       <span><i class="oi oi-fold-horizontal" aria-hidden="true"></i> Зробити вужчою</span>
@@ -480,7 +570,7 @@
 
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item danger" type="button" data-context-action="table-delete" role="menuitem">
-      <span><i class="oi oi-table-cells-merge" aria-hidden="true"></i> Видалити таблицю…</span>
+      <span><i class="oi oi-trash-2" aria-hidden="true"></i> Видалити таблицю…</span>
     </button>
   </div>
 
@@ -598,6 +688,161 @@
     </div>
   </div>
 
+  <!-- Абзац -->
+  <div id="modalParagraph" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalParagraphTitle">
+    <div class="modal-box">
+      <div class="modal-title" id="modalParagraphTitle">
+        <i class="oi oi-pilcrow" aria-hidden="true"></i>
+        Абзац
+      </div>
+      <form id="paragraphForm" class="page-setup" novalidate>
+        <label class="page-setup-field">
+          Вирівнювання
+          <select id="paragraphAlign" class="tb-select" data-autofocus>
+            <option value="" data-mixed disabled hidden>різні</option>
+            <option value="left">По лівому краю</option>
+            <option value="center">По центру</option>
+            <option value="right">По правому краю</option>
+            <option value="justify">По ширині</option>
+          </select>
+        </label>
+        <fieldset class="page-setup-group">
+          <legend>Відступи (сантиметри)</legend>
+          <div class="page-setup-margins">
+            <label class="page-setup-field">
+              Зліва
+              <input type="text" inputmode="decimal" id="paragraphLeft" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+            <label class="page-setup-field">
+              Справа
+              <input type="text" inputmode="decimal" id="paragraphRight" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+            <label class="page-setup-field">
+              Перший рядок
+              <select id="paragraphFirstKind" class="tb-select">
+                <option value="" data-mixed disabled hidden>різні</option>
+                <option value="none">немає</option>
+                <option value="indent">відступ</option>
+                <option value="hanging">виступ</option>
+              </select>
+            </label>
+            <label class="page-setup-field">
+              На скільки
+              <input type="text" inputmode="decimal" id="paragraphFirst" aria-label="Відступ або виступ першого рядка, см" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+          </div>
+        </fieldset>
+        <fieldset class="page-setup-group">
+          <legend>Інтервали</legend>
+          <div class="page-setup-margins paragraph-spacing">
+            <label class="page-setup-field">
+              Перед, пт
+              <input type="text" inputmode="decimal" id="paragraphBefore" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+            <label class="page-setup-field">
+              Після, пт
+              <input type="text" inputmode="decimal" id="paragraphAfter" autocomplete="off" aria-describedby="paragraphError">
+            </label>
+            <label class="page-setup-field">
+              Міжрядковий
+              <select id="paragraphLine" class="tb-select"></select>
+            </label>
+          </div>
+        </fieldset>
+        <p class="page-setup-note" id="paragraphNote" hidden></p>
+        <p class="find-status link-error" id="paragraphError" role="alert"></p>
+      </form>
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" data-close-modal="modalParagraph">Скасувати</button>
+        <button class="btn-primary" type="submit" form="paragraphForm" data-paragraph-apply>Застосувати</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Межі й заливка таблиці -->
+  <div id="modalTableFormat" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTableFormatTitle">
+    <div class="modal-box">
+      <div class="modal-title" id="modalTableFormatTitle">
+        <i class="oi oi-paint-bucket" aria-hidden="true"></i>
+        Межі й заливка
+      </div>
+      <form id="tableFormatForm" class="page-setup" novalidate>
+        <label class="page-setup-field">
+          Застосувати до
+          <select name="tableScope" class="tb-select" data-autofocus>
+            <option value="cells">Виділені клітинки</option>
+            <option value="table">Уся таблиця</option>
+          </select>
+        </label>
+        <fieldset class="page-setup-group">
+          <legend>Межі</legend>
+          <label class="page-setup-radio"><input type="radio" name="tableBorders" value="keep" checked> Не змінювати</label>
+          <label class="page-setup-radio"><input type="radio" name="tableBorders" value="all"> Усі</label>
+          <label class="page-setup-radio"><input type="radio" name="tableBorders" value="outer"> Зовнішні</label>
+          <label class="page-setup-radio"><input type="radio" name="tableBorders" value="none"> Без меж</label>
+          <div class="table-line-options">
+            <div class="table-swatches" id="tableLineColors" role="radiogroup" aria-label="Колір меж"></div>
+            <label class="page-setup-field">
+              Товщина
+              <select name="tableLineWidth" id="tableLineWidth" class="tb-select"></select>
+            </label>
+          </div>
+          <p class="page-setup-note">«Зовнішні» змінює лише рамку: лінії всередині лишаються.</p>
+        </fieldset>
+        <fieldset class="page-setup-group">
+          <legend>Заливка</legend>
+          <label class="page-setup-radio"><input type="radio" name="tableFill" value="keep" checked> Не змінювати</label>
+          <label class="page-setup-radio"><input type="radio" name="tableFill" value="none"> Без заливки</label>
+          <div class="table-swatches" id="tableFillColors" role="radiogroup" aria-label="Колір заливки"></div>
+        </fieldset>
+      </form>
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" data-close-modal="modalTableFormat">Скасувати</button>
+        <button class="btn-primary" type="submit" form="tableFormatForm" data-table-format-apply>Застосувати</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Посилання -->
+  <div id="modalLink" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalLinkTitle">
+    <div class="modal-box">
+      <div class="modal-title" id="modalLinkTitle">
+        <i class="oi oi-link" aria-hidden="true"></i>
+        <span id="modalLinkTitleText">Вставити посилання</span>
+      </div>
+      <form id="linkForm" novalidate>
+        <div class="find-fields">
+          <label class="find-field" for="linkText">Текст
+            <input type="text" id="linkText" autocomplete="off">
+          </label>
+          <label class="find-field" for="linkAddress">Адреса сайту або пошти
+            <input type="text" inputmode="url" id="linkAddress" placeholder="https://" data-autofocus autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="linkError">
+          </label>
+        </div>
+        <p class="find-status link-error" id="linkError" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn-secondary" type="button" data-link-remove hidden>Прибрати посилання</button>
+          <button class="btn-secondary" type="button" data-close-modal="modalLink">Скасувати</button>
+          <button class="btn-primary" type="submit" data-link-apply>Вставити</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Символ -->
+  <div id="modalSymbol" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalSymbolTitle">
+    <div class="modal-box modal-wide">
+      <div class="modal-title" id="modalSymbolTitle">
+        <i class="oi oi-omega" aria-hidden="true"></i>
+        Вставити символ
+      </div>
+      <div class="symbol-groups" id="symbolGroups"></div>
+      <div class="modal-actions modal-actions-spaced">
+        <button class="btn-secondary" type="button" data-close-modal="modalSymbol">Скасувати</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Пошук і заміна -->
   <div id="modalFind" class="modal-overlay find-overlay" role="dialog" aria-modal="true" aria-labelledby="modalFindTitle">
     <div class="modal-box find-box">
@@ -629,7 +874,7 @@
   <div id="modalPageSetup" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalPageSetupTitle">
     <div class="modal-box">
       <div class="modal-title" id="modalPageSetupTitle">
-        <i class="oi oi-file-text" aria-hidden="true"></i>
+        <i class="oi oi-file-cog" aria-hidden="true"></i>
         Налаштування сторінки
       </div>
 
@@ -705,7 +950,7 @@
   <div id="modalHeaderFooter" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalHeaderFooterTitle">
     <div class="modal-box">
       <div class="modal-title" id="modalHeaderFooterTitle">
-        <i class="oi oi-heading" aria-hidden="true"></i>
+        <i class="oi oi-panel-top-bottom-dashed" aria-hidden="true"></i>
         Колонтитули й номери сторінок
       </div>
 
@@ -754,6 +999,8 @@
         Масштаб
       </div>
       <div class="zoom-options">
+        <button class="save-format-btn" data-set-view="flow">Зручний текст</button>
+        <button class="save-format-btn" data-set-view="page">Уся сторінка</button>
         <button class="save-format-btn" data-set-zoom="75">75%</button>
         <button class="save-format-btn" data-set-zoom="100">100%</button>
         <button class="save-format-btn" data-set-zoom="125">125%</button>
@@ -774,6 +1021,9 @@
         <kbd>Ctrl+B</kbd><span>Жирний</span>
         <kbd>Ctrl+I</kbd><span>Курсив</span>
         <kbd>Ctrl+U</kbd><span>Підкреслення</span>
+        <kbd>Ctrl+.</kbd><span>Верхній індекс</span>
+        <kbd>Ctrl+,</kbd><span>Нижній індекс</span>
+        <kbd>Ctrl+\</kbd><span>Очистити форматування</span>
         <kbd>Ctrl+Z</kbd><span>Скасувати</span>
         <kbd>Ctrl+Y</kbd><span>Повернути</span>
         <kbd>Ctrl+S</kbd><span>Зберегти в той самий файл</span>
@@ -787,8 +1037,11 @@
         <kbd>Ctrl+X</kbd><span>Вирізати</span>
         <kbd>Ctrl+C</kbd><span>Копіювати</span>
         <kbd>Ctrl+V</kbd><span>Вставити</span>
-        <kbd>Tab</kbd><span>Наступна клітинка таблиці</span>
-        <kbd>Shift+Tab</kbd><span>Попередня клітинка таблиці</span>
+        <kbd>Ctrl+K</kbd><span>Посилання</span>
+        <kbd>Tab</kbd><span>Наступна клітинка таблиці; вкладений пункт списку</span>
+        <kbd>Shift+Tab</kbd><span>Попередня клітинка таблиці; пункт на рівень вище</span>
+        <kbd>Shift+стрілки</kbd><span>Виділити текст або клітинки таблиці</span>
+        <kbd>Shift+F10</kbd><span>Дії з таблицею</span>
       </div>
       <div class="modal-actions modal-actions-spaced">
         <button class="btn-primary" data-autofocus data-close-modal="modalShortcuts">
@@ -879,6 +1132,9 @@
   <script src="core/document-model.js"></script>
   <script src="core/history.js"></script>
   <script src="core/selection.js"></script>
+  <script src="core/lists.js"></script>
+  <script src="core/format.js"></script>
+  <script src="core/table.js"></script>
   <script src="core/sanitize.js"></script>
   <script src="core/storage.js"></script>
   <script src="formats/txt.js"></script>
@@ -889,6 +1145,9 @@
   <script src="ui/toolbar.js"></script>
   <script src="ui/menu.js"></script>
   <script src="ui/find.js"></script>
+  <script src="ui/insert.js"></script>
+  <script src="ui/paragraph.js"></script>
+  <script src="ui/table.js"></script>
   <script src="ui/editor.js"></script>
   <script src="ui/page.js"></script>
   <script src="js/app.js"></script>

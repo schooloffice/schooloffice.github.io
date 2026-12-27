@@ -15,7 +15,8 @@ window.ArtVector = window.ArtVector || {};
   // Версія 2 додала тип polygon (багатокутник з імпорту SVG): старіший редактор відхилить
   // такий файл із поясненням замість того, щоб мовчки загубити фігури.
   // Версія 3 додала групи (type: 'group', вкладений масив objects) і поле rotation.
-  const PROJECT_VERSION = 3;
+  // Версія 4 додала шари: layers, activeLayerId і layerId об'єкта. Файли без них — один шар.
+  const PROJECT_VERSION = 4;
 
   const LIMITS = {
     MAX_FILE_BYTES: 8 * 1024 * 1024,
@@ -23,6 +24,7 @@ window.ArtVector = window.ArtVector || {};
     // Рахуються всі об'єкти файла разом із групами та їхніми членами.
     MAX_OBJECTS: 2000,
     MAX_GROUP_DEPTH: 8,
+    MAX_LAYERS: 30,
     MAX_PEN_POINTS: 4000,
     MAX_TOTAL_PEN_POINTS: 60000,
     MAX_TEXT_LENGTH: 5000,
@@ -105,7 +107,7 @@ window.ArtVector = window.ArtVector || {};
     return cleaned ? cleaned.slice(0, LIMITS.MAX_NAME_LENGTH) : fallback;
   }
 
-  // Назва об'єкта для панелі «Об'єкти»: лише підпис в інтерфейсі, у SVG не потрапляє.
+  // Назва об'єкта для панелі «Шари»: лише підпис в інтерфейсі, у SVG не потрапляє.
   function sanitizeObjectName(value) {
     if (typeof value !== 'string') return '';
     return stripControlChars(value).trim().slice(0, LIMITS.MAX_OBJECT_NAME_LENGTH);
@@ -223,6 +225,23 @@ window.ArtVector = window.ArtVector || {};
     return object;
   }
 
+  // Шари знизу вгору або null, якщо файл не можна приймати. Без жодного придатного шару малюнок
+  // отримує один типовий; повторюваний id отримує нове значення, а об'єкти лишаються в першому.
+  function normalizeLayers(raw) {
+    if (raw === undefined) return [constants.defaultLayer()];
+    if (!Array.isArray(raw) || raw.length > LIMITS.MAX_LAYERS) return null;
+    const seenIds = new Set();
+    const layers = raw
+      .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      .map((item, index) => ({
+        id: sanitizeId(item.id, 'layer', seenIds),
+        name: sanitizeObjectName(item.name) || `${constants.LAYER_LABEL} ${index + 1}`,
+        hidden: item.hidden === true,
+        locked: item.locked === true
+      }));
+    return layers.length ? layers : [constants.defaultLayer()];
+  }
+
   // Повертає нормалізований payload або null, якщо файл структурно некоректний
   // чи виходить за межі. Окремі зіпсовані об'єкти відкидаються тихо, але
   // перевищення лімітів файла — це відмова, щоб учень бачив причину.
@@ -235,14 +254,21 @@ window.ArtVector = window.ArtVector || {};
     if (!Array.isArray(rawObjects)) return null;
     if (rawObjects.length > LIMITS.MAX_OBJECTS) return null;
 
+    const layers = normalizeLayers(raw.layers);
+    if (!layers) return null;
+    const objectsByLayer = new Map(layers.map((layer) => [layer.id, []]));
+
     const seenIds = new Set();
-    const objects = [];
     const budget = { objects: 0, points: 0, exceeded: false };
     for (const item of rawObjects) {
       const normalized = normalizeObject(item, seenIds, budget);
       if (budget.exceeded) return null;
-      if (normalized) objects.push(normalized);
+      if (!normalized) continue;
+      // Об'єкт без шару або з невідомим шаром потрапляє в найнижчий.
+      normalized.layerId = objectsByLayer.has(item.layerId) ? item.layerId : layers[0].id;
+      objectsByLayer.get(normalized.layerId).push(normalized);
     }
+    const objects = layers.flatMap((layer) => objectsByLayer.get(layer.id));
 
     const canvasWidth = clampNumber(raw.canvasWidth, LIMITS.MIN_CANVAS, LIMITS.MAX_CANVAS, constants.DEFAULT_CANVAS_WIDTH);
     const canvasHeight = clampNumber(raw.canvasHeight, LIMITS.MIN_CANVAS, LIMITS.MAX_CANVAS, constants.DEFAULT_CANVAS_HEIGHT);
@@ -267,6 +293,8 @@ window.ArtVector = window.ArtVector || {};
       currentStrokeWidth: clampNumber(raw.currentStrokeWidth, LIMITS.MIN_STROKE_WIDTH, LIMITS.MAX_STROKE_WIDTH, 3),
       currentOpacity: clampNumber(raw.currentOpacity, 0, 100, 100),
       currentFontSize: clampNumber(raw.currentFontSize, LIMITS.MIN_FONT_SIZE, LIMITS.MAX_FONT_SIZE, 32),
+      layers,
+      activeLayerId: objectsByLayer.has(raw.activeLayerId) ? raw.activeLayerId : layers[layers.length - 1].id,
       objects
     };
   }

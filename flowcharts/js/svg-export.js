@@ -1,7 +1,7 @@
 (function (root, factory) {
   'use strict';
-  root.FlowchartsSvgExport = factory();
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  root.FlowchartsSvgExport = factory(root);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
 
   const NS = 'http://www.w3.org/2000/svg';
@@ -65,6 +65,8 @@
     return lines;
   }
 
+  const isNeutral = type => ['rect', 'ellipse', 'text', 'topic'].includes(type);
+
   function addLines(parent, lines, x, y, size, fill) {
     const lineHeight = size * 1.22;
     const text = svgEl('text', {
@@ -104,12 +106,13 @@
     const inset = shape.type === 'subroutine' ? 18 : 6;
     const fits = (w, h) => {
       if (shape.type === 'decision') return w / 2 + h / 2 <= halfX - 4;
+      if (shape.type === 'ellipse') return Math.hypot(w / 2 / halfX, h / 2 / halfY) <= 1;
       if (shape.type === 'connector') return Math.hypot(w, h) / 2 <= halfX;
       return w / 2 <= halfX - inset && h / 2 <= halfY - 3;
     };
-    const wrapWidth = shape.type === 'decision' ? halfX : shape.type === 'connector' ? halfX * 1.6 : (halfX - inset) * 2;
+    const wrapWidth = shape.type === 'decision' ? halfX : shape.type === 'connector' || shape.type === 'ellipse' ? halfX * 1.6 : (halfX - inset) * 2;
     let result = null;
-    for (let size = 15; size >= 6; size -= 0.5) {
+    for (let size = shape.type === 'topic' && shape.level === 0 ? 19 : 15; size >= 6; size -= 0.5) {
       const lines = shape.lines?.length ? shape.lines.map(cleanText) : wrapText(shape.textRaw, wrapWidth, size);
       result = { lines, size };
       if (fits(Math.max(0, ...lines.map(line => measure(line, size))), lines.length * size * 1.22)) break;
@@ -121,6 +124,18 @@
     const box = shapeBox(shape);
     const { cx, cy, halfX, halfY, skew } = box;
     const x = cx - halfX, y = cy - halfY, w = halfX * 2, h = halfY * 2;
+    if (isNeutral(shape.type)) {
+      const colors = root.FlowchartCore.neutralColors(shape.type, shape.color, shape.level);
+      if (shape.type === 'ellipse') {
+        group.appendChild(svgEl('ellipse', { fill: colors.fill, cx, cy, rx: halfX, ry: halfY }));
+      } else if (shape.type !== 'text') {
+        const rx = shape.type === 'rect' ? 6 : shape.level === 0 ? 24 : 12;
+        group.appendChild(svgEl('rect', { fill: colors.fill, x, y, width: w, height: h, rx: Math.min(rx, halfY) }));
+      }
+      const fitted = fitShapeText(shape, box);
+      addLines(group, fitted.lines, cx, cy, fitted.size, colors.text);
+      return;
+    }
     const fill = normalizeColor(shape.color);
     const common = { fill, stroke: '#24324a', 'stroke-width': 2, 'stroke-linejoin': 'round' };
     let body;
@@ -197,6 +212,10 @@
 
   function addConnection(parent, conn) {
     if (!conn.points || conn.points.length < 2) return;
+    if (conn.type === 'branch') {
+      parent.appendChild(svgEl('path', { d: pathD(conn.points), fill: 'none', stroke: normalizeColor(conn.color), 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+      return;
+    }
     const kind = CONNECTION_COLORS[conn.type] ? conn.type : '';
     const attrs = { d: pathD(conn.points), fill: 'none', stroke: CONNECTION_COLORS[kind] || CONNECTION_COLOR, 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
     // Злиті стрілки мають одне спільне вістря — у головної з них.

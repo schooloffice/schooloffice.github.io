@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Slides find and replace smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="slidesFrame" src="../slides/index.html" title="ПЛЮС Слайди"></iframe>
+  <script type="module">
+    const result = document.getElementById('result');
+    const frame = document.getElementById('slidesFrame');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await wait(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => checks.push({ label, ok: JSON.stringify(got) === JSON.stringify(expected), got, expected });
+
+    const text = (id, content, extra = {}) => ({ id, type: 'text', content, scripts: [], isPlaceholder: false, placeholder: '', z: 1, style: { listType: 'none' }, ...extra });
+    const table = (id, cells, merges = [], z = 1) => ({ id, type: 'table', content: '', z, style: {}, table: { rows: cells.length, cols: cells[0].length, cells, merges } });
+    const place = match => `${match.slideId}/${match.elementId ?? '-'}/${match.target}${match.row === null ? '' : `${match.row}.${match.col}`}@${match.start}-${match.end}`;
+
+    async function runModel() {
+      const { findMatches, replaceMatch, replaceMatches } = await import('../slides/js/text-find.js');
+      const { LIMITS } = await import('../slides/js/constants.js');
+      const { TABLE_LIMITS } = await import('../slides/js/table-element.js');
+      const slide = (elements, notes = '', id = 's1') => ({ id, elements, notes });
+
+      const deck = () => [
+        slide([
+          text('top', 'Їжак і їжак', { z: 5 }),
+          text('low', 'ЇЖАК', { z: 1 }),
+          text('hint', 'їжак', { z: 2, isPlaceholder: true, placeholder: 'їжак' }),
+          { ...text('shape', 'про їжака', { z: 3 }), type: 'shape', shape: 'circle' },
+          { ...text('star', 'їжак', { z: 3 }), type: 'shape', shape: 'star' },
+          table('grid', [['їжак', 'лис'], ['', 'Їжак']], [], 4)
+        ], 'нотатка: їжак'),
+        slide([text('last', 'їжак')], '', 's2')
+      ];
+      const slides = deck();
+      check('matches go slide by slide, by z, row by row, then notes', findMatches(slides, 'їжак').map(place), [
+        's1/low/text@0-4', 's1/shape/text@4-8', 's1/grid/cell0.0@0-4', 's1/grid/cell1.1@0-4',
+        's1/top/text@0-4', 's1/top/text@7-11', 's1/-/notes@9-13', 's2/last/text@0-4'
+      ]);
+      check('notes and text have no cell', [findMatches(slides, 'їжак')[0], findMatches(slides, 'нотатка')[0]], [
+        { slideId: 's1', row: null, col: null, elementId: 'low', target: 'text', start: 0, end: 4 },
+        { slideId: 's1', row: null, col: null, elementId: null, target: 'notes', start: 0, end: 7 }
+      ]);
+      check('case matters on request', findMatches(slides, 'Їжак', { matchCase: true }).map(place), ['s1/grid/cell1.1@0-4', 's1/top/text@0-4']);
+      check('Cyrillic letters fold both ways', ['Ґ', 'є', 'І', 'щ'].map(letter => findMatches([slide([text('a', 'ґЄіЩ')])], letter).length), [1, 1, 1, 1]);
+      check('letters that grow in lower case keep positions', findMatches([slide([text('a', 'İİ кіт')])], 'КІТ').map(place), ['s1/a/text@3-6']);
+      check('an empty query or a line break finds nothing', [findMatches(slides, ''), findMatches(slides, 'а\nб'), findMatches(slides, null)], [[], [], []]);
+      const lines = [slide([text('a', 'один\nдва')])];
+      check('a match never crosses a line break', [findMatches(lines, 'один два').length, findMatches(lines, 'два').map(place)], [0, ['s1/a/text@5-8']]);
+      check('matches do not overlap', findMatches([slide([text('a', 'ааааа')])], 'аа').map(place), ['s1/a/text@0-2', 's1/a/text@2-4']);
+      check('special characters are plain text', findMatches([slide([text('a', 'a.b (x) a+b')])], '.').length, 1);
+      const merged = [slide([table('grid', [['кіт', 'кіт'], ['кіт', 'кіт']], [{ top: 0, left: 0, bottom: 0, right: 1 }])])];
+      check('cells hidden by a merge are skipped', findMatches(merged, 'кіт').map(place), ['s1/grid/cell0.0@0-3', 's1/grid/cell1.0@0-3', 's1/grid/cell1.1@0-3']);
+
+      const outcome = replaceMatches(slides, findMatches(slides, 'їжак'), 'лис');
+      check('replace all counts every match', outcome, { replaced: 8, skipped: 0, unchanged: 0 });
+      const get = (list, id) => list.flatMap(item => item.elements).find(item => item.id === id);
+      check('replace all changes texts, cells and notes', [get(slides, 'top').content, get(slides, 'shape').content, get(slides, 'grid').table.cells, slides[0].notes, get(slides, 'last').content],
+        ['лис і лис', 'про лиса', [['лис', 'лис'], ['', 'лис']], 'нотатка: лис', 'лис']);
+      check('placeholders stay as they are', [get(slides, 'hint').content, get(slides, 'hint').isPlaceholder], ['їжак', true]);
+
+      const single = deck();
+      check('one replacement changes one match', [replaceMatch(single, findMatches(single, 'їжак')[5], 'лис'), get(single, 'top').content], [true, 'Їжак і лис']);
+      check('a stale match changes nothing', [
+        replaceMatch(single, { slideId: 'none', elementId: 'top', target: 'text', row: null, col: null, start: 0, end: 1 }, 'x'),
+        replaceMatch(single, { slideId: 's1', elementId: 'top', target: 'text', row: null, col: null, start: 0, end: 99 }, 'x'),
+        replaceMatch(single, { slideId: 's1', elementId: 'grid', target: 'cell', row: 9, col: 0, start: 0, end: 1 }, 'x')
+      ], [false, false, false]);
+      check('the same text is not a replacement', replaceMatches(single, findMatches(single, 'їжак', { matchCase: true }), 'їжак').replaced, 0);
+
+      const formula = [slide([text('f', 'x2 + y2 = H2O', { scripts: [{ start: 1, end: 2, type: 'super' }, { start: 6, end: 7, type: 'super' }, { start: 11, end: 12, type: 'sub' }] })])];
+      replaceMatches(formula, findMatches(formula, ' + '), ' плюс ');
+      check('scripts move with the text', [get(formula, 'f').content, get(formula, 'f').scripts],
+        ['x2 плюс y2 = H2O', [{ start: 1, end: 2, type: 'super' }, { start: 9, end: 10, type: 'super' }, { start: 14, end: 15, type: 'sub' }]]);
+      replaceMatches(formula, findMatches(formula, '2'), '10');
+      check('a replacement inherits the script', [get(formula, 'f').content, get(formula, 'f').scripts],
+        ['x10 плюс y10 = H10O', [{ start: 1, end: 3, type: 'super' }, { start: 10, end: 12, type: 'super' }, { start: 16, end: 18, type: 'sub' }]]);
+
+      const near = (limit, count) => 'я'.repeat(limit - count) + 'к'.repeat(count);
+      const full = [slide([text('a', near(LIMITS.MAX_TEXT_LENGTH, 1)), table('grid', [[near(TABLE_LIMITS.MAX_CELL_LENGTH, 1), 'к']])], near(LIMITS.MAX_TEXT_LENGTH, 1))];
+      const before = JSON.stringify(full[0].elements[0]) + full[0].notes + full[0].elements[1].table.cells[0][0];
+      check('too long results are skipped', replaceMatches(full, findMatches(full, 'к'), 'кк'), { replaced: 1, skipped: 3, unchanged: 0 });
+      check('skipped texts are never cut', JSON.stringify(full[0].elements[0]) + full[0].notes + full[0].elements[1].table.cells[0][0] === before);
+      const partly = [slide([text('a', `кк${'я'.repeat(LIMITS.MAX_TEXT_LENGTH - 3)}`)])];
+      check('replacements stop exactly at the limit', [replaceMatches(partly, findMatches(partly, 'к'), 'бб'), get(partly, 'a').content.length, get(partly, 'a').content.slice(0, 4)],
+        [{ replaced: 1, skipped: 1, unchanged: 0 }, LIMITS.MAX_TEXT_LENGTH, 'ббкя']);
+
+      const blank = [slide([text('a', 'кіт кіт', { placeholder: 'Заголовок', scripts: [{ start: 0, end: 3, type: 'super' }] }), text('b', 'кіт')])];
+      replaceMatches(blank, findMatches(blank, 'кіт'), '');
+      check('an emptied field shows its hint again', [get(blank, 'a').content, get(blank, 'a').scripts, get(blank, 'a').isPlaceholder], ['Заголовок', [], true]);
+      check('a text without a hint stays empty', [get(blank, 'b').content, get(blank, 'b').isPlaceholder], ['', false]);
+
+      const loop = [slide([text('a', 'кіт і кіт')])];
+      check('a replacement with the query inside does not loop', [replaceMatches(loop, findMatches(loop, 'кіт'), 'кіт-кіт').replaced, get(loop, 'a').content], [2, 'кіт-кіт і кіт-кіт']);
+    }
+
+    async function runDialog() {
+      // Окрема сторінка з порожнім полотном: CSP редактора не дає підставити власні обробники.
+      const sandbox = document.createElement('iframe');
+      sandbox.title = 'Вікно пошуку';
+      sandbox.srcdoc = `<!doctype html><html lang="uk"><head><meta charset="utf-8"><base href="${new URL('../slides/', location.href).href}">
+        <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../shell-overrides.css"></head>
+        <body><div id="stage"></div>
+        <div id="notesPanel" class="notes-panel"><textarea id="notesField" class="notes-field"></textarea></div>
+        <script src="../office-ui.js"><\/script>
+        <script type="module">window.findParts = { ...await import('./js/find-dialog.js'), ...await import('./js/text-list.js'), ...await import('./js/table-element.js') };<\/script></body></html>`;
+      document.body.appendChild(sandbox);
+      await waitFor(() => sandbox.contentWindow.findParts && sandbox.contentWindow.OfficeUI, 'dialog module');
+      const win = sandbox.contentWindow;
+      const doc = sandbox.contentDocument;
+
+      let slides = [];
+      let currentSlideId = 's1';
+      let log = [];
+      const stage = doc.getElementById('stage');
+      const render = () => {
+        stage.replaceChildren();
+        slides.find(slide => slide.id === currentSlideId).elements.forEach(element => {
+          const node = doc.createElement('div');
+          node.className = 'stage-element';
+          node.dataset.id = element.id;
+          if (element.type === 'table') node.appendChild(win.findParts.createTableNode(element, { editable: true }));
+          else {
+            const box = win.findParts.createTextContainer(element.style.listType);
+            box.className = `text-element${element.type === 'shape' ? ' shape-text-element' : ''}`;
+            win.findParts.setTextContainerContent(box, element.content, element.style.listType, element.scripts);
+            node.appendChild(box);
+          }
+          stage.appendChild(node);
+        });
+        doc.getElementById('notesField').value = slides.find(slide => slide.id === currentSlideId).notes;
+      };
+      const dialog = win.findParts.createFindDialog({
+        getSlides: () => slides,
+        getCurrentSlideId: () => currentSlideId,
+        showMatch: match => {
+          log.push(`show ${match.slideId}/${match.elementId}`);
+          currentSlideId = match.slideId;
+          doc.getElementById('notesPanel').classList.toggle('hidden', match.target !== 'notes');
+          render();
+        },
+        pushHistory: () => log.push('history'),
+        onReplaced: detail => { log.push(detail); render(); dialog.refresh(); }
+      });
+      const load = next => { slides = next; currentSlideId = next[0].id; log = []; render(); dialog.refresh(); };
+      const $ = selector => doc.querySelector(selector);
+      const status = () => $('#findStatus').textContent;
+      const press = name => $(`#modalFind [data-${name}]`).click();
+      const enter = input => input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const type = async (value, replacement) => {
+        $('#findInput').value = value;
+        $('#findInput').dispatchEvent(new win.Event('input', { bubbles: true }));
+        if (replacement !== undefined) $('#replaceInput').value = replacement;
+        await wait(220);
+      };
+      const painted = name => [...(win.CSS.highlights.get(name) || [])].map(range => range.toString());
+      const deck = () => [
+        { id: 's1', notes: '', elements: [text('a"]b', 'Кіт\nкіт', { style: { listType: 'bullet' } })] },
+        { id: 's2', notes: '', elements: [table('grid', [['пес', 'кіт']]), { ...text('sh', 'к10іт кіт', { scripts: [{ start: 6, end: 8, type: 'sub' }] }), type: 'shape', shape: 'rect' }] },
+        { id: 's3', notes: `${'рядок\n'.repeat(60)}кіт`, elements: [text('z', 'пусто')] }
+      ];
+
+      const modal = $('#modalFind');
+      check('the dialog is closed at first', [dialog.isOpen(), modal.getAttribute('aria-hidden'), doc.querySelectorAll('#modalFind').length], [false, 'true', 1]);
+      load(deck());
+      $('#notesField').focus();
+      dialog.open('replace');
+      check('replace mode focuses the second field', [dialog.isOpen(), doc.activeElement.id, modal.getAttribute('aria-hidden')], [true, 'replaceInput', 'false']);
+      dialog.open('find');
+      check('find mode focuses the first field', doc.activeElement.id, 'findInput');
+      press('find-next');
+      check('an empty query asks for text', [status(), log], ['Введіть текст для пошуку.', []]);
+      await type('КІТ', 'лис');
+      check('typing counts matches without moving', [status(), log, painted('art-find')], ['Збігів: 5.', [], ['Кіт', 'кіт']]);
+      $('#findMatchCase').click();
+      await wait(220);
+      check('the case option updates the count', status(), 'Нічого не знайдено.');
+      check('nothing found clears the highlight', [painted('art-find'), painted('art-find-current')], [[], []]);
+      $('#findMatchCase').click();
+
+      const seen = [];
+      for (let step = 0; step < 6; step += 1) {
+        if (step % 2) enter($('#findInput')); else press('find-next');
+        seen.push(`${status()} ${painted('art-find-current').join()}`);
+      }
+      check('find goes through every slide and wraps', seen, [
+        'Збіг 1 з 5. Слайд 1. Кіт', 'Збіг 2 з 5. Слайд 1. кіт', 'Збіг 3 з 5. Слайд 2. кіт',
+        'Збіг 4 з 5. Слайд 2. кіт', 'Збіг 5 з 5. Слайд 3, нотатки. ', 'Збіг 1 з 5. Слайд 1. Кіт'
+      ]);
+      $('#findInput').focus();
+      for (let step = 0; step < 4; step += 1) press('find-next');
+      const notes = $('#notesField');
+      check('a match in notes is selected without taking focus', [notes.value.slice(notes.selectionStart, notes.selectionEnd), notes.scrollTop > 200, notes.classList.contains('find-notes-current'), doc.activeElement.id], ['кіт', true, true, 'findInput']);
+      check('measuring notes leaves no copies', notes.parentElement.querySelectorAll('textarea').length, 1);
+
+      dialog.refresh();
+      currentSlideId = 's2';
+      press('find-next');
+      check('the first search starts from the current slide', status(), 'Збіг 3 з 5. Слайд 2.');
+
+      load(deck());
+      check('refresh forgets the old match', [status(), dialog.getCurrentIndex()], ['Збігів: 5.', -1]);
+      press('replace-one');
+      check('the first replace only shows the match', [status(), log, slides[0].elements[0].content], ['Збіг 1 з 5. Слайд 1.', ['show s1/a"]b'], 'Кіт\nкіт']);
+      log = [];
+      enter($('#replaceInput'));
+      check('the second replace changes it and goes on', [status(), log, slides[0].elements[0].content], [
+        'Замінено: 1. Збіг 1 з 4. Слайд 1.', ['history', { replaced: 1, skipped: 0, slideIds: ['s1'] }, 'show s1/a"]b'], 'лис\nкіт'
+      ]);
+      log = [];
+      press('replace-all');
+      check('replace all is one history step', [status(), log], ['Замінено: 4. Більше збігів немає.', ['history', { replaced: 4, skipped: 0, slideIds: ['s1', 's2', 's3'] }]]);
+      log = [];
+      press('replace-all');
+      press('replace-one');
+      check('no matches means no history', [status(), log], ['Нічого не знайдено.', []]);
+
+      load([{ id: 's1', notes: '', elements: [text('a', 'кіт і кіт')] }]);
+      await type('кіт', 'кіт-кіт');
+      press('replace-one');
+      press('replace-one');
+      check('single replace continues after the new text', [status(), slides[0].elements[0].content], ['Замінено: 1. Збіг 3 з 3. Слайд 1.', 'кіт-кіт і кіт']);
+      press('replace-one');
+      check('after the last match it wraps to the start', [status(), slides[0].elements[0].content], ['Замінено: 1. Збіг 1 з 4. Слайд 1.', 'кіт-кіт і кіт-кіт']);
+      load([{ id: 's1', notes: '', elements: [text('a', 'один кіт')] }]);
+      $('#replaceInput').value = 'пес';
+      press('replace-one');
+      press('replace-one');
+      check('replacing the last match says so', [status(), painted('art-find-current')], ['Замінено: 1. Більше збігів немає.', []]);
+
+      load([{ id: 's1', notes: '', elements: [text('a', 'кіт кіт')] }]);
+      $('#replaceInput').value = 'кіт';
+      press('replace-all');
+      check('identical text makes no history step', [status(), log], ['Усі збіги вже мають такий текст. Збігів: 2.', []]);
+      press('replace-one');
+      log = [];
+      press('replace-one');
+      check('identical single replace just goes on', [status(), log], ['Збіг уже має такий текст. Збіг 2 з 2. Слайд 1.', ['show s1/a']]);
+
+      const long = `кіт${'я'.repeat(19997)}`;
+      load([{ id: 's1', notes: '', elements: [text('a', long)] }, { id: 's2', notes: '', elements: [text('b', 'кіт')] }]);
+      $('#replaceInput').value = 'котик';
+      press('replace-one');
+      log = [];
+      press('replace-one');
+      check('a too long single replace is refused', [status(), log, slides[0].elements[0].content === long], ['Збіг не замінено: текст став би задовгим. Збіг 2 з 2. Слайд 2.', ['show s2/b'], true]);
+      press('replace-all');
+      check('replace all reports what it left', status(), 'Замінено: 1. Не замінено, бо текст став би задовгим: 1. Збігів: 1.');
+      log = [];
+      press('replace-all');
+      check('all skipped makes no history step', [status(), log], ['Замінено: 0. Не замінено, бо текст став би задовгим: 1. Збігів: 1.', []]);
+
+      $('#notesPanel').classList.remove('hidden');
+      $('#findInput').focus();
+      $('#findInput').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      check('Escape closes and clears everything', [dialog.isOpen(), win.CSS.highlights.has('art-find'), win.CSS.highlights.has('art-find-current'), dialog.getMatches().length], [false, false, false, 0]);
+      check('focus returns to the previous place', doc.activeElement.id, 'notesField');
+      dialog.open('find');
+      $('#notesPanel').classList.add('hidden');
+      press('close-modal');
+      check('the close button works and leaves no focus in the hidden dialog', [dialog.isOpen(), doc.activeElement === doc.body], [false, true]);
+      sandbox.remove();
+    }
+
+    async function runEditor() {
+      await waitFor(() => frame.contentDocument.querySelector('#stage .stage-element'), 'Slides boot');
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const $ = selector => doc.querySelector(selector);
+      const click = action => $(`[data-action="${action}"]`).click();
+      const press = name => $(`#modalFind [data-${name}]`).click();
+      const status = () => $('#findStatus').textContent;
+      const isOpen = () => $('#modalFind').classList.contains('active');
+      const key = (letter, target = doc.activeElement) => {
+        const event = new win.KeyboardEvent('keydown', { key: letter, code: letter === 'а' ? 'KeyF' : `Key${letter.toUpperCase()}`, ctrlKey: true, bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      // Стан редактора ззовні не видно, тому читаємо те, що пішло б у файл.
+      const originalSave = win.OfficeShell.saveFile;
+      const model = async () => {
+        let blob = null;
+        win.OfficeShell.saveFile = async options => { blob = options.create(); return 'saved'; };
+        click('save-project');
+        win.OfficeShell.saveFile = originalSave;
+        return JSON.parse(await blob.text());
+      };
+      const texts = async () => (await model()).slides.map(slide => [
+        ...slide.elements.map(item => item.type === 'table' ? item.table.cells.flat().filter(Boolean).join('|') : item.isPlaceholder ? '' : item.content).filter(Boolean),
+        slide.notes
+      ]);
+      const typeInto = value => {
+        const label = $('#stage .stage-element.selected .text-element');
+        $('#stage .stage-element.selected').dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+        label.focus();
+        doc.execCommand('selectAll');
+        doc.execCommand('insertText', false, value);
+        label.blur();
+      };
+
+      // Перший слайд: фігура й нотатки; другий: текстове поле й таблиця.
+      click('insert-rect');
+      typeInto('Сова в лісі');
+      $('#notesPanel').classList.remove('hidden');
+      const notes = $('#notesField');
+      notes.focus();
+      notes.value = 'Сказати про сову: сова спить';
+      notes.dispatchEvent(new win.Event('input', { bubbles: true }));
+      notes.blur();
+      $('#notesPanel').classList.add('hidden');
+      click('new-slide');
+      click('insert-text');
+      typeInto('сова й сова');
+      click('insert-table');
+      $('#modalConfirm').click();
+      await waitFor(() => $('#stage .slide-table-cell'), 'table');
+      const cell = $('#stage .slide-table-cell[data-row="0"][data-col="0"]');
+      cell.dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      cell.focus();
+      cell.textContent = 'Сова';
+      cell.dispatchEvent(new win.InputEvent('input', { bubbles: true }));
+      cell.blur();
+      const before = await texts();
+      const wanted = [['Сова в лісі', 'Сказати про сову: сова спить'], ['сова й сова', 'Сова', '']];
+      check('the deck has text in every kind of place', before.map((slide, index) => wanted[index].every(item => slide.includes(item))), [true, true]);
+
+      check('Ctrl+F opens search on any keyboard layout', [key('а', doc.body), isOpen(), doc.activeElement.id], [true, true, 'findInput']);
+      check('Ctrl+H goes to the replacement field', [key('h'), doc.activeElement.id], [true, 'replaceInput']);
+      $('#findInput').value = 'сова';
+      $('#replaceInput').value = 'сич';
+      const current = async () => { const deck = await model(); return deck.slides.findIndex(slide => slide.id === deck.currentSlideId); };
+      press('find-next');
+      check('search starts on the open slide', [status(), await current(), $('#stage .stage-element.selected .text-element')?.textContent], ['Збіг 3 з 5. Слайд 2.', 1, 'сова й сова']);
+      press('find-next');
+      press('find-next');
+      check('a table match selects the table', [status(), !!$('#stage .stage-element.selected .slide-table-cell')], ['Збіг 5 з 5. Слайд 2.', true]);
+      press('find-next');
+      check('search moves to the slide with the match', [status(), await current(), $('#stage .stage-element.selected .text-element')?.textContent], ['Збіг 1 з 5. Слайд 1.', 0, 'Сова в лісі']);
+      const count = (await model()).slides[0].elements.length;
+      $('#modalFind [data-find-next]').focus();
+      for (const name of ['Backspace', 'Delete', 'ArrowLeft']) doc.activeElement.dispatchEvent(new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+      check('keys in the dialog leave the found object alone', [(await model()).slides[0].elements.length, status()], [count, 'Збіг 1 з 5. Слайд 1.']);
+      press('find-next');
+      check('a match in notes opens the notes', [status(), $('#notesPanel').classList.contains('hidden'), notes.value.slice(notes.selectionStart, notes.selectionEnd)], ['Збіг 2 з 5. Слайд 1, нотатки.', false, 'сова']);
+
+      press('replace-one');
+      check('one replacement changes one place and goes to the next slide', [(await texts())[0].at(-1), notes.value, status()], ['Сказати про сову: сич спить', '', 'Замінено: 1. Збіг 2 з 4. Слайд 2.']);
+      press('replace-all');
+      const swap = value => value.replace(/сова/gi, 'сич');
+      const after = before.map(slide => slide.map(swap));
+      check('replace all changes every slide', [await texts(), status()], [after, 'Замінено: 4. Більше збігів немає.']);
+      check('the stage shows the new text', [...doc.querySelectorAll('#stage .text-element, #stage .slide-table-cell')].some(node => /сова/i.test(node.textContent)), false);
+      check('the thumbnails show the new text', /сова/i.test($('#slideList')?.textContent ?? 'сова'), false);
+      press('close-modal');
+      click('undo');
+      const single = before.map(slide => [...slide]);
+      single[0][single[0].length - 1] = 'Сказати про сову: сич спить';
+      check('replace all is one undo step', await texts(), single);
+      click('undo');
+      check('a single replacement is one undo step', await texts(), before);
+      click('redo');
+      click('redo');
+      check('redo brings both back', await texts(), after);
+
+      click('find');
+      check('the menu opens search', isOpen());
+      press('close-modal');
+      click('show-layouts');
+      check('search does not open over another dialog', [key('f'), isOpen()], [true, false]);
+    }
+
+    (async () => { await runModel(); await runDialog(); await runEditor(); })().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.slidesFind = 'passed';
+    }).catch(error => {
+      document.body.dataset.slidesFind = 'failed';
+      result.textContent += `\n${checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}`).join('\n')}\nERROR ${error.message}`;
+    });
+  </script>
+</body>
+</html>

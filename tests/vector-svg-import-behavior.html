@@ -454,7 +454,7 @@
       const savedImport = projectIo.parseProjectText(importedPayload);
       const reexported = parse(editor.exportSvgMarkup());
       check('imported drawing saves as a project and re-exports to SVG without new losses',
-        savedImport.ok && savedImport.payload.version === 3 && leaves(savedImport.payload.objects).length === 31
+        savedImport.ok && savedImport.payload.version === 4 && leaves(savedImport.payload.objects).length === 31
           && leaves(savedImport.payload.objects).filter(obj => obj.type === 'polygon').length === 6
           && reexported.ok && leaves(reexported.payload.objects).length === 31 && reexported.report.warnings.length === 0
           && reexported.payload.objects.map(obj => obj.type).join(',') === state.objects.map(obj => obj.type).join(','),
@@ -467,9 +467,9 @@
       ] });
       check('project model keeps polygons with three or more points and sanitizes their colors',
         polygonPayload.objects.length === 1 && polygonPayload.objects[0].fill === 'none' && polygonPayload.objects[0].stroke === '#1f2937'
-          && projectIo.PROJECT_VERSION === 3 && !!projectIo.normalizeProject({ version: 1, objects: [] })
+          && projectIo.PROJECT_VERSION === 4 && !!projectIo.normalizeProject({ version: 1, objects: [] })
           && !!projectIo.normalizeProject({ version: 2, objects: [] })
-          && projectIo.normalizeProject({ version: 4, objects: [] }) === null
+          && projectIo.normalizeProject({ version: 5, objects: [] }) === null && !!projectIo.normalizeProject({ version: 3, objects: [] })
           && projectIo.normalizeProject({ objects: new Array(16).fill({ type: 'polygon', points: new Array(projectLimits.MAX_PEN_POINTS).fill({ x: 1, y: 1 }) }) }) === null,
         describe(polygonPayload.objects));
 

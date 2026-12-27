@@ -9,6 +9,7 @@
       saveSnapshot,
       scheduleRefresh,
       getSelectedShapes,
+      onApplied,
     } = options || {};
 
     const defaults = defaultBaseColors || {};
@@ -38,13 +39,15 @@
       if (selected.length) {
         saveSnapshot?.();
         selected.forEach((el) => {
-          el.style.backgroundColor = hex;
           const shape = state.shapes.find((item) => item.id === el.id);
+          window.FlowchartsEditorUtils.paintShape(el, hex);
           if (shape) {
             shape.color = hex;
-            state.baseColors[shape.type] = hex;
+            // Колір теми належить її гілці, а не всім майбутнім картам.
+            if (shape.type !== 'topic') state.baseColors[shape.type] = hex;
           }
         });
+        onApplied?.();
         scheduleRefresh?.();
         return;
       }

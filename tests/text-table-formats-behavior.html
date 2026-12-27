@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Text table formats smoke</title>
+  <style>iframe { width: 1366px; height: 768px; border: 0; }</style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="textFrame" src="../text/index.html" title="ПЛЮС Текст"></iframe>
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('textFrame');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const waitFor = async (predicate, label, timeout = 8000) => {
+      const started = performance.now();
+      for (;;) {
+        let ok = false;
+        try { ok = !!predicate(); } catch { ok = false; }
+        if (ok) return;
+        if (performance.now() - started > timeout) throw new Error(`Timed out waiting for ${label}`);
+        await wait(40);
+      }
+    };
+    const checks = [];
+    const check = (label, got, expected = true) => {
+      const same = JSON.stringify(got) === JSON.stringify(expected);
+      checks.push({ label, ok: same, got, expected });
+    };
+
+    // ── ZIP без сторонньої бібліотеки ──
+    async function documentXml(blob) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const view = new DataView(bytes.buffer);
+      let end = bytes.length - 22;
+      while (view.getUint32(end, true) !== 0x06054b50) end -= 1;
+      for (let index = 0, at = view.getUint32(end + 16, true); index < view.getUint16(end + 10, true); index += 1) {
+        const length = view.getUint16(at + 28, true);
+        const name = new TextDecoder().decode(bytes.slice(at + 46, at + 46 + length));
+        if (name === 'word/document.xml') {
+          const local = view.getUint32(at + 42, true);
+          const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+          const data = bytes.slice(start, start + view.getUint32(at + 20, true));
+          const text = view.getUint16(at + 10, true) === 0 ? new TextDecoder().decode(data)
+            : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+          return new DOMParser().parseFromString(text, 'application/xml');
+        }
+        at += 46 + length + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+      }
+      return null;
+    }
+
+    function pack(parts) {
+      const encoder = new TextEncoder();
+      const chunks = [];
+      const central = [];
+      let offset = 0;
+      Object.entries(parts).forEach(([name, text]) => {
+        const title = encoder.encode(name);
+        const data = encoder.encode(text);
+        const local = new DataView(new ArrayBuffer(30));
+        local.setUint32(0, 0x04034b50, true);
+        local.setUint16(26, title.length, true);
+        const entry = new DataView(new ArrayBuffer(46));
+        entry.setUint32(0, 0x02014b50, true);
+        entry.setUint32(20, data.length, true);
+        entry.setUint32(24, data.length, true);
+        entry.setUint16(28, title.length, true);
+        entry.setUint32(42, offset, true);
+        chunks.push(local, title, data);
+        central.push(entry, title);
+        offset += 30 + title.length + data.length;
+      });
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true);
+      end.setUint16(8, Object.keys(parts).length, true);
+      end.setUint16(10, Object.keys(parts).length, true);
+      end.setUint32(12, central.reduce((sum, item) => sum + item.byteLength, 0), true);
+      end.setUint32(16, offset, true);
+      return new Blob([...chunks, ...central, end]);
+    }
+
+    async function run() {
+      await waitFor(() => frame.contentWindow.art?.editor && frame.contentDocument.querySelector('#editor .page-content'), 'Text boot');
+      const win = frame.contentWindow;
+      const { rtf, docx, txt } = win.art.formats;
+      const parse = html => { const box = document.implementation.createHTMLDocument('').createElement('div'); box.innerHTML = html; return box; };
+      const normal = html => {
+        const box = parse(html);
+        box.querySelectorAll('[style]').forEach(node => node.setAttribute('style', node.style.cssText.split(';').map(part => part.trim()).filter(Boolean).sort().join(';')));
+        box.querySelectorAll('*').forEach(node => {
+          const pairs = [...node.attributes].map(item => [item.name, item.value]).sort();
+          pairs.forEach(([name]) => node.removeAttribute(name));
+          pairs.forEach(([name, value]) => node.setAttribute(name, value));
+        });
+        return box.innerHTML;
+      };
+      const open = async blob => docx.importDocx(new win.File([blob], 'a.docx'));
+      const trip = async html => open(await docx.exportDocx(html, {}));
+      const viaDocx = async html => (await trip(html)).html;
+      const table = (rows, cols = '') => `<table>${cols && `<colgroup>${cols.split(' ').map(width => `<col style="width:${width}%">`).join('')}</colgroup>`}<tbody>${rows.map(row => `<tr>${row}</tr>`).join('')}</tbody></table>`;
+      const td = (text, attrs = '') => `<td ${attrs}>${text}</td>`;
+      const th = (text, attrs = '') => `<th ${attrs}>${text}</th>`;
+      const box = value => `style="border:${value}"`;
+      const NO = 'hidden';
+      const RED = '2px solid rgb(220, 38, 38)';
+
+      // ── DOCX: зберегти → відкрити дає ту саму таблицю, і вдруге теж ──
+      const same = [
+        ['ordinary table stays clean', table([th('а') + th('б'), td('в') + td('г')])],
+        ['merge across', table([td('а', 'colspan="2"') + td('б'), td('в') + td('г') + td('ґ')])],
+        ['merge down', table([td('а', 'rowspan="3"') + td('б'), td('в'), td('г')])],
+        ['merge down in the last column', table([td('а') + td('б', 'rowspan="2"'), td('в'), td('г') + td('ґ')])],
+        ['merge both ways', table([td('а') + td('б', 'colspan="2" rowspan="2"'), td('в'), td('г') + td('ґ') + td('д')])],
+        ['neighbouring merges', table([td('а', 'rowspan="2"') + td('б', 'rowspan="2" colspan="2"') + td('в'), td('г'), td('ґ') + td('д') + td('е') + td('є')])],
+        ['unequal columns', table([td('а') + td('б') + td('в')], '20 30 50')],
+        ['merged first row with unequal columns', table([th('а', 'colspan="3"'), td('б') + td('в') + td('г')], '15 25 60')],
+        ['unequal columns that never stand alone', table([td('а', 'colspan="2"') + td('б'), td('в') + td('г', 'colspan="2"')], '15 25 60')],
+        ['two-row header', table([th('а', 'rowspan="2"') + th('б', 'colspan="2"'), th('в') + th('г'), td('1') + td('2') + td('3')], '50 20 30')],
+        ['all borders', table([td('а', box(RED)) + td('б', box(RED)), td('в', box(RED)) + td('г', box(RED))])],
+        ['no borders', table([td('а', box(NO)) + td('б', box(NO))])],
+        ['outer borders only', table([
+          td('а', `style="border-top:${RED};border-left:${RED};border-right:${NO};border-bottom:${NO}"`) + td('б', `style="border-top:${RED};border-right:${RED};border-left:${NO};border-bottom:${NO}"`),
+          td('в', `style="border-bottom:${RED};border-left:${RED};border-right:${NO};border-top:${NO}"`) + td('г', `style="border-bottom:${RED};border-right:${RED};border-left:${NO};border-top:${NO}"`)])],
+        ['border kinds and widths', table([td('а', box('0.5px dashed rgb(1, 2, 3)'))]) + '<p>і</p>' + table([td('а', box('1.5px dotted rgb(1, 2, 3)'))]) + '<p>і</p>' + table([td('а', box('3px double rgb(1, 2, 3)'))])],
+        ['explicit default colour stays explicit', table([td('а', box('1px solid rgb(148, 163, 184)'))])],
+        ['borders and fill of a merged cell', table([td('а', `rowspan="2" style="background-color:#fef08a;border:${RED}"`) + td('б', `style="border-left:${RED}"`), td('в', `style="border-left:${RED};background-color:#bbf7d0"`)])],
+        ['formatted cells', table([td('<p>а</p><p style="text-align:right">б</p>', 'colspan="2"'), td('<ul><li>в</li></ul>') + td('<strong>г</strong>', 'style="text-align:center"')])]
+      ];
+      for (const [label, source] of same) {
+        const once = await trip(source);
+        check(`DOCX: ${label}`, normal(once.html), normal(source));
+        check(`DOCX twice: ${label}`, await viaDocx(once.html), once.html);
+        check(`DOCX without notices: ${label}`, once.meta.notices, []);
+      }
+      const uneven = await viaDocx(table([td('а') + td('б') + td('в')], '33.33 21.17 45.5'));
+      check('column shares do not drift', await viaDocx(await viaDocx(uneven)), uneven);
+      check('cell widths of older documents become columns',
+        normal(await viaDocx('<table><tbody><tr><td colspan="2">а</td></tr><tr><td style="width:70%">б</td><td>в</td></tr></tbody></table>')),
+        normal(table([td('а', 'colspan="2"'), td('б') + td('в')], '70 30')));
+
+      // Спільний край: у браузері hidden одного боку ховає лінію, тож і у файлі її немає з обох.
+      check('a line hidden from one side is gone from both', normal(await viaDocx(table([td('а', `style="border-right:${NO}"`) + td('б')]))),
+        normal(table([td('а', `style="border-right:${NO}"`) + td('б', `style="border-left:${NO}"`)])));
+      const partial = await viaDocx(table([td('а', 'colspan="2"'), td('б', `style="border-top:${NO}"`) + td('в')]));
+      const partialCells = [...parse(partial).querySelectorAll('td')].map(cell => [cell.style.borderTopStyle, cell.style.borderBottomStyle]);
+      check('a line hidden under a part of a wide cell stays partial', partialCells, [['', 'none'], ['hidden', ''], ['', '']]);
+      check('the partial line is stable', await viaDocx(partial), partial);
+
+      // ── Що саме бачить Word ──
+      const xmlOf = async html => {
+        const xml = await documentXml(await docx.exportDocx(html, {}));
+        const all = (node, name) => [...node.getElementsByTagName(`w:${name}`)];
+        const at = (node, name, key = 'val') => all(node, name)[0]?.getAttribute(`w:${key}`) ?? null;
+        return { all, at, rows: all(xml, 'tr').map(row => all(row, 'tc')), trs: all(xml, 'tr'), grid: all(xml, 'gridCol').map(col => Number(col.getAttribute('w:w'))) };
+      };
+      const merged = await xmlOf(table([
+        td('а', `colspan="2" rowspan="2" style="background-color:#fef08a;border-bottom:${RED};border-left:${NO}"`) + td('б'), td('в'), td('г') + td('ґ') + td('д')], '20 30 50'));
+      const seen = merged.rows.map(row => row.map(cell => [merged.at(cell, 'gridSpan'), merged.at(cell, 'vMerge'), merged.at(cell, 'shd', 'fill')]));
+      check('XML: spans, merges and fill', seen, [
+        [['2', 'restart', 'fef08a'], [null, null, null]], [['2', 'continue', 'fef08a'], [null, null, null]], [[null, null, null], [null, null, null], [null, null, null]]]);
+      const side = (cell, name) => { const node = merged.all(merged.all(cell, 'tcBorders')[0] || cell, name)[0]; return node ? ['val', 'sz', 'color'].map(key => node.getAttribute(`w:${key}`)) : null; };
+      check('XML: the last part has the bottom border', side(merged.rows[1][0], 'bottom'), ['single', '12', 'dc2626']);
+      check('XML: no line is nil, a default side is absent', [side(merged.rows[0][0], 'left')[0], side(merged.rows[0][0], 'top'), side(merged.rows[0][1], 'top')], ['nil', null, null]);
+      check('XML: the neighbour below repeats the line', [side(merged.rows[2][0], 'top'), side(merged.rows[2][1], 'top'), side(merged.rows[2][2], 'top')],
+        [['single', '12', 'dc2626'], ['single', '12', 'dc2626'], null]);
+      check('XML: shading has its pattern', merged.at(merged.rows[0][0], 'shd'), 'clear');
+      check('XML: widths of merged cells', merged.rows.map(row => row.map(cell => merged.at(cell, 'tcW', 'w'))), [['50%', '50%'], ['50%', '50%'], ['20%', '30%', '50%']]);
+      check('XML: grid', merged.grid.map(width => Math.round(width / merged.grid.reduce((a, b) => a + b) * 100)), [20, 30, 50]);
+      check('XML: every cell ends with a paragraph', merged.rows.flat().every(cell => cell.lastElementChild.localName === 'p'));
+      const headers = async rows => { const xml = await xmlOf(table(rows)); return xml.trs.map(row => xml.all(row, 'tblHeader').length); };
+      check('XML: two header rows', await headers([th('а', 'rowspan="2"') + th('б'), th('в'), td('1') + td('2')]), [1, 1, 0]);
+      check('XML: not every row is a header', await headers([th('а'), th('б')]), [1, 0]);
+      check('XML: a header cell at the side is not a header row', await headers([th('а') + td('б')]), [0]);
+      // Рядок без власних клітинок і рядок із дірою у сітці.
+      const bare = await xmlOf(table([td('а', 'rowspan="2"') + td('б', 'rowspan="2"'), '', td('в') + td('г')]));
+      check('XML: a row without own cells has continuations', bare.rows[1].map(cell => bare.at(cell, 'vMerge')), ['continue', 'continue']);
+      const hole = await xmlOf(table([td('а') + td('б') + td('в', 'rowspan="2"'), td('г')]));
+      check('XML: a hole does not shift a merge', hole.rows[1].map(cell => hole.at(cell, 'vMerge')), [null, null, 'continue']);
+      check('a table without rows is not written', (await xmlOf('<table></table><p>а</p>')).trs.length, 0);
+
+      // ── Файли Word ──
+      const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+      const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+      const relations = items => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`;
+      const line = (name, value = 'single', sz = 4, color = 'auto') => `<w:${name} w:val="${value}" w:sz="${sz}" w:space="0" w:color="${color}"/>`;
+      const lines = (...args) => ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(name => line(name, ...args)).join('');
+      const tc = (text, tcPr = '') => `<w:tc><w:tcPr>${tcPr}</w:tcPr><w:p>${text && `<w:r><w:t>${text}</w:t></w:r>`}</w:p></w:tc>`;
+      const tr = (cells, trPr = '') => `<w:tr>${trPr && `<w:trPr>${trPr}</w:trPr>`}${cells}</w:tr>`;
+      const tbl = (tblPr, rows, grid = []) => `<w:tbl><w:tblPr>${tblPr}</w:tblPr><w:tblGrid>${grid.map(width => `<w:gridCol w:w="${width}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
+      const styles = `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="28"/></w:rPr></w:rPrDefault></w:docDefaults>`
+        + '<w:style w:type="table" w:default="1" w:styleId="N"><w:name w:val="Normal Table"/></w:style>'
+        + `<w:style w:type="table" w:styleId="Grid"><w:name w:val="Table Grid"/><w:basedOn w:val="N"/><w:tblPr><w:tblBorders>${lines()}</w:tblBorders></w:tblPr></w:style>`
+        + `<w:style w:type="table" w:styleId="Base"><w:name w:val="Base"/><w:tblPr><w:tblBorders>${lines('single', 12, '00AA00')}</w:tblBorders></w:tblPr></w:style>`
+        + `<w:style w:type="table" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/><w:tblPr><w:tblBorders>${line('insideV', 'nil')}</w:tblBorders></w:tblPr></w:style>`
+        + `<w:style w:type="table" w:styleId="Fancy"><w:name w:val="Fancy"/><w:basedOn w:val="Grid"/><w:tblStylePr w:type="firstRow"><w:tcPr><w:shd w:val="clear" w:fill="112233"/></w:tcPr></w:tblStylePr></w:style></w:styles>`;
+      const word = async body => {
+        const read = await open(pack({
+          '_rels/.rels': relations(`<Relationship Id="r1" Type="${REL}officeDocument" Target="word/document.xml"/>`),
+          'word/_rels/document.xml.rels': relations(`<Relationship Id="s" Type="${REL}styles" Target="styles.xml"/>`),
+          'word/styles.xml': styles,
+          'word/document.xml': `<w:document ${W}><w:body>${body}</w:body></w:document>`
+        }));
+        const own = parse(read.html);
+        const css = [...own.querySelectorAll('td,th')].map(cell => ['Top', 'Right', 'Bottom', 'Left'].map(name => cell.style[`border${name}`]));
+        return { html: read.html, box: own, css, notices: read.meta.notices };
+      };
+      const four = tr(tc('а') + tc('б')) + tr(tc('в') + tc('г'));
+      const each = value => Array(4).fill(Array(4).fill(value));
+      const styled = id => `<w:tblStyle w:val="${id}"/>`;
+
+      const borderless = await word(tbl('', four));
+      check('Word: a table without borders', [borderless.css, borderless.notices], [each('hidden'), []]);
+      check('Word: a table without borders stays so', normal(await viaDocx(borderless.html)), normal(borderless.html));
+      const gridTable = await word(tbl(styled('Grid'), four));
+      check('Word: Table Grid is an ordinary table', [normal(gridTable.html), gridTable.notices], [normal(table([td('а') + td('б'), td('в') + td('г')])), []]);
+      check('Word: an explicit colour is kept', (await word(tbl(`<w:tblBorders>${lines('single', 4, '000000')}</w:tblBorders>`, four))).css, each('0.67px solid rgb(0, 0, 0)'));
+      check('Word: an automatic thick line is black', (await word(tbl(`<w:tblBorders>${lines('single', 12)}</w:tblBorders>`, four))).css, each('2px solid rgb(0, 0, 0)'));
+      const GREEN = '2px solid rgb(0, 170, 0)';
+      check('Word: style borders are inherited side by side', (await word(tbl(styled('Child'), four))).css,
+        [[GREEN, 'hidden', GREEN, GREEN], [GREEN, GREEN, GREEN, 'hidden'], [GREEN, 'hidden', GREEN, GREEN], [GREEN, GREEN, GREEN, 'hidden']]);
+      check('Word: table borders beat the style', (await word(tbl(`${styled('Base')}<w:tblBorders>${lines()}</w:tblBorders>`, four))).css, each(''));
+      check('Word: outer borders with start and end', (await word(tbl(`<w:tblBorders>${line('top')}${line('start')}${line('bottom')}${line('end')}</w:tblBorders>`, tr(tc('а') + tc('б'))))).css,
+        [['', 'hidden', '', ''], ['', '', '', 'hidden']]);
+      const inCell = items => `<w:tcBorders>${items}</w:tcBorders>`;
+      check('Word: nil beside a line shows the line', (await word(tbl(styled('Grid'), tr(tc('а', inCell(line('right', 'nil'))) + tc('б', inCell(line('left', 'single', 12, 'FF0000'))))))).css
+        .map(cell => [cell[1], cell[3]]), [['2px solid rgb(255, 0, 0)', ''], ['', '2px solid rgb(255, 0, 0)']]);
+      check('Word: nil on both sides is no line', (await word(tbl(styled('Grid'), tr(tc('а', inCell(line('right', 'nil'))) + tc('б', inCell(line('left', 'nil'))))))).css
+        .map(cell => [cell[1], cell[3]]), [['hidden', ''], ['', 'hidden']]);
+      const lastPart = await word(tbl(styled('Grid'), tr(tc('а', `<w:vMerge w:val="restart"/>${inCell(line('bottom', 'single', 6, '0000FF'))}`) + tc('б'))
+        + tr(tc('', `<w:vMerge/>${inCell(line('bottom', 'single', 18, 'FF0000'))}`) + tc('в'))));
+      check('Word: a merged cell has the bottom of its last part', [lastPart.box.querySelector('td').rowSpan, lastPart.css[0][2]], [2, '3px solid rgb(255, 0, 0)']);
+      const dropped = await word(tbl(styled('Grid'), tr(tc('а', '<w:vMerge w:val="restart"/>') + tc('б', '<w:vMerge w:val="restart"/>'))
+        + tr(tc('', '<w:vMerge/>') + tc('', '<w:vMerge/>')) + tr(tc('', '<w:vMerge/>') + tc('в')) + tr(tc('г') + tc('ґ'))));
+      check('Word: a row of continuations is dropped', normal(dropped.html), normal(table([td('а', 'rowspan="2"') + td('б'), td('в'), td('г') + td('ґ')])));
+      const wide = await word(tbl(styled('Grid'), tr(tc('а', '<w:gridSpan w:val="2"/>')) + tr(tc('б') + tc('в')), [2000, 6000]));
+      check('Word: grid widths under a merged first row', [...wide.box.querySelectorAll('col')].map(col => col.style.width), ['25%', '75%']);
+      const shifted = await word(tbl(styled('Grid'), tr(tc('а') + tc('б')) + tr(tc('в'), '<w:gridBefore w:val="1"/>')));
+      check('Word: a row that starts later keeps its place', [[...shifted.box.querySelectorAll('tr')].map(row => [...row.cells].map(cell => cell.textContent)), shifted.css[2]],
+        [[['а', 'б'], ['', 'в']], ['', '', 'hidden', 'hidden']]);
+      const fancy = `<w:tblLook w:val="04A0" w:firstRow="1" w:noVBand="1"/>`;
+      check('Word: a lost row look is named', (await word(tbl(styled('Fancy') + fancy, four))).notices.filter(note => /Стиль таблиць/.test(note)).length, 1);
+      check('Word: a look that is off is not named', (await word(tbl(styled('Fancy') + '<w:tblLook w:val="0600" w:firstRow="0"/>', four))).notices, []);
+      const wave = await word(tbl(`<w:tblBorders>${lines('wave', 6, 'FF0000')}</w:tblBorders>`, four));
+      check('Word: a wavy line is simplified and named', [wave.css, wave.notices.length], [each('1px solid rgb(255, 0, 0)'), 1]);
+
+      // ── Недовірені значення ──
+      const evil = 'red;background:url(https://example.org/x)';
+      const bad = await word(tbl(`<w:tblBorders>${lines('single', '9999999', evil)}</w:tblBorders>`, four));
+      check('bad colour and width are replaced', [bad.css, /url|example/.test(bad.html)], [each('8px solid rgb(0, 0, 0)'), false]);
+      const names = await word(tbl(`<w:tblBorders>${lines('constructor', '-5', '&quot;&gt;&lt;img src=x&gt;')}${line('__proto__', 'single', 12, 'FF0000')}</w:tblBorders>`, four));
+      check('bad names and negative widths are safe', [names.css.flat().every(css => css === '' || /^0\.25px solid rgb\(0, 0, 0\)$/.test(css)), names.box.querySelectorAll('img').length, ({}).px === undefined], [true, 0, true]);
+      const spans = await word(tbl(styled('Grid'), tr(tc('а', '<w:gridSpan w:val="1e9"/>') + tc('б', '<w:gridSpan w:val="-3"/>') + tc('в', '<w:gridSpan w:val="x"/>'), '<w:gridBefore w:val="1e9"/>')));
+      check('absurd spans lose no text', spans.box.textContent, 'абв');
+
+      // ── RTF і TXT: клітинки не зсуваються, текст не зникає ──
+      const spanned = table([th('а', 'colspan="2"') + th('б'), td('в', 'rowspan="2"') + td('г') + td('ґ'), td('д') + td('е')]);
+      const rows = ['а\t\tб', 'в\tг\tґ', '\tд\tе'];
+      check('TXT keeps columns', txt.exportTxt(spanned).split('\n'), rows);
+      check('TXT writes a nested table once', txt.exportTxt(table([td(`<p>а</p>${table([td('б')])}`) + td('в')])).split('\n'), ['а б\tв']);
+      const flat = parse((await rtf.importRtf(new win.File([rtf.exportRtf(spanned)], 'a.rtf'))).html);
+      const flatText = [...flat.children].map(p => p.textContent);
+      check('RTF keeps columns', rtf.exportRtf(spanned).split('\\par\n').slice(0, 3).map(row => (row.match(/\\tab /g) || []).length), [2, 2, 2]);
+      check('RTF loses no text', flatText.map(text => text.replace(/\s/g, '')), ['аб', 'вгґ', 'де']);
+      const note = html => rtf.describeExportLimits(html).join();
+      const lost = /об’єднання, межі й заливка/;
+      check('RTF names lost merges, borders and fill', [spanned, table([td('а', box(NO))]), table([td('а', 'style="background-color:#fff000"')]), table([td('а')])].map(html => lost.test(note(html))), [true, true, true, false]);
+      check('DOCX has nothing to warn about', docx.describeExportLimits(same.map(item => item[1]).join('')), []);
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : ` — got ${JSON.stringify(item.got)}, expected ${JSON.stringify(item.expected)}`}`).join('\n');
+      if (failed.length) throw new Error(`FAILED ${failed.length}`);
+      document.body.dataset.textTableFormats = 'passed';
+    }).catch(error => {
+      document.body.dataset.textTableFormats = 'failed';
+      result.textContent += `\nERROR ${error.message}`;
+    });
+  </script>
+</body>
+</html>

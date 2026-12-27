@@ -149,6 +149,28 @@
     return palette[hex] || '';
   }
 
+  // Обмін XLSX працює й без модуля оформлення (окремі сторінки): тоді клітинки мають стандартний вигляд.
+  const layoutModel = window.TablesLayoutModel || {
+    CELL_FONTS: {}, CELL_DEFAULT_SIZE: 11, CELL_SIZE_MIN: 6, CELL_SIZE_MAX: 72,
+    describeCellLayout: () => ({}),
+    normalizeHiddenList: list => list
+  };
+  const isXmlTrue = value => value === '1' || value === 'true';
+  // Стандартні шрифти Excel відповідають стандартному шрифту клітинки: ані класу, ані попередження.
+  const DEFAULT_FONT_NAMES = new Set(['calibri', 'aptos', 'aptos narrow']);
+
+  function fontName(font) {
+    return String(firstChild(font, 'name')?.getAttribute('val') || '').trim().slice(0, 100);
+  }
+
+  function fontSizeClass(font) {
+    const { CELL_DEFAULT_SIZE, CELL_SIZE_MIN, CELL_SIZE_MAX } = layoutModel;
+    const source = Number(firstChild(font, 'sz')?.getAttribute('val'));
+    if (!Number.isFinite(source) || source <= 0) return '';
+    const size = Math.max(CELL_SIZE_MIN, Math.min(CELL_SIZE_MAX, Math.round(source * 2) / 2));
+    return size === CELL_DEFAULT_SIZE ? '' : `style-size-${size}`;
+  }
+
   function parseStyles(files) {
     const bytes = files.get('xl/styles.xml');
     if (!bytes) return [];
@@ -158,7 +180,10 @@
     const borders = childrenByName(firstChild(doc.documentElement, 'borders'), 'border');
     const customFormats = new Map(childrenByName(firstChild(doc.documentElement, 'numFmts'), 'numFmt')
       .map(el => [Number(el.getAttribute('numFmtId')), el.getAttribute('formatCode') || '']));
-    return childrenByName(firstChild(doc.documentElement, 'cellXfs'), 'xf').map(xf => {
+    const cellFonts = Object.entries(layoutModel.CELL_FONTS);
+    const xfNodes = childrenByName(firstChild(doc.documentElement, 'cellXfs'), 'xf');
+    const bookFont = fontName(fonts[Number(xfNodes[0]?.getAttribute('fontId') || 0)]).toLowerCase();
+    return xfNodes.map(xf => {
       const classes = [];
       const font = fonts[Number(xf.getAttribute('fontId') || 0)];
       if (firstChild(font, 'b')) classes.push('style-text-bold');
@@ -173,14 +198,24 @@
       const fillClass = colorClass(fg?.getAttribute('rgb'), true);
       if (fillClass) classes.push(fillClass);
       if (Number(xf.getAttribute('borderId') || 0) > 0 && borders[Number(xf.getAttribute('borderId'))]) classes.push('style-border-all');
-      const alignment = firstChild(xf, 'alignment')?.getAttribute('horizontal');
+      const alignmentNode = firstChild(xf, 'alignment');
+      const alignment = alignmentNode?.getAttribute('horizontal');
       if (['left', 'center', 'right'].includes(alignment)) classes.push(`style-align-${alignment}`);
+      const vertical = alignmentNode?.getAttribute('vertical');
+      if (['top', 'center', 'bottom'].includes(vertical)) classes.push(`style-valign-${vertical === 'center' ? 'middle' : vertical}`);
+      if (isXmlTrue(alignmentNode?.getAttribute('wrapText'))) classes.push('style-wrap');
+      const sourceFont = fontName(font);
+      const fontKey = cellFonts.find(([, item]) => item.label.toLowerCase() === sourceFont.toLowerCase())?.[0];
+      if (fontKey) classes.push(`style-font-${fontKey}`);
+      const unknownFont = !fontKey && !DEFAULT_FONT_NAMES.has(sourceFont.toLowerCase()) && sourceFont.toLowerCase() !== bookFont ? sourceFont : '';
+      const sizeClass = fontSizeClass(font);
+      if (sizeClass) classes.push(sizeClass);
       const fmtId = Number(xf.getAttribute('numFmtId') || 0);
       const fmt = customFormats.get(fmtId) || '';
       // Формат числа: відомі коди стають класом style-nf-…; решта лишається Загальним і потрапляє в попередження.
       const numberFormat = window.TablesNumberFormat?.fromExcel(fmtId, fmt) || {};
       if (numberFormat.token) classes.push(numberFormat.token);
-      return { classes: [...new Set(classes)].join(' '), unknownFormat: numberFormat.unknown || '' };
+      return { classes: [...new Set(classes)].join(' '), unknownFormat: numberFormat.unknown || '', unknownFont };
     });
   }
 
@@ -228,6 +263,24 @@
     return merges;
   }
 
+  // Закріплення з першого вигляду аркуша. Розділення вікна без закріплення модель не має.
+  function parseFreeze(doc, sheetName, warnings) {
+    const freeze = { rows: 0, cols: 0 };
+    const pane = firstChild(firstChild(firstChild(doc.documentElement, 'sheetViews'), 'sheetView'), 'pane');
+    if (!pane) return freeze;
+    if (!['frozen', 'frozenSplit'].includes(pane.getAttribute('state'))) {
+      warnings.add(`розділення вікна без закріплення на аркуші ${sheetName}`);
+      return freeze;
+    }
+    const read = (attribute, limit) => {
+      const count = Number(pane.getAttribute(attribute) || 0);
+      if (Number.isInteger(count) && count >= 0 && count < limit) return count;
+      warnings.add(`некоректне або завелике закріплення на аркуші ${sheetName}`);
+      return 0;
+    };
+    return { rows: read('ySplit', 500), cols: read('xSplit', 200) };
+  }
+
   function parseSheet(bytes, shared, styles, name, warnings) {
     const doc = parseXml(bytes, `${name}.xml`);
     const data = {};
@@ -248,23 +301,42 @@
       const formula = firstChild(cell, 'f')?.textContent;
       const raw = firstChild(cell, 'v')?.textContent ?? '';
       let value = raw;
-      if (formula != null) value = `=${fromFileFormula(formula)}`;
+      if (formula != null) value = `=${window.TablesXlsxFormula.fromFileFormula(formula)}`;
       else if (type === 's') value = shared[Number(raw)] ?? '';
       else if (type === 'inlineStr') value = Array.from(cell.getElementsByTagNameNS('*', 't')).map(t => t.textContent || '').join('');
       else if (type === 'b') value = raw === '1' ? 'TRUE' : 'FALSE';
       // Дата й час лишаються числом-серіалом (як в Excel); формат змінює лише показ.
-      if (String(value).length > 200) value = String(value).slice(0, 200);
+      if (String(value).length > MAX_CELL_LEN) {
+        value = String(value).slice(0, MAX_CELL_LEN);
+        warnings.add(`текст клітинок, довший за ${MAX_CELL_LEN} символів (решту обрізано)`);
+      }
       if (value !== '') data[coords.ref] = String(value);
       if (value !== '' && style.unknownFormat) warnings.add(`числовий формат ${style.unknownFormat} (показано як Загальний)`);
+      if (value !== '' && style.unknownFont) warnings.add(`шрифт ${style.unknownFont} (показано стандартним)`);
       if (style.classes) cellStyles[coords.ref] = style.classes;
     });
     const colWidths = {};
+    const hiddenColSet = new Set();
     Array.from(doc.getElementsByTagNameNS('*', 'col')).forEach(col => {
       const min = Math.max(1, Number(col.getAttribute('min') || 1));
       const max = Math.min(200, Number(col.getAttribute('max') || min));
-      const width = Math.max(50, Math.min(500, Math.round(Number(col.getAttribute('width') || 8.43) * 7 + 5)));
-      for (let i = min; i <= max; i++) colWidths[i - 1] = width;
+      if (!Number.isInteger(min) || !Number.isInteger(max) || min > max) return;
+      const hidden = isXmlTrue(col.getAttribute('hidden'));
+      const sourceWidth = Number(col.getAttribute('width') || 8.43);
+      const width = hidden && sourceWidth === 0 ? 80
+        : Math.max(50, Math.min(500, Math.round((Number.isFinite(sourceWidth) ? sourceWidth : 8.43) * 7 + 5)));
+      for (let i = min; i <= max; i++) {
+        colWidths[i - 1] = width;
+        if (hidden) hiddenColSet.add(i - 1);
+      }
       maxCol = Math.max(maxCol, max - 1);
+    });
+    const hiddenRowSet = new Set();
+    childrenByName(firstChild(doc.documentElement, 'sheetData'), 'row').forEach(row => {
+      const index = Number(row.getAttribute('r'));
+      if (!isXmlTrue(row.getAttribute('hidden')) || !Number.isInteger(index) || index < 1 || index > 500) return;
+      hiddenRowSet.add(index);
+      maxRow = Math.max(maxRow, index);
     });
     const merges = parseMergeCells(doc, data, cellStyles, name, warnings);
     merges.forEach(merge => {
@@ -272,7 +344,15 @@
       maxCol = Math.max(maxCol, merge[2]);
     });
     if (doc.getElementsByTagNameNS('*', 'conditionalFormatting').length) warnings.add('умовне форматування');
-    return { name, cellData: data, cellStyles, colWidths, condRules: [], charts: [], merges, rows: Math.max(60, maxRow), cols: Math.max(30, maxCol + 1) };
+    const freeze = parseFreeze(doc, name, warnings);
+    const rows = Math.max(60, maxRow, freeze.rows + 1);
+    const cols = Math.max(30, maxCol + 1, freeze.cols + 1);
+    const { normalizeHiddenList } = layoutModel;
+    const hiddenRows = normalizeHiddenList([...hiddenRowSet], 1, rows);
+    const hiddenCols = normalizeHiddenList([...hiddenColSet], 0, cols - 1);
+    if (hiddenRowSet.size && !hiddenRows.length) warnings.add(`приховування всіх рядків аркуша ${name} (рядки показано)`);
+    if (hiddenColSet.size && !hiddenCols.length) warnings.add(`приховування всіх стовпців аркуша ${name} (стовпці показано)`);
+    return { name, cellData: data, cellStyles, colWidths, condRules: [], charts: [], merges, freeze, hiddenRows, hiddenCols, rows, cols };
   }
 
   // Ім'я книги Excel на абсолютний прямокутний діапазон одного аркуша: Дані!$B$2:$B$4.
@@ -355,7 +435,7 @@
     chartsApi?.reportImportLosses(chartStats, warnings);
     const names = parseDefinedNames(workbook, sheets, sourceNames, warnings);
     return {
-      payload: { type: 'art-tables-workbook', version: 5, name: filename.replace(/\.xlsx$/i, ''), activeSheet: Math.max(0, Math.min(sheets.length - 1, activeTab)), sheets, names },
+      payload: { type: 'art-tables-workbook', version: window.TablesWorkbookFile?.WORKBOOK_FILE_VERSION ?? 6, name: filename.replace(/\.xlsx$/i, ''), activeSheet: Math.max(0, Math.min(sheets.length - 1, activeTab)), sheets, names },
       warnings: [...warnings]
     };
   }
@@ -421,6 +501,20 @@
     return out;
   }
 
+  // Середнє вертикальне вирівнювання в Excel зветься center; стандартний шрифт клітинки — Calibri 11.
+  function layoutDescriptor(layout) {
+    const { CELL_DEFAULT_SIZE, CELL_FONTS } = layoutModel;
+    return {
+      wrap: layout.wrap, valign: layout.valign === 'middle' ? 'center' : layout.valign,
+      fontName: CELL_FONTS[layout.font]?.label || 'Calibri', fontSize: layout.size || CELL_DEFAULT_SIZE
+    };
+  }
+
+  function alignmentXml(d) {
+    const attributes = `${d.align ? ` horizontal="${d.align}"` : ''}${d.valign ? ` vertical="${d.valign}"` : ''}${d.wrap ? ' wrapText="1"' : ''}`;
+    return attributes && `<alignment${attributes}/>`;
+  }
+
   function styleDescriptor(classString) {
     const set = new Set(String(classString || '').split(/\s+/));
     const fontColors = { 'style-text-slate': '334155', 'style-text-red': 'DC2626', 'style-text-orange': 'EA580C', 'style-text-amber': 'D97706', 'style-text-green': '16A34A', 'style-text-teal': '0F766E', 'style-text-blue': '2563EB', 'style-text-indigo': '4F46E5', 'style-text-purple': '7C3AED', 'style-text-pink': 'DB2777', 'style-text-brown': '92400E' };
@@ -433,18 +527,19 @@
     const excelFormat = nf ? nf.toExcel(nf.specFromClasses(String(classString || ''))) : { id: 0, code: 'General' };
     const numFmtId = excelFormat.id ?? 0;
     const formatCode = excelFormat.id == null ? excelFormat.code : '';
-    return { bold: set.has('style-text-bold'), italic: set.has('style-text-italic'), underline: set.has('style-text-underline'), strike: set.has('style-text-strike'), color: fontColors[color] || '', fill: fills[fill] || '', border: set.has('style-border-all'), align, numFmtId, formatCode };
+    const layout = layoutModel.describeCellLayout(classString);
+    return { bold: set.has('style-text-bold'), italic: set.has('style-text-italic'), underline: set.has('style-text-underline'), strike: set.has('style-text-strike'), color: fontColors[color] || '', fill: fills[fill] || '', border: set.has('style-border-all'), align, numFmtId, formatCode, ...layoutDescriptor(layout) };
   }
 
   function buildStyles(sheets) {
-    const descriptors = [{ bold: false, italic: false, underline: false, strike: false, color: '', fill: '', border: false, align: '', numFmtId: 0, formatCode: '' }];
+    const descriptors = [{ bold: false, italic: false, underline: false, strike: false, color: '', fill: '', border: false, align: '', numFmtId: 0, formatCode: '', ...layoutDescriptor({}) }];
     const map = new Map([['', 0]]);
     sheets.forEach(sheet => Object.values(sheet.cellStyles || {}).forEach(value => {
       const d = styleDescriptor(value);
       const key = JSON.stringify(d);
       if (!map.has(key)) { map.set(key, descriptors.length); descriptors.push(d); }
     }));
-    const fonts = descriptors.map(d => `<font><sz val="11"/><name val="Calibri"/>${d.bold ? '<b/>' : ''}${d.italic ? '<i/>' : ''}${d.underline ? '<u/>' : ''}${d.strike ? '<strike/>' : ''}${d.color ? `<color rgb="FF${d.color}"/>` : '<color theme="1"/>'}</font>`);
+    const fonts = descriptors.map(d => `<font><sz val="${d.fontSize}"/><name val="${xmlEscape(d.fontName)}"/>${d.bold ? '<b/>' : ''}${d.italic ? '<i/>' : ''}${d.underline ? '<u/>' : ''}${d.strike ? '<strike/>' : ''}${d.color ? `<color rgb="FF${d.color}"/>` : '<color theme="1"/>'}</font>`);
     const fillList = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
     const fillIds = descriptors.map(d => { if (!d.fill) return 0; fillList.push(`<fill><patternFill patternType="solid"><fgColor rgb="FF${d.fill}"/><bgColor indexed="64"/></patternFill></fill>`); return fillList.length - 1; });
     const borderList = ['<border><left/><right/><top/><bottom/><diagonal/></border>', '<border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border>'];
@@ -454,7 +549,7 @@
     const numFmtsXml = customCodes.length
       ? `<numFmts count="${customCodes.length}">${customCodes.map((code, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xmlEscape(code)}"/>`).join('')}</numFmts>`
       : '';
-    const xfs = descriptors.map((d, i) => `<xf numFmtId="${numFmtIdOf(d)}" fontId="${i}" fillId="${fillIds[i]}" borderId="${d.border ? 1 : 0}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"${d.align ? ' applyAlignment="1"' : ''}>${d.align ? `<alignment horizontal="${d.align}"/>` : ''}</xf>`);
+    const xfs = descriptors.map((d, i) => `<xf numFmtId="${numFmtIdOf(d)}" fontId="${i}" fillId="${fillIds[i]}" borderId="${d.border ? 1 : 0}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"${alignmentXml(d) ? ' applyAlignment="1"' : ''}>${alignmentXml(d)}</xf>`);
     return {
       indexFor(value) { const key = JSON.stringify(styleDescriptor(value)); return map.get(key) ?? 0; },
       xml: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fillList.length}">${fillList.join('')}</fills><borders count="${borderList.length}">${borderList.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
@@ -468,26 +563,17 @@
     return time / 86400000 + 25569;
   }
 
-  // Функції, які Excel зберігає у файлі з префіксом _xlfn. (додані після Excel 2007).
-  // Без префікса Excel показує #NAME? до повторного введення формули.
-  const XLFN_FUNCTIONS = /(^|[^A-Za-z0-9_.])(IFNA|CONCAT|TEXTJOIN|MAXIFS|MINIFS|RANK\.EQ)(?=\s*\()/gi;
-
-  function mapOutsideStrings(formula, transform) {
-    return String(formula).split(/("[^"]*")/).map((part, i) => (i % 2 ? part : transform(part))).join('');
-  }
-
-  function toFileFormula(formula) {
-    return mapOutsideStrings(formula, part => part.replace(XLFN_FUNCTIONS, (m, before, name) => `${before}_xlfn.${name.toUpperCase()}`));
-  }
-
-  function fromFileFormula(formula) {
-    return mapOutsideStrings(formula, part => part.replace(/_xlfn\./gi, ''));
+  function textCellXml(ref, styleIndex, text) {
+    return `<c r="${ref}" s="${styleIndex}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(text)}</t></is></c>`;
   }
 
   // Формула з кешованим значенням того типу, який дав би Excel. Невідомий результат не
   // записуємо як 0: без <v> програма рахує формулу сама (workbook має fullCalcOnLoad).
+  // Формулу, якої Excel не приймає, пишемо текстом: інакше він не відкрив би всю книгу.
   function formulaCellXml(ref, styleIndex, formula, cached) {
-    const f = `<f>${xmlEscape(toFileFormula(formula))}</f>`;
+    const fileFormula = window.TablesXlsxFormula.toFileFormula(formula);
+    if (fileFormula === null) return textCellXml(ref, styleIndex, `=${formula}`);
+    const f = `<f>${xmlEscape(fileFormula)}</f>`;
     switch (cached?.kind) {
       case 'number': return `<c r="${ref}" s="${styleIndex}">${f}<v>${cached.value}</v></c>`;
       case 'boolean': return `<c r="${ref}" s="${styleIndex}" t="b">${f}<v>${cached.value ? 1 : 0}</v></c>`;
@@ -495,6 +581,26 @@
       case 'error': return `<c r="${ref}" s="${styleIndex}" t="e">${f}<v>${xmlEscape(cached.value)}</v></c>`;
       default: return `<c r="${ref}" s="${styleIndex}">${f}</c>`;
     }
+  }
+
+  function sheetViewsXml(freeze) {
+    const rows = freeze?.rows || 0;
+    const cols = freeze?.cols || 0;
+    if (!rows && !cols) return '';
+    const pane = rows && cols ? 'bottomRight' : rows ? 'bottomLeft' : 'topRight';
+    return `<sheetViews><sheetView workbookViewId="0"><pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${colName(cols)}${rows + 1}" activePane="${pane}" state="frozen"/><selection pane="${pane}"/></sheetView></sheetViews>`;
+  }
+
+  // «1 234,5» іде у файл числом 1234.5, тож пропуск між тисячами зберігаємо форматом числа.
+  function withGroupedNumberFormats(sheet) {
+    const cellStyles = { ...sheet.cellStyles };
+    Object.entries(sheet.cellData || {}).forEach(([ref, raw]) => {
+      if (!isGroupedNumberText(raw) || window.TablesNumberFormat.specFromClasses(cellStyles[ref] || '')) return;
+      const decimals = normalizeNumberText(raw).split('.')[1]?.length || 0;
+      const token = window.TablesNumberFormat.tokenOf({ kind: 'number', decimals, thousands: true });
+      cellStyles[ref] = `${cellStyles[ref] || ''} ${token}`.trim();
+    });
+    return { ...sheet, cellStyles };
   }
 
   function sheetXml(sheet, styles, cacheFor = () => ({ kind: 'unknown' }), hasDrawing = false) {
@@ -510,31 +616,38 @@
       if (raw.startsWith('=')) cell = formulaCellXml(ref, s, raw.slice(1), cacheFor(raw.slice(1)));
       else {
         const dateSerial = isoToSerial(raw);
+        // Те саме правило, що й у формулах: «1,5» і «1 234,5» — числа, а «0x10» — текст.
+        const number = textToNumber(raw);
         const nfKind = window.TablesNumberFormat?.specFromClasses(styleMap[ref] || '')?.kind;
         const isDateStyle = nfKind === 'date' || nfKind === 'time';
         if (dateSerial != null && isDateStyle) cell = `<c r="${ref}" s="${s}"><v>${dateSerial}</v></c>`;
-        else if (nfKind === 'text') cell = `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(raw)}</t></is></c>`;
-        else if (raw !== '' && Number.isFinite(Number(raw))) cell = `<c r="${ref}" s="${s}"><v>${Number(raw)}</v></c>`;
-        else cell = `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(raw)}</t></is></c>`;
+        else if (nfKind === 'text') cell = textCellXml(ref, s, raw);
+        else if (Number.isFinite(number)) cell = `<c r="${ref}" s="${s}"><v>${number}</v></c>`;
+        else cell = textCellXml(ref, s, raw);
       }
       if (!rows.has(coords.row)) rows.set(coords.row, []);
       rows.get(coords.row).push(cell);
     });
-    const cols = Object.entries(sheet.colWidths || {}).map(([index, px]) => `<col min="${Number(index) + 1}" max="${Number(index) + 1}" width="${Math.max(1, (Number(px) - 5) / 7).toFixed(2)}" customWidth="1"/>`).join('');
-    const rowXml = [...rows.entries()].map(([r, cells]) => `<row r="${r}">${cells.join('')}</row>`).join('');
+    const hiddenCols = new Set(sheet.hiddenCols || []);
+    const hiddenRows = new Set(sheet.hiddenRows || []);
+    // Прихований стовпець без власної ширини пишемо зі стандартною (80 px), прихований рядок без клітинок — порожнім.
+    const cols = [...new Set([...Object.keys(sheet.colWidths || {}).map(Number), ...hiddenCols])].sort((a, b) => a - b)
+      .map(index => `<col min="${index + 1}" max="${index + 1}" width="${Math.max(1, (Number(sheet.colWidths?.[index] ?? 80) - 5) / 7).toFixed(2)}"${hiddenCols.has(index) ? ' hidden="1"' : ''} customWidth="1"/>`).join('');
+    const rowXml = [...new Set([...rows.keys(), ...hiddenRows])].sort((a, b) => a - b)
+      .map(r => `<row r="${r}"${hiddenRows.has(r) ? ' hidden="1"' : ''}>${(rows.get(r) || []).join('')}</row>`).join('');
     // Порожній <cols></cols> недопустимий за схемою OOXML: Microsoft Excel через нього не відкривав файл.
     const relNs = hasDrawing ? ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"' : '';
-    // Порядок CT_Worksheet: sheetData → mergeCells → drawing.
+    // Порядок CT_Worksheet: sheetViews → cols → sheetData → mergeCells → drawing.
     const merges = sheet.merges || [];
     const mergeXml = merges.length
       ? `<mergeCells count="${merges.length}">${merges.map(([cMin, rMin, cMax, rMax]) => `<mergeCell ref="${colName(cMin)}${rMin}:${colName(cMax)}${rMax}"/>`).join('')}</mergeCells>`
       : '';
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"${relNs}>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rowXml}</sheetData>${mergeXml}${hasDrawing ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"${relNs}>${sheetViewsXml(sheet.freeze)}${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rowXml}</sheetData>${mergeXml}${hasDrawing ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
   }
 
   function exportArrayBuffer(rawPayload) {
     const payload = window.TablesWorkbookFile?.validateWorkbookPayload ? window.TablesWorkbookFile.validateWorkbookPayload(rawPayload) : rawPayload;
-    const sheets = payload.sheets || [];
+    const sheets = (payload.sheets || []).map(withGroupedNumberFormats);
     const populatedCells = sheets.reduce((sum, sheet) => sum + new Set([
       ...Object.keys(sheet.cellData || {}), ...Object.keys(sheet.cellStyles || {})
     ]).size, 0);
@@ -601,7 +714,7 @@
 
   function currentPayload() {
     if (typeof syncActiveSheetFromGlobals === 'function') syncActiveSheetFromGlobals();
-    return { type: 'art-tables-workbook', version: 5, name: workbookName, activeSheet, sheets, names: workbookNames };
+    return { type: 'art-tables-workbook', version: window.TablesWorkbookFile?.WORKBOOK_FILE_VERSION ?? 6, name: workbookName, activeSheet, sheets, names: workbookNames };
   }
 
   // Що саме з ПОТОЧНОЇ книги не потрапить у XLSX. Об'єкти, відкинуті ще під час
@@ -618,6 +731,13 @@
     const brokenNames = (payload.names || []).filter(entry => !entry.sheet || !Array.isArray(entry.range));
     if (brokenNames.length) {
       losses.push(`іменовані діапазони з помилкою #REF! (${brokenNames.map(entry => entry.name).join(', ')}) — формули з ними в Excel покажуть #NAME?`);
+    }
+    const rejected = sheets.flatMap(sheet => Object.entries(sheet.cellData || {})
+      .filter(([, raw]) => String(raw).startsWith('=') && window.TablesXlsxFormula.toFileFormula(String(raw).slice(1)) === null)
+      .map(([ref]) => `${sheet.name}!${ref}`));
+    if (rejected.length) {
+      const more = rejected.length > 5 ? ` та ще ${rejected.length - 5}` : '';
+      losses.push(`формули, яких Excel не приймає (${rejected.slice(0, 5).join(', ')}${more}) — у XLSX вони стануть текстом`);
     }
     const emptyCharts = [];
     sheets.forEach(sheet => (sheet.charts || []).forEach((chart, index) => {
@@ -703,7 +823,7 @@
       const result = await importArrayBuffer(await file.arrayBuffer(), file.name);
       window.TablesWorkbookFile?.applyWorkbookPayload?.(result.payload);
       const warning = result.warnings.length ? `\n\nНе перенесено у цьому файлі: ${result.warnings.join(', ')}.` : '';
-      showInfoModal(`XLSX імпортовано.${warning}\n\nПідтримано: аркуші, числа, текст, дати, базові формули, іменовані діапазони, стовпчасті, лінійні й кругові діаграми, об’єднані клітинки, ширини колонок і базове форматування. Не підтримуються: зображення, інші типи діаграм, pivot, макроси та формули поза набором ПЛЮС.`);
+      showInfoModal(`XLSX імпортовано.${warning}\n\nПідтримано: аркуші, числа, текст, дати, базові формули, іменовані діапазони, стовпчасті, лінійні й кругові діаграми, об’єднані клітинки, ширини колонок, закріплення, приховані рядки й стовпці, перенесення тексту, шрифти й базове форматування. Не підтримуються: зображення, інші типи діаграм, pivot, макроси та формули поза набором ПЛЮС.`);
       return result;
     } catch (error) {
       showInfoModal(`Не вдалося відкрити XLSX: ${error?.message || 'помилка читання'}`);

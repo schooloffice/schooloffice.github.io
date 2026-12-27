@@ -117,6 +117,8 @@
         <button class="menu-item" data-action="set-tool-ellipse"><span><i class="oi oi-circle"></i> Еліпс</span></button>
         <button class="menu-item" data-action="set-tool-line"><span><i class="oi oi-minus"></i> Лінія</span></button>
         <button class="menu-item" data-action="set-tool-arrow"><span><i class="oi oi-arrow-right"></i> Стрілка</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" data-action="layer-add"><span><i class="oi oi-plus"></i> Новий шар</span></button>
       </div>
     </div>
 
@@ -130,6 +132,7 @@
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="group-objects"><span><i class="oi oi-group"></i> Згрупувати</span><span class="shortcut">Ctrl+G</span></button>
         <button class="menu-item" data-action="ungroup-objects"><span><i class="oi oi-ungroup"></i> Розгрупувати</span><span class="shortcut">Ctrl+Shift+G</span></button>
+        <button class="menu-item" data-action="move-to-active-layer"><span><i class="oi oi-layers"></i> Перенести в активний шар</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-action="rotate-right"><span><i class="oi oi-rotate-cw"></i> Повернути на 90° праворуч</span></button>
         <button class="menu-item" data-action="rotate-left"><span><i class="oi oi-rotate-ccw"></i> Повернути на 90° ліворуч</span></button>
@@ -168,7 +171,7 @@
         <button class="menu-item" data-action="toggle-panel"><span><i class="oi oi-panel-left"></i> Панель
             параметрів</span><span class="shortcut">Ctrl+\</span></button>
         <button class="menu-item" data-action="toggle-objects"><span><i class="oi oi-layers"></i> Панель
-            «Об'єкти»</span></button>
+            «Шари»</span></button>
         <button class="menu-item" data-action="toggle-large-tools" data-office-large-tools-toggle role="menuitemcheckbox" aria-checked="false"><span><i class="oi oi-pointer"></i> Великі
             інструменти з підписами</span></button>
       </div>
@@ -208,7 +211,7 @@
       </div>
 
       <div class="rail-group rail-panel-toggle">
-        <button id="objectsToggleBtn" class="rail-btn" type="button" data-action="toggle-objects" aria-pressed="false" aria-controls="propertiesPanel" title="Об'єкти: порядок, видимість, блокування"><i class="oi oi-layers"></i><span>Об'єкти</span></button>
+        <button id="objectsToggleBtn" class="rail-btn" type="button" data-action="toggle-objects" aria-pressed="false" aria-controls="propertiesPanel" title="Шари й об'єкти: порядок, видимість, блокування"><i class="oi oi-layers"></i><span>Шари</span></button>
         <button id="panelToggleBtn" class="rail-btn" type="button" data-action="toggle-panel" aria-expanded="true" aria-controls="propertiesPanel" title="Згорнути панель параметрів (Ctrl+\)"><i id="panelToggleIcon" class="oi oi-panel-left"></i><span>Панель</span></button>
       </div>
     </aside>
@@ -299,16 +302,29 @@
           </div>
         </div>
       </div>
-      <!-- Список об'єктів — окремий режим тієї самої панелі (кнопка «Об'єкти» в rail).
-           Це не шари: кожен рядок — один об'єкт у z-порядку. -->
+      <!-- «Шари» — окремий режим тієї самої панелі (кнопка в rail): рядок шару, під ним рядки
+           його об'єктів. Нові об'єкти йдуть в активний шар. -->
       <section id="objectsPanel" class="objects-panel" aria-labelledby="objectsTitle" hidden>
-        <div id="objectsTitle" class="prop-title">Об'єкти <span id="objectsCount" class="prop-title-value">0</span></div>
-        <p id="objectsEmpty" class="objects-empty">Намалюйте фігуру — вона з'явиться в цьому списку.</p>
-        <ul id="objectsList" class="objects-list" aria-label="Об'єкти від переднього плану до заднього"></ul>
+        <div class="layers-head">
+          <div id="objectsTitle" class="prop-title">Шари</div>
+          <div class="layer-actions" role="group" aria-label="Активний шар">
+            <button id="layerAddBtn" class="mini-btn" type="button" data-action="layer-add" title="Додати шар" aria-label="Додати шар"><i class="oi oi-plus" aria-hidden="true"></i></button>
+            <button id="layerUpBtn" class="mini-btn" type="button" data-action="layer-up" title="Підняти шар" aria-label="Підняти шар"><i class="oi oi-arrow-up" aria-hidden="true"></i></button>
+            <button id="layerDownBtn" class="mini-btn" type="button" data-action="layer-down" title="Опустити шар" aria-label="Опустити шар"><i class="oi oi-arrow-down" aria-hidden="true"></i></button>
+            <button id="layerRenameBtn" class="mini-btn" type="button" data-action="layer-rename" title="Перейменувати шар" aria-label="Перейменувати шар"><i class="oi oi-text-cursor" aria-hidden="true"></i></button>
+            <button id="layerDeleteBtn" class="mini-btn" type="button" data-action="layer-delete" title="Видалити шар" aria-label="Видалити шар"><i class="oi oi-trash-2" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <p id="objectsEmpty" class="objects-empty">Намалюйте фігуру — вона з'явиться в активному шарі.</p>
+        <ul id="objectsList" class="objects-list" aria-label="Шари й об'єкти від переднього плану до заднього"></ul>
+        <div id="objectActionsSection" class="object-actions-section" hidden>
+        <div class="prop-title">Вибрані об'єкти</div>
+        <label id="moveToLayerField" class="move-to-layer"><span>Шар</span><select id="moveToLayerSelect" title="Перенести вибрані об'єкти в інший шар"></select></label>
         <div class="objects-actions" role="group" aria-label="Порядок і назва вибраного об'єкта">
           <button class="panel-action" type="button" data-action="object-up" title="Вище на один крок" disabled><i class="oi oi-arrow-up" aria-hidden="true"></i><span>Вище</span></button>
           <button class="panel-action" type="button" data-action="object-down" title="Нижче на один крок" disabled><i class="oi oi-arrow-down" aria-hidden="true"></i><span>Нижче</span></button>
           <button class="panel-action" type="button" data-action="object-rename" title="Перейменувати вибраний об'єкт" disabled><i class="oi oi-text-cursor" aria-hidden="true"></i><span>Назва…</span></button>
+        </div>
         </div>
       </section>
     </aside>
@@ -366,6 +382,7 @@
     <button class="menu-item" data-context-action="object-up"><span><i class="oi oi-arrow-up" aria-hidden="true"></i> Вище на один крок</span></button>
     <button class="menu-item" data-context-action="object-down"><span><i class="oi oi-arrow-down" aria-hidden="true"></i> Нижче на один крок</span></button>
     <button class="menu-item" data-context-action="send-back"><span><i class="oi oi-send-to-back" aria-hidden="true"></i> На задній план</span></button>
+    <button class="menu-item" data-context-action="move-to-active-layer"><span><i class="oi oi-layers" aria-hidden="true"></i> Перенести в активний шар</span></button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" data-context-action="edit-text"><span><i class="oi oi-type" aria-hidden="true"></i> Змінити текст</span></button>
   </div>

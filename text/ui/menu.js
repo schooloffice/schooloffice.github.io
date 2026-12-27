@@ -69,16 +69,16 @@ const ArtMenu = (() => {
     };
     switch (action) {
       case 'new':
-        if (ArtState.isDirty()) ArtModals.confirm('Є незбережені зміни. Створити новий документ?', ArtEditor.newDoc);
+        if (ArtState.isDirty()) ArtModals.confirm('Останніх змін ще немає у файлі. Створити новий документ замість поточного?', ArtEditor.newDoc, null, { yesText: 'Створити новий' });
         else ArtEditor.newDoc();
         break;
       case 'open':
-        if (ArtState.isDirty()) ArtModals.confirm('Є незбережені зміни. Відкрити інший файл?', openFile);
+        if (ArtState.isDirty()) ArtModals.confirm('Останніх змін ще немає у файлі. Відкрити інший файл замість поточного документа?', openFile, null, { yesText: 'Вибрати файл' });
         else openFile();
         break;
       case 'open-starter':
         if (ArtState.isDirty()) {
-          ArtModals.confirm('Є незбережені зміни. Відкрити приклад замість поточного документа?', ArtEditor.openStarter, null, { yesText: 'Відкрити приклад' });
+          ArtModals.confirm('Останніх змін ще немає у файлі. Відкрити приклад замість поточного документа?', ArtEditor.openStarter, null, { yesText: 'Відкрити приклад' });
         } else {
           ArtEditor.openStarter();
         }
@@ -95,6 +95,11 @@ const ArtMenu = (() => {
         const editor = document.getElementById('editor');
         const native = _nativeClipboardCommand(editor, 'cut');
         if (native !== false) break;
+        if (ArtTableUi.selectedCells()) {
+          if (await ArtSelection.copy(editor)) ArtTableUi.clearCells();
+          else _clipboardBlocked();
+          break;
+        }
         const ok = await ArtSelection.cut(editor);
         editor.dispatchEvent(new Event('input', { bubbles: true }));
         requestAnimationFrame(() => ArtHistory.pushNow());
@@ -110,6 +115,7 @@ const ArtMenu = (() => {
       }
       case 'paste': {
         const editor = document.getElementById('editor');
+        ArtTableUi.leaveSelection({ replace: true });
         const ok = await ArtSelection.pastePlainText(editor);
         if (!ok) { _clipboardBlocked(); break; }
         editor.dispatchEvent(new Event('input', { bubbles: true }));
@@ -121,6 +127,14 @@ const ArtMenu = (() => {
       case 'replace': ArtFind.open('replace'); break;
       case 'orient-portrait': ArtEditor.setOrientation('portrait'); break;
       case 'orient-landscape': ArtEditor.setOrientation('landscape'); break;
+      case 'paragraph': ArtParagraph.open(); break;
+      case 'superscript': case 'subscript': ArtToolbar.applyCommand(action); break;
+      case 'clear-format': ArtToolbar.applyCommand('clearFormat'); break;
+      case 'case-sentence': case 'case-lower': case 'case-upper': case 'case-title':
+        ArtToolbar.run(() => ArtFormat.changeCase(document.getElementById('editor'), action.slice(5)), { format: true });
+        break;
+      case 'view-flow': ArtEditor.setView('flow'); break;
+      case 'view-page': ArtEditor.setView('page'); break;
       case 'zoom-75': ArtEditor.setZoom(75); break;
       case 'zoom-100': ArtEditor.setZoom(100); break;
       case 'zoom-125': ArtEditor.setZoom(125); break;
@@ -134,6 +148,10 @@ const ArtMenu = (() => {
       case 'update-toc': ArtEditor.updateToc(); break;
       case 'remove-toc': ArtEditor.removeToc(); break;
       case 'insert-table': ArtModals.open('modalTable'); break;
+      case 'insert-link': ArtInsert.openLink(); break;
+      case 'open-link': ArtInsert.openAddress(); break;
+      case 'remove-link': ArtInsert.removeLink(); break;
+      case 'insert-symbol': ArtInsert.openSymbols(); break;
       case 'insert-image': ArtEditor.openImageDialog(); break;
       case 'shortcuts': ArtModals.open('modalShortcuts'); break;
       case 'about': ArtModals.open('modalAbout'); break;

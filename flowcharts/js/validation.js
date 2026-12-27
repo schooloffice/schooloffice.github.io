@@ -32,6 +32,9 @@
       if (issues.length === 0) {
         return { ok: true, text: 'Схему перевірено — проблем не знайдено. 🎉' };
       }
+      if (issues.every((issue) => issue.code === 'neutral-only')) {
+        return { ok: true, text: 'Помилок немає.' };
+      }
       const parts = [];
       if (errors) parts.push(`${errors} ${pluralize(errors, 'помилка', 'помилки', 'помилок')}`);
       if (warnings) parts.push(`${warnings} ${pluralize(warnings, 'попередження', 'попередження', 'попереджень')}`);

@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Tables Layout Behavior</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 1rem; }
+    iframe { width: 1100px; height: 720px; border: 1px solid #cbd5e1; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="frame" src="about:blank"></iframe>
+  <script>
+    // Закріплення, приховані рядки й стовпці, перенесення, вирівнювання, шрифти, дотик.
+    const result = document.getElementById('result');
+    const frame = document.getElementById('frame');
+    const checks = [];
+    const check = (label, ok, detail = '') => checks.push({ label, ok: !!ok, detail });
+    const json = value => JSON.stringify(value);
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const near = (a, b, tolerance = 1.5) => Math.abs(a - b) <= tolerance;
+
+    async function waitFor(predicate, label, timeout = 10000) {
+      const started = performance.now();
+      while (performance.now() - started < timeout) {
+        try { if (predicate()) return; } catch { /* ще не готово */ }
+        await wait(50);
+      }
+      throw new Error(`Timed out waiting for ${label}`);
+    }
+
+    async function run() {
+      localStorage.clear();
+      frame.src = '../tables/index.html';
+      await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      await waitFor(() => win.TablesApp?.ready, 'Tables ready promise');
+      await win.TablesApp.ready;
+
+      const el = id => doc.getElementById(id);
+      const wrap = doc.getElementById('gridWrap');
+      const input = id => el(`inp_${id}`);
+      const cell = id => input(id)?.closest('td');
+      const rect = node => node.getBoundingClientRect();
+      const model = () => { const state = win.snapshotState(); return JSON.parse(state.sheets)[state.activeSheet]; };
+      const action = name => doc.querySelector(`[data-action="${name}"]`).click();
+      const mouse = (node, type, extra = {}) => node.dispatchEvent(new win.MouseEvent(type, { bubbles: type !== 'mouseenter', cancelable: true, button: 0, ...extra }));
+      const select = (from, to = from) => { mouse(cell(from), 'mousedown'); mouse(cell(to), 'mouseenter'); mouse(doc, 'mouseup'); };
+      const header = (axis, index) => doc.querySelector(axis === 'row' ? `.row-header[data-row="${index}"]` : `.col-header[data-col="${index}"]`);
+      const pickLines = (axis, from, to = from) => { mouse(header(axis, from), 'mousedown'); mouse(header(axis, to), 'mousedown', { shiftKey: true }); mouse(doc, 'mouseup'); };
+      const sheet = (extra = {}) => ({ name: 'Аркуш1', rows: 60, cols: 30, cellData: {}, cellStyles: {}, colWidths: {}, condRules: [], merges: [], ...extra });
+      const open = async (sheets, version = 6) => {
+        win.TablesWorkbookFile.applyWorkbookPayload({ type: 'art-tables-workbook', version, name: 'Тест', activeSheet: 0, sheets });
+        wrap.scrollTo(0, 0);
+        await wait(80);
+      };
+      const scrollTo = async (x, y) => { wrap.scrollTo(x, y); await wait(120); };
+      const headerBottom = () => rect(doc.querySelector('#headRow th')).bottom;
+      const undoIsOneStep = (before, after) => {
+        win.undo();
+        const back = json(before()) === before.saved;
+        win.redo();
+        return back && json(before()) === after;
+      };
+      // Команда змінює частину моделі, Undo повертає її одним кроком, Redo повторює.
+      const oneStep = (label, read, command) => {
+        const probe = () => read();
+        probe.saved = json(read());
+        command();
+        const after = json(read());
+        check(`${label}: changes the document as one undo step`, after !== probe.saved && undoIsOneStep(probe, after), `${probe.saved} → ${after}`);
+      };
+
+      // ---- Старий файл ----
+      await open([sheet({ cellData: { A1: 'так' }, cellStyles: { A1: 'style-text-bold' } })], 5);
+      const old = model();
+      check('version 5 file opens without freezing and hidden lines', json([old.freeze, old.hiddenRows, old.hiddenCols]) === '[{"rows":0,"cols":0},[],[]]' && old.cellStyles.A1 === 'style-text-bold', json(old.freeze));
+      check('old sheet keeps 30px rows and 80px columns', near(rect(cell('B2')).height, 30) && near(rect(cell('B2')).width, 80), json(rect(cell('B2'))));
+
+      // ---- Закріплення ----
+      select('C4');
+      oneStep('freeze at the active cell', () => model().freeze, () => action('freeze-at-cell'));
+      check('freeze at C4 pins three rows and two columns', json(model().freeze) === '{"rows":3,"cols":2}', json(model().freeze));
+      oneStep('unfreeze', () => model().freeze, () => action('unfreeze'));
+      oneStep('freeze the first row', () => model().freeze, () => action('freeze-row'));
+      check('the first row alone is frozen', json(model().freeze) === '{"rows":1,"cols":0}', json(model().freeze));
+
+      const cells = {};
+      for (let r = 1; r <= 60; r++) for (const col of ['A', 'B', 'C', 'D']) cells[col + r] = `${col}${r}`;
+      const checkPinned = async (label) => {
+        await scrollTo(400, 600);
+        const left = rect(wrap).left + 50;
+        check(`${label}: frozen corner stays under the headers`, near(rect(cell('A1')).top, headerBottom()) && near(rect(cell('A1')).left, left), json([rect(cell('A1')).top, headerBottom(), rect(cell('A1')).left, left]));
+        check(`${label}: second frozen row and column follow the first`, near(rect(cell('B2')).top, rect(cell('A1')).bottom) && near(rect(cell('B2')).left, rect(cell('A1')).right));
+        const at = doc.elementFromPoint(left + 100, headerBottom() + 45);
+        check(`${label}: frozen cells lie above the scrolled ones`, at?.closest('td')?.dataset.id === 'B2', at?.closest('td')?.dataset.id);
+        const rowHead = doc.elementFromPoint(rect(wrap).left + 20, headerBottom() + 200);
+        check(`${label}: row numbers stay on the left`, rowHead?.closest('th')?.classList.contains('row-header') && Number(rowHead.closest('th').dataset.row) > 15, rowHead?.className);
+      };
+      await open([sheet({ cellData: cells, freeze: { rows: 2, cols: 2 } })]);
+      await checkPinned('small sheet');
+      await open([sheet({ rows: 500, cols: 200, cellData: cells, freeze: { rows: 2, cols: 2 } })]);
+      await checkPinned('virtualized sheet');
+      check('virtualized sheet stays small in the DOM', win.TablesGridViewport.isVirtualized() && doc.querySelectorAll('.cell-input').length < 1200, String(doc.querySelectorAll('.cell-input').length));
+      await scrollTo(3000, 9000);
+      const firstFree = [...doc.querySelectorAll('td[data-id]')].find(td => !td.classList.contains('frozen-col') && !td.closest('.frozen-row'));
+      const { r: freeRow, c: freeCol } = { r: Number(firstFree.dataset.r), c: Number(firstFree.dataset.c) };
+      check('far cells stand where the model puts them', near(rect(firstFree).top, headerBottom() + win.TablesGridViewport.rowTop(freeRow) - wrap.scrollTop)
+        && near(rect(firstFree).left, rect(wrap).left + 50 + win.TablesGridViewport.colLeft(freeCol) - wrap.scrollLeft), firstFree.dataset.id);
+      win.focusGridCell(2, 100);
+      await wait(120);
+      const focused = rect(input('C100'));
+      check('moving to a cell scrolls it out from under the frozen part', focused.top >= rect(cell('A2')).bottom - 1 && focused.left >= rect(cell('B1')).right - 1 && doc.activeElement === input('C100'), json(focused));
+
+      // Об'єднання, яке перетинає межу закріплення.
+      await open([sheet({ cellData: { A1: 'Довга назва на кілька стовпців', A3: 'x' }, merges: [[0, 1, 3, 1]], freeze: { rows: 0, cols: 1 } })]);
+      const pieces = () => [...doc.querySelectorAll('#bodyRows tr:first-child td.merged-cell')];
+      check('a merge across the freeze line is drawn as two parts', pieces().length === 2 && near(pieces().reduce((sum, td) => sum + rect(td).width, 0), 320, 3), json(pieces().map(td => rect(td).width)));
+      check('both parts show one text and only one is editable', pieces().every(td => td.querySelector('.cell-input').value === 'Довга назва на кілька стовпців') && doc.querySelectorAll('#inp_A1').length === 1);
+      await scrollTo(200, 0);
+      check('only the free part of the merge scrolls', near(rect(pieces()[0]).left, rect(wrap).left + 50) && rect(pieces()[1]).left < rect(pieces()[0]).right);
+      await scrollTo(0, 0);
+
+      // ---- Приховане ----
+      await open([sheet({ cellData: { A1: '1', A2: '2', A3: '3', A4: '=SUM(A1:A3)', C1: 'в' } })]);
+      pickLines('row', 2, 3);
+      oneStep('hide rows', () => model().hiddenRows, () => action('hide-rows'));
+      check('hidden rows leave the screen but keep counting', json(model().hiddenRows) === '[2,3]' && !cell('A2') && !cell('A3') && near(rect(cell('A4')).top, rect(cell('A1')).bottom) && input('A4').value === '6', input('A4')?.value);
+      win.focusGridCell(0, 1);
+      input('A1').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      check('ArrowDown steps over hidden rows', doc.activeElement === input('A4'), doc.activeElement?.id);
+      pickLines('row', 1, 4);
+      oneStep('show rows', () => model().hiddenRows, () => action('show-rows'));
+      pickLines('col', 1);
+      oneStep('hide a column', () => model().hiddenCols, () => action('hide-cols'));
+      check('hidden column leaves the screen', json(model().hiddenCols) === '[1]' && !cell('B1') && near(rect(cell('C1')).left, rect(cell('A1')).right));
+      win.insertColumn(0, 1);
+      check('inserting a column shifts the hidden one', json(model().hiddenCols) === '[2]', json(model().hiddenCols));
+      pickLines('col', 1, 3);
+      action('show-cols');
+      check('columns around the gap show the hidden one', json(model().hiddenCols) === '[]');
+      pickLines('row', 1, 60);
+      action('hide-rows');
+      check('hiding every row is refused', json(model().hiddenRows) === '[]', json(model().hiddenRows));
+      doc.querySelector('.active [data-close-modal]')?.click();
+
+      // ---- Перенесення, вертикаль, шрифт ----
+      const longText = 'Довгий текст, який не вміщується в один рядок клітинки';
+      await open([sheet({ cellData: { A1: longText, B1: 'низ', D1: '5' } })]);
+      select('A1');
+      oneStep('wrap text', () => model().cellStyles, () => action('wrap-text'));
+      const wrapped = input('A1');
+      check('wrapped text fits its row', wrapped.tagName === 'TEXTAREA' && wrapped.scrollHeight <= wrapped.clientHeight + 1 && rect(cell('A1')).height > 60, json([wrapped.scrollHeight, wrapped.clientHeight, rect(cell('A1')).height]));
+      check('the row height matches the model', near(rect(cell('A1')).height, win.TablesGridViewport.rowHeight(1)) && near(rect(cell('A2')).height, 30));
+      select('B1');
+      oneStep('align to the top', () => model().cellStyles, () => action('valign-top'));
+      const topGap = rect(input('B1')).top - rect(cell('B1')).top;
+      action('valign-bottom');
+      const bottomGap = rect(cell('B1')).bottom - rect(input('B1')).bottom;
+      check('vertical alignment moves the text', topGap < 4 && bottomGap < 4 && rect(input('B1')).height < 40, json([topGap, bottomGap]));
+      select('D1');
+      const pickOption = (id, value) => { el(id).value = value; el(id).dispatchEvent(new win.Event('change', { bubbles: true })); };
+      oneStep('font', () => model().cellStyles, () => pickOption('cellFontSelect', 'georgia'));
+      oneStep('font size', () => model().cellStyles, () => pickOption('cellSizeSelect', '24'));
+      const look = win.getComputedStyle(input('D1'));
+      check('font and size are visible in the cell', /Georgia/.test(look.fontFamily) && near(parseFloat(look.fontSize), 15 * 24 / 11, 0.5), `${look.fontFamily} ${look.fontSize}`);
+      select('B1');
+      select('D1');
+      check('the toolbar follows the active cell', el('cellFontSelect').value === 'georgia' && el('cellSizeSelect').value === '24');
+      pickOption('cellFontSelect', '');
+      pickOption('cellSizeSelect', '11');
+      check('default font and size leave no trace in the file', !model().cellStyles.D1, model().cellStyles.D1);
+      select('A1');
+      action('wrap-text');
+      check('row returns to the usual height without wrapping', near(rect(cell('A1')).height, 30) && input('A1').tagName === 'INPUT');
+
+      // ---- Redo й виділення переживають перебудову сітки ----
+      input('D5').focus();
+      input('D5').value = '7';
+      input('D5').dispatchEvent(new win.Event('input', { bubbles: true }));
+      input('D5').blur();
+      input('D5').focus();
+      win.undo();
+      win.redo();
+      check('redo works while a cell keeps the focus', model().cellData.D5 === '7', model().cellData.D5);
+
+      // ---- Приховане й закріплене в інших командах ----
+      await open([sheet({ cellData: { A1: '2', B1: '=A1*2', C1: 'x' }, hiddenCols: [1] })]);
+      select('A1', 'C1');
+      check('copying over a hidden column takes results, not formulas', win.serializeSelectionToTsv() === '2\t4\tx', win.serializeSelectionToTsv());
+      await open([sheet({ cellData: { A1: '5', A2: '9', A3: '1', A4: 'важливе' }, hiddenRows: [2, 4] })]);
+      select('A1', 'A3');
+      win.applyFunc('SUM');
+      check('a function result skips the hidden row', model().cellData.A4 === 'важливе' && model().cellData.A5 === '=SUM(A1:A3)', json(model().cellData));
+      select('A1', 'A3');
+      win.sortSelection();
+      check('sorting leaves hidden rows in place', json([1, 2, 3].map(r => model().cellData[`A${r}`])) === '["1","9","5"]', json(model().cellData));
+      await open([sheet({ cellData: { A3: 'x' } })]);
+      pickLines('row', 3);
+      action('hide-rows');
+      win.undo();
+      pickLines('row', 3);
+      win.redo();
+      check('redo of hiding moves the selection to a visible cell', !doc.querySelector('td.selected-cell')?.dataset.id.endsWith('3') && !!doc.querySelector('td.selected-cell'), doc.querySelector('td.selected-cell')?.dataset.id);
+      await open([sheet({ merges: [[0, 2, 2, 2]], hiddenRows: [2] })]);
+      input('C1').focus();
+      input('C1').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      check('ArrowDown over a hidden merge stays in its column', doc.activeElement === input('C3'), doc.activeElement?.id);
+      await open([sheet({ cellData: { A1: longText }, merges: [[0, 1, 0, 3]], freeze: { rows: 1, cols: 0 } })]);
+      select('A1');
+      action('wrap-text');
+      const parts = [...doc.querySelectorAll('td.merged-cell .cell-input')];
+      check('wrapping a merge across the freeze line changes both parts', parts.length === 2 && parts.every(part => part.tagName === 'TEXTAREA' && part.value === longText), json(parts.map(part => part.tagName)));
+      await open([sheet({ cellData: { A1: 'a\nb' } })]);
+      select('A1');
+      action('wrap-text');
+      check('wrapping shows the line break kept in the model', input('A1').value === 'a\nb', json(input('A1').value));
+      await open([sheet({ rows: 500, cols: 30, cellStyles: { A3: 'style-wrap' } })]);
+      input('A3').focus();
+      input('A3').value = longText.repeat(2);
+      input('A3').dispatchEvent(new win.Event('input', { bubbles: true }));
+      const grown = rect(cell('A3')).height;
+      await scrollTo(0, 30 * 4);
+      const kept = rect(cell('A3')).height;
+      await scrollTo(0, 9000);
+      await scrollTo(0, 0);
+      check('scrolling away from an edited wrapped cell keeps its row height', grown > 100 && near(kept, grown) && near(rect(cell('A3')).height, grown), json([grown, kept, rect(cell('A3')).height]));
+      await open([sheet({ cellData: { A1: 'м', B1: 'n', A2: 'x', B2: '2', A3: 'y', B3: '3' }, freeze: { rows: 1, cols: 0 } })]);
+      select('A1', 'B3');
+      win.makeChart();
+      await wait(100);
+      const chartBox = rect(doc.querySelector('.sheet-chart'));
+      check('a chart beside a frozen header stays reachable', !!doc.elementFromPoint(chartBox.left + 40, chartBox.top + 12)?.closest('.sheet-chart'));
+
+      // ---- Файл .arttab, чернетка, XLSX ----
+      const full = sheet({
+        cellData: { A1: longText, B2: '5', C3: 'x' }, cellStyles: { A1: 'style-wrap style-valign-top', B2: 'style-font-times style-size-14.5' },
+        colWidths: { 0: 120 }, freeze: { rows: 1, cols: 2 }, hiddenRows: [4, 9], hiddenCols: [5]
+      });
+      await open([full]);
+      const pick = value => json([value.freeze, value.hiddenRows, value.hiddenCols, value.cellStyles.A1?.split(' ').sort(), value.cellStyles.B2?.split(' ').sort(), value.colWidths[0]]);
+      const expected = pick(full);
+      const fileText = json({ type: 'art-tables-workbook', version: win.TablesWorkbookFile.WORKBOOK_FILE_VERSION, name: 'Тест', activeSheet: 0, sheets: [model()] });
+      await open([sheet()]);
+      win.TablesWorkbookFile.importWorkbookText(fileText);
+      await wait(80);
+      check('.arttab round-trip keeps the layout', pick(model()) === expected, pick(model()));
+      await win.TablesStorage.flushStateToStorage();
+      const draft = await win.OfficeStorage.createDraftStore({ app: 'tables', key: 'tables' }).load();
+      check('draft keeps the layout', pick(draft.sheets[0]) === expected, pick(draft.sheets[0]));
+      const xlsx = win.TablesXlsxFile.exportArrayBuffer({ type: 'art-tables-workbook', version: 6, name: 'Тест', activeSheet: 0, sheets: [model()], names: [] });
+      const back = await win.TablesXlsxFile.importArrayBuffer(await xlsx, 'Тест.xlsx');
+      check('XLSX round-trip keeps the layout', pick(back.payload.sheets[0]) === expected, pick(back.payload.sheets[0]));
+      const rejected = patch => { try { win.TablesWorkbookFile.validateWorkbookPayload({ ...JSON.parse(fileText), sheets: [sheet(patch)] }); return false; } catch { return true; } };
+      check('damaged layout in a file is rejected', [{ freeze: { rows: 60, cols: 0 } }, { freeze: { rows: -1 } }, { freeze: 'x' }, { hiddenRows: [0] }, { hiddenRows: 'x' }, { hiddenCols: [30] }, { hiddenCols: [1.5] },
+        { hiddenRows: Array.from({ length: 60 }, (_, i) => i + 1) }, { cellStyles: { A1: 'style-size-900' } }, { cellStyles: { A1: 'style-font-evil' } }].every(rejected));
+
+      // ---- Дотик ----
+      await open([sheet({ cellData: { A1: '1', A2: '2', B1: 'x' } })]);
+      const touch = (node, type, x, y) => {
+        const point = new win.Touch({ identifier: 1, target: node, clientX: x, clientY: y });
+        const event = new win.TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [point], changedTouches: [point] });
+        node.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const drag = (node, path) => {
+        const blocked = touch(node, 'touchstart', ...path[0]);
+        path.slice(1).forEach(point => touch(node, 'touchmove', ...point));
+        touch(node, 'touchend', ...path.at(-1));
+        return blocked;
+      };
+      const center = node => { const box = rect(node); return [box.left + box.width / 2, box.top + box.height / 2]; };
+      const grip = header('col', 1).querySelector('.resize-handle');
+      const [gx, gy] = center(grip);
+      let blocked = false;
+      oneStep('finger drag on the column edge', () => model().colWidths, () => { blocked = drag(grip, [[gx, gy], [gx + 20, gy], [gx + 60, gy]]); });
+      check('finger resize follows the finger and does not scroll', blocked && model().colWidths[1] === 140, json(model().colWidths[1]));
+      drag(header('col', 2).querySelector('.resize-handle'), [center(header('col', 2).querySelector('.resize-handle'))]);
+      check('a tap on the edge selects the column', doc.querySelectorAll('td.in-range[data-c="2"]').length === 60 && model().colWidths[2] === 80);
+      select('A1', 'A2');
+      const fill = doc.querySelector('.fill-handle');
+      oneStep('finger drag of the fill handle', () => model().cellData, () => drag(fill, [center(fill), center(cell('A4')), center(cell('A5'))]));
+      check('finger fill continues the series', model().cellData.A5 === '5' && !model().cellData.A6, json(model().cellData));
+      select('A1', 'A2');
+      drag(fill, [center(fill)]);
+      check('a tap on the fill handle changes nothing', !model().cellData.A6 && json(model().cellData).length > 0);
+
+      // ---- SUBTOTAL разом із прихованими й відфільтрованими рядками ----
+      const totals = { A1: '1', A2: '2', A3: '4', A4: '8', C1: '=SUBTOTAL(9;A1:A4)', C2: '=SUBTOTAL(109;A1:A4)', C3: '=ROW()*100' };
+      await open([
+        sheet({ cellData: totals, hiddenRows: [2] }),
+        sheet({ name: 'Інший', cellData: { A1: '=SUBTOTAL(109;Аркуш1!A1:A4)' } })
+      ]);
+      const totalsNow = () => [win.getCalculatedCellValue('C1'), win.getCalculatedCellValue('C2')];
+      check('SUBTOTAL 109 skips hidden rows, 9 does not', json(totalsNow()) === '[15,13]', json(totalsNow()));
+      const exported = (formula, index) => win.TablesFormulaEngine.evaluateFormulaForExport(formula, JSON.parse(win.snapshotState().sheets), index).value;
+      check('XLSX cache of SUBTOTAL 109 skips hidden rows too', exported('SUBTOTAL(109;A1:A4)', 0) === 13 && exported('SUBTOTAL(109;Аркуш1!A1:A4)', 1) === 13);
+      select('A1');
+      win.TablesFilter.openFilterModal();
+      el('filterOp').value = 'ge';
+      el('filterV1').value = '4';
+      el('filterApplyBtn').click();
+      check('the row filter hides rows and SUBTOTAL follows it', json(totalsNow()) === '[12,12]' && rect(cell('A4')).height > 0 && rect(cell('A1')).height === 0, json(totalsNow()));
+      win.TablesFilter.clearRowFilter();
+      check('clearing the filter shows the rows again', json(totalsNow()) === '[15,13]' && rect(cell('A1')).height > 0, json(totalsNow()));
+      check('search sees the value of ROW()', win.TablesFind.collect('300').some(match => match.id === 'C3'));
+
+      // ---- Великий аркуш ----
+      const many = {};
+      const styles = {};
+      const names = win.buildCols(200);
+      for (let r = 1; r <= 500; r++) {
+        styles[`A${r}`] = 'style-wrap';
+        many[`A${r}`] = `Довгий текст у рядку ${r}`;
+        for (let c = 1; c < 200; c += 5) many[names[c] + r] = String(r * c);
+      }
+      await open([sheet({ rows: 500, cols: 200, cellData: many, cellStyles: styles, freeze: { rows: 1, cols: 1 }, hiddenRows: [50], hiddenCols: [7] })]);
+      const times = [];
+      for (let i = 0; i < 7; i++) {
+        const started = performance.now();
+        win.rebuildGrid();
+        win.recalculateAll();
+        times.push(performance.now() - started);
+      }
+      const median = times.sort((a, b) => a - b)[3];
+      check('500 by 200 sheet with wrapping is rebuilt quickly', median < 500, `${Math.round(median)} ms`);
+
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok || !item.detail ? '' : `: ${item.detail}`}`)
+        .concat(failed.length ? [`FAILED: ${failed.map(item => item.label).join('; ')}`] : ['PASSED']).join('\n');
+      document.body.dataset.tablesLayout = failed.length ? 'failed' : 'passed';
+    }
+
+    run().catch(error => {
+      result.textContent = `${checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok ? '' : `: ${item.detail}`}`).join('\n')}\n${error.stack || error}`;
+      document.body.dataset.tablesLayout = 'failed';
+    });
+  </script>
+</body>
+</html>

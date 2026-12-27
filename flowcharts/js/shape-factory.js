@@ -27,10 +27,11 @@
 
       const shape = document.createElement('div');
       shape.id = shapeId;
-      shape.className = `shape ${type}`;
+      // Тема без лінії до батька — центральна; рівень з ліній уточнює mindmap.js.
+      shape.className = type === 'topic' ? 'shape topic topic-root' : `shape ${type}`;
       shape.setAttribute('role', 'button');
       shape.setAttribute('tabindex', '0');
-      shape.style.backgroundColor = usedColor;
+      window.FlowchartsEditorUtils.paintShape(shape, usedColor);
 
       const containerRect = canvasContainer.getBoundingClientRect();
       const defaultLeft = (canvasContainer.scrollLeft + containerRect.width / 2) / state.scale - 75;

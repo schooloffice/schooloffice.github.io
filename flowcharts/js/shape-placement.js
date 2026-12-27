@@ -8,6 +8,9 @@
       if (type === 'start-end') return { w: 170, h: 78 };
       if (type === 'input-output') return { w: 170, h: 84 };
       if (type === 'subroutine') return { w: 190, h: 84 };
+      if (type === 'ellipse') return { w: 170, h: 90 };
+      if (type === 'text') return { w: 130, h: 54 };
+      if (type === 'topic') return { w: 160, h: 64 };
       return { w: 150, h: 84 };
     }
 

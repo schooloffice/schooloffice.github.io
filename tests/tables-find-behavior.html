@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Tables Find And Replace Behavior</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 1rem; }
+    iframe { width: 1100px; height: 720px; border: 1px solid #cbd5e1; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <pre id="result">Running...</pre>
+  <iframe id="frame" src="about:blank"></iframe>
+  <script>
+    const result = document.getElementById('result');
+    const frame = document.getElementById('frame');
+    const checks = [];
+    const check = (label, ok, detail = '') => checks.push({ label, ok: !!ok, detail });
+    const json = value => JSON.stringify(value);
+
+    function waitFor(predicate, label, timeout = 10000) {
+      const started = performance.now();
+      return new Promise((resolve, reject) => {
+        function tick() {
+          let ok = false;
+          try { ok = !!predicate(); } catch { ok = false; }
+          if (ok) return resolve();
+          if (performance.now() - started > timeout) return reject(new Error(`Timed out waiting for ${label}`));
+          setTimeout(tick, 50);
+        }
+        tick();
+      });
+    }
+
+    const sheet = (name, cellData, extra = {}) => ({ name, rows: 60, cols: 30, cellData, cellStyles: {}, colWidths: {}, condRules: [], ...extra });
+
+    async function run() {
+      localStorage.clear();
+      frame.src = '../tables/index.html';
+      await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      await waitFor(() => win.TablesApp?.ready, 'Tables ready promise');
+      await win.TablesApp.ready;
+
+      const find = win.TablesFind;
+      const el = id => doc.getElementById(id);
+      // Глобалі редактора оголошено через let, тож стан читаємо зі знімка історії.
+      const book = () => { const state = win.snapshotState(); return { activeSheet: state.activeSheet, sheets: JSON.parse(state.sheets) }; };
+      const input = id => el(`inp_${id}`);
+      const status = () => el('findStatus').textContent;
+      const activeCell = () => el('activeCellRef').value;
+      const activeTab = () => doc.querySelector('.sheet-tab.active')?.textContent;
+      const cells = (index = book().activeSheet) => book().sheets[index].cellData;
+      const raw = (id, index) => cells(index)[id];
+      const marked = () => [...doc.querySelectorAll('#grid td.find-match')].map(td => td.dataset.id).join(',');
+      const ids = matches => matches.map(match => match.id).join(',');
+      const isOpen = () => el('findModal').classList.contains('active');
+      const press = (target, key, extra = {}) => {
+        const event = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra });
+        target.dispatchEvent(event);
+        return event;
+      };
+      const click = id => el(id).click();
+      const close = () => doc.querySelector('[data-close-modal="findModal"]').click();
+      const goTo = id => {
+        el('activeCellRef').value = id;
+        press(el('activeCellRef'), 'Enter');
+      };
+      const restore = sheets => {
+        win.restoreState({ activeSheet: 0, sheets: json(sheets), names: '[]' });
+        win.saveToHistory();
+      };
+      // Перед книгою стоїть крок-мітка: зайвий крок заміни видно з другого undo.
+      const load = sheets => {
+        if (isOpen()) close();
+        restore([sheet('Мітка', {})]);
+        restore(sheets);
+        goTo('A1');
+      };
+      const atMark = () => book().sheets[0].name === 'Мітка';
+      const isPreviousStepMark = () => {
+        win.undo();
+        const reached = atMark();
+        win.redo();
+        return reached && !atMark();
+      };
+      const query = (text, { replacement = '', matchCase = false, scope = 'sheet' } = {}) => {
+        el('findInput').value = text;
+        el('replaceInput').value = replacement;
+        el('findMatchCase').checked = matchCase;
+        el('findScope').value = scope;
+        find.open('find');
+        find.refresh();
+      };
+
+      check('find API is exposed', ['open', 'collect', 'findNext', 'findPrevious', 'replaceCurrent', 'replaceAll', 'refresh', 'paint', 'clear'].every(name => typeof find?.[name] === 'function'));
+
+      // Скорочення, фокус і порожній запит.
+      load([sheet('Один', { B2: 'Їжак', C2: 'їжа', A4: 'ЇЖАК і їжак', D9: 'кіт' })]);
+      input('B2').focus();
+      const ctrlF = press(input('B2'), 'f', { ctrlKey: true, code: 'KeyF' });
+      check('Ctrl+F opens the dialog on the query field', ctrlF.defaultPrevented && isOpen() && doc.activeElement === el('findInput'), doc.activeElement?.id);
+      press(el('findInput'), 'Enter');
+      check('empty query asks for a text', status() === 'Введіть текст для пошуку.' && marked() === '', status());
+      click('findReplaceAll');
+      check('replace all with an empty query changes nothing', status() === 'Введіть текст для пошуку.' && raw('B2') === 'Їжак', status());
+      press(doc.activeElement, 'Escape');
+      check('Escape closes the dialog and returns to the active cell', !isOpen() && doc.activeElement === input('B2'), doc.activeElement?.id);
+      press(input('B2'), 'h', { ctrlKey: true, code: 'KeyH' });
+      check('Ctrl+H without a query starts from the query field', isOpen() && doc.activeElement === el('findInput'), doc.activeElement?.id);
+      close();
+      el('findInput').value = 'їжак';
+      press(input('B2'), 'h', { ctrlKey: true, code: 'KeyH' });
+      check('Ctrl+H with a query goes to the replacement field', isOpen() && doc.activeElement === el('replaceInput'), doc.activeElement?.id);
+      const innerCtrlF = press(el('replaceInput'), 'f', { ctrlKey: true, code: 'KeyF' });
+      check('Ctrl+F inside the dialog returns to the query field', innerCtrlF.defaultPrevented && doc.activeElement === el('findInput'), doc.activeElement?.id);
+      press(el('findInput'), 'Backspace');
+      press(el('findInput'), 'Delete');
+      check('Backspace and Delete in the dialog keep the cells', raw('B2') === 'Їжак');
+      close();
+
+      // Регістр, напрям і перехід через край.
+      check('search ignores case of Ukrainian letters', ids(find.collect('їЖАК')) === 'B2,A4', ids(find.collect('їЖАК')));
+      check('match case distinguishes Ukrainian letters', ids(find.collect('їжак', { matchCase: true })) === 'A4' && ids(find.collect('Їжак', { matchCase: true })) === 'B2');
+      goTo('A1');
+      query('їжа');
+      check('opening with a query shows the number of matches', status() === 'Збігів: 3.', status());
+      check('matches are highlighted in the grid', marked() === 'B2,C2,A4', marked());
+      press(el('findInput'), 'Enter');
+      check('Enter goes to the first match after the active cell', activeCell() === 'B2' && status() === 'Збіг 1 з 3.', `${activeCell()} ${status()}`);
+      check('focus stays in the dialog', doc.activeElement === el('findInput'), doc.activeElement?.id);
+      click('findNext');
+      click('findNext');
+      check('matches go row by row', activeCell() === 'A4' && status() === 'Збіг 3 з 3.', `${activeCell()} ${status()}`);
+      press(el('findInput'), 'Enter');
+      check('next wraps to the first match', activeCell() === 'B2' && status() === 'Збіг 1 з 3.', `${activeCell()} ${status()}`);
+      press(el('findInput'), 'Enter', { shiftKey: true });
+      check('Shift+Enter wraps back to the last match', activeCell() === 'A4' && status() === 'Збіг 3 з 3.', `${activeCell()} ${status()}`);
+      click('findPrev');
+      check('previous button goes back', activeCell() === 'C2' && status() === 'Збіг 2 з 3.', `${activeCell()} ${status()}`);
+      win.rebuildGrid();
+      find.paint();
+      check('paint restores the highlight after a grid rebuild', marked() === 'B2,C2,A4', marked());
+      close();
+      check('closing clears the highlight', marked() === '' && status() === '', marked());
+      check('focus after closing goes to the found cell', doc.activeElement === input('C2') && activeCell() === 'C2', `${doc.activeElement?.id} ${activeCell()}`);
+      find.paint();
+      check('paint does nothing while the dialog is closed', marked() === '');
+
+      query('їжа');
+      el('findInput').value = 'кіт';
+      el('findInput').dispatchEvent(new win.Event('input', { bubbles: true }));
+      await waitFor(() => marked() === 'D9', 'live refresh');
+      check('typing refreshes matches', status() === 'Збігів: 1.', status());
+      el('findInput').value = 'слон';
+      press(el('findInput'), 'Enter');
+      check('missing text is reported', status() === 'Нічого не знайдено.' && marked() === '', status());
+
+      // Уся книга: порядок аркушів, перехід між ними, формули в контексті свого аркуша.
+      load([
+        sheet('Перший', { A1: 'сир', B1: '20', B2: '=B1*2' }),
+        sheet('Другий', { A3: 'Сир і хліб', B1: '7', B2: '=B1*6', C2: '=CONCAT("сир ",B1)' }),
+        sheet('Третій', { D4: 'сирник' })
+      ]);
+      check('this sheet only by default', ids(find.collect('сир')) === 'A1');
+      const inBook = find.collect('сир', { scope: 'book' });
+      check('book search keeps the sheet order', json(inBook.map(m => [m.sheet, m.id, m.replaceable]))
+        === '[[0,"A1",true],[1,"C2",false],[1,"A3",true],[2,"D4",true]]', json(inBook));
+      check('formulas of other sheets use their own cells', json(find.collect('42', { scope: 'book' })) === '[{"sheet":1,"id":"B2","c":1,"r":2,"replaceable":false}]'
+        && win.evaluateFormula('B1') === 20 && book().activeSheet === 0, json(find.collect('42', { scope: 'book' })));
+      query('сир', { scope: 'book' });
+      click('findNext');
+      click('findNext');
+      check('next match switches the sheet', activeTab() === 'Другий' && activeCell() === 'C2' && status() === 'Збіг 2 з 4.' && marked() === 'C2,A3', `${activeTab()} ${activeCell()} ${status()} ${marked()}`);
+      check('switching the sheet keeps the focus in the dialog', doc.activeElement?.closest('#findModal'), doc.activeElement?.id);
+      click('findNext');
+      click('findNext');
+      click('findNext');
+      check('book search wraps to the first sheet', activeTab() === 'Перший' && activeCell() === 'A1' && status() === 'Збіг 1 з 4.', `${activeTab()} ${activeCell()} ${status()}`);
+      click('findPrev');
+      check('previous wraps to the last sheet', activeTab() === 'Третій' && activeCell() === 'D4', `${activeTab()} ${activeCell()}`);
+      check('moving between matches adds no history step', isPreviousStepMark());
+      // Undo/redo повернули перший аркуш; ідемо на третій знову.
+      goTo('A1');
+      find.open('find');
+      click('findPrev');
+      click('findPrev');
+      el('replaceInput').value = 'сыр$&';
+      click('findReplaceAll');
+      check('replace all in the book keeps formulas', raw('A1', 0) === 'сыр$&' && raw('A3', 1) === 'сыр$& і хліб' && raw('C2', 1) === '=CONCAT("сир ",B1)' && raw('D4', 2) === 'сыр$&ник'
+        && status() === 'Замінено: 3. Не змінено формул і відформатованих значень: 1.', `${raw('A1', 0)} ${raw('A3', 1)} ${status()}`);
+      win.undo();
+      check('one undo restores every sheet and refreshes matches', raw('A1', 0) === 'сир' && raw('A3', 1) === 'Сир і хліб' && raw('D4', 2) === 'сирник'
+        && find.collect('сир', { scope: 'book' }).length === 4, `${raw('A1', 0)} ${raw('A3', 1)}`);
+      find.paint();
+      check('paint after undo drops stale matches', marked() === 'D4' && status().includes('4'), `${marked()} ${status()}`);
+      win.redo();
+      find.paint();
+      check('one redo repeats the replacement', raw('A1', 0) === 'сыр$&' && raw('D4', 2) === 'сыр$&ник' && marked() === '', `${raw('A1', 0)} ${marked()}`);
+
+      // Результат формули й формат показу.
+      load([sheet('Формати', { A1: '1234', A2: '=A1+1', A3: '0,25', A4: '1235', A5: '=1/0', A6: '46351' }, {
+        cellStyles: { A3: 'style-text-bold style-nf-pct-0', A4: 'style-text-bold', A6: 'style-nf-date-dmy' }
+      })]);
+      check('formula matches by its result, not by its text', json(find.collect('1235').map(m => [m.id, m.replaceable])) === '[["A2",false],["A4",true]]' && !find.collect('A1+').length, json(find.collect('1235')));
+      check('formula error code can be found', ids(find.collect('#DIV/0!')) === 'A5');
+      const shownPercent = input('A3').value;
+      const shownDate = input('A6').value;
+      check('displayed text is found but not replaceable', shownPercent !== '0,25' && json(find.collect(shownPercent)) === '[{"sheet":0,"id":"A3","c":0,"r":3,"replaceable":false}]'
+        && json(find.collect(shownDate).map(m => [m.id, m.replaceable])) === '[["A6",false]]', `${shownPercent} ${shownDate}`);
+      check('raw text of a formatted cell stays replaceable', find.collect('0,25')[0]?.replaceable === true && find.collect('46351')[0]?.replaceable === true);
+      query(shownPercent, { replacement: 'x' });
+      click('findReplaceAll');
+      check('displayed-only match is not changed', raw('A3') === '0,25' && status() === 'Замінено: 0. Не змінено формул і відформатованих значень: 1.' && isPreviousStepMark(), status());
+      query('1235', { replacement: '9' });
+      click('findReplaceOne');
+      click('findReplaceOne');
+      check('replace on a formula skips it and moves on', raw('A2') === '=A1+1' && activeCell() === 'A4'
+        && status() === 'Замінено: 0. Не змінено формул і відформатованих значень: 1. Збіг 2 з 2.', `${activeCell()} ${status()}`);
+
+      // Заміна однієї клітинки.
+      load([sheet('Заміна', { A1: 'так', B1: 'кіт, Кіт і кіт', B2: 'кіт', B3: 'кіт', C5: '=LEN(B1)' })]);
+      query('кіт', { replacement: '$&-$1' });
+      press(el('replaceInput'), 'Enter');
+      check('first replace only shows the match', raw('B1') === 'кіт, Кіт і кіт' && activeCell() === 'B1' && status() === 'Збіг 1 з 3.', `${raw('B1')} ${status()}`);
+      press(el('replaceInput'), 'Enter');
+      check('second replace changes all occurrences in the cell and moves on', raw('B1') === '$&-$1, $&-$1 і $&-$1' && activeCell() === 'B2' && status() === 'Замінено: 1. Збіг 1 з 2.', `${raw('B1')} ${activeCell()} ${status()}`);
+      check('formulas are recalculated after the replacement', input('C5').value === String(raw('B1').length), input('C5').value);
+      win.undo();
+      check('replacing one cell is exactly one undo step', raw('B1') === 'кіт, Кіт і кіт' && isPreviousStepMark(), raw('B1'));
+      // Після скасування нова заміна теж має бути рівно одним кроком.
+      el('replaceInput').value = '';
+      click('findReplaceAll');
+      check('empty replacement removes emptied cells', raw('B1') === ',  і ' && !('B2' in cells()) && !('B3' in cells()) && status() === 'Замінено: 3. Більше збігів немає.', `${json(cells())} ${status()}`);
+      win.undo();
+      check('one undo returns all cells, also after an earlier undo', raw('B1') === 'кіт, Кіт і кіт' && raw('B2') === 'кіт' && raw('B3') === 'кіт' && isPreviousStepMark());
+      win.redo();
+      check('one redo removes them again', !('B2' in cells()) && !('B3' in cells()));
+      win.undo();
+      query('кіт', { replacement: 'КІТ', matchCase: true });
+      click('findReplaceAll');
+      check('match case is respected by the replacement', raw('B1') === 'КІТ, Кіт і КІТ', raw('B1'));
+
+      load([sheet('Довгі', { A1: 'я'.repeat(32000), A2: 'я' })]);
+      query('я', { replacement: 'яя' });
+      click('findReplaceAll');
+      check('a cell that would become too long is not changed', raw('A1').length === 32000 && raw('A2') === 'яя' && status() === 'Замінено: 1. Не змінено формул і відформатованих значень: 1.', status());
+
+      // Приховані рядки та об'єднані клітинки.
+      load([sheet('Приховані', { A1: 'а', B3: 'сова', C3: 'сова', D7: 'сова' }, { merges: [[1, 3, 4, 3]], hiddenRows: [7] })]);
+      check('values under a merge are not found', ids(find.collect('сова')) === 'B3,D7', ids(find.collect('сова')));
+      query('сова');
+      click('findNext');
+      check('visible cell has no hidden note', status() === 'Збіг 1 з 2.', status());
+      click('findNext');
+      check('hidden row is mentioned in the status', activeCell() === 'D7' && status() === 'Збіг 2 з 2. Клітинка в прихованому рядку або стовпці.', status());
+      close();
+
+      // Великий аркуш: пошук поза намальованим вікном.
+      const far = sheet('Великий', { A1: 'початок', GR480: 'Далека клітинка' }, { rows: 500, cols: 200 });
+      load([far]);
+      check('far cell is outside the rendered window', !input('GR480'));
+      query('далека');
+      click('findNext');
+      check('model search reaches a cell outside the window', activeCell() === 'GR480' && status() === 'Збіг 1 з 1.', `${activeCell()} ${status()}`);
+      const box = input('GR480')?.getBoundingClientRect();
+      const wrap = el('gridWrap').getBoundingClientRect();
+      check('the found cell is rendered, scrolled into view and highlighted', marked() === 'GR480' && box && box.top >= wrap.top && box.bottom <= wrap.bottom + 1 && box.left >= wrap.left && box.right <= wrap.right + 1, json([box, wrap]));
+      check('the dialog keeps the focus after the grid rebuild', doc.activeElement?.closest('#findModal'), doc.activeElement?.id);
+      el('gridWrap').scrollTop = 0;
+      el('gridWrap').scrollLeft = 0;
+      await waitFor(() => !input('GR480'), 'scroll away');
+      close();
+      check('closing returns to the found cell even after scrolling away', doc.activeElement?.id === 'inp_GR480' && activeCell() === 'GR480', doc.activeElement?.id);
+
+      const full = {};
+      const styles = {};
+      const cols = win.buildCols(200);
+      for (let r = 1; r <= 500; r++) {
+        for (let c = 0; c < 200; c++) {
+          full[cols[c] + r] = c % 4 === 3 ? String(r * c) : `Рядок ${r} Стовпець ${c}`;
+          if (c % 4 === 3) styles[cols[c] + r] = 'style-nf-num-2-t';
+        }
+      }
+      load([sheet('Повний', full, { rows: 500, cols: 200, cellStyles: styles })]);
+      const started = performance.now();
+      const fullMatches = find.collect('стовпець');
+      const ms = Math.round(performance.now() - started);
+      check(`100 000 filled cells are searched in ${ms} ms`, fullMatches.length === 75000 && ms < 1500, `${fullMatches.length} matches, ${ms} ms`);
+      query('стовпець');
+      const paintStarted = performance.now();
+      for (let i = 0; i < 20; i++) find.paint();
+      const paintMs = Math.round((performance.now() - paintStarted) / 20);
+      check(`repeated paint does not search again (${paintMs} ms)`, paintMs < 30, `${paintMs} ms`);
+      close();
+    }
+
+    run().then(() => {
+      const failed = checks.filter(item => !item.ok);
+      result.textContent = checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok || !item.detail ? '' : `: ${item.detail}`}`).join('\n')
+        + (failed.length ? `\n\nFAILED: ${failed.map(item => item.label).join('; ')}` : '\n\nPASSED');
+      document.body.dataset.tablesFind = failed.length ? 'failed' : 'passed';
+    }).catch(error => {
+      result.textContent = `${checks.map(item => `${item.ok ? 'PASS' : 'FAIL'} ${item.label}${item.ok || !item.detail ? '' : `: ${item.detail}`}`).join('\n')}\n\n${error?.stack || error}`;
+      document.body.dataset.tablesFind = 'failed';
+    });
+  </script>
+</body>
+</html>

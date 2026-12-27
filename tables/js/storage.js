@@ -48,7 +48,8 @@ function isEmptyWorkbook(payload) {
   return payload.sheets.every(sheet => !Object.values(sheet.cellData || {}).some(value => String(value ?? '') !== '')
     && !Object.keys(sheet.cellStyles || {}).length
     && !Object.values(sheet.colWidths || {}).some(width => Number(width) !== 80) // 80 — типова ширина, grid.js записує її сам
-    && !sheet.condRules?.length && !sheet.charts?.length && !sheet.merges?.length);
+    && !sheet.condRules?.length && !sheet.charts?.length && !sheet.merges?.length
+    && !sheet.freeze?.rows && !sheet.freeze?.cols && !sheet.hiddenRows?.length && !sheet.hiddenCols?.length);
 }
 
 function readLegacyTablesDraft() {

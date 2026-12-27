@@ -31,14 +31,14 @@ function namedRangeSheetKey(name) {
 }
 
 // Порожній рядок — ім'я допустиме; інакше пояснення українською.
-function namedRangeNameError(name, names = workbookNames, exceptIndex = -1) {
+function namedRangeNameError(name, names = workbookNames, exceptIndex = -1, allowFunctionNames = false) {
   const text = String(name ?? '');
   if (!text.trim()) return "Введіть ім'я діапазону.";
   if (text.length > NAMED_RANGE_MAX_LENGTH) return `Ім'я задовге: максимум ${NAMED_RANGE_MAX_LENGTH} символів.`;
   if (!NAMED_RANGE_NAME_RE.test(text)) return "Ім'я має починатися з літери або _ і містити лише літери, цифри та _, без пробілів.";
   const key = namedRangeKey(text);
   if (NAMED_RANGE_CELL_LIKE_RE.test(text) || NAMED_RANGE_RESERVED.has(key)) return `«${text}» схоже на адресу клітинки або логічне значення.`;
-  if (Object.prototype.hasOwnProperty.call(FORMULA_FUNCTIONS, key)) return `«${text}» — це назва функції.`;
+  if (!allowFunctionNames && Object.prototype.hasOwnProperty.call(FORMULA_FUNCTIONS, key)) return `«${text}» — це назва функції.`;
   const list = Array.isArray(names) ? names : [];
   const clash = list.findIndex((entry, index) => index !== exceptIndex && namedRangeKey(entry?.name) === key);
   if (clash >= 0) return `Ім'я «${list[clash].name}» уже є в книзі.`;
@@ -143,7 +143,9 @@ function deleteNamedRangeSheet(sheetName) {
 function normalizeNamedRangeEntry(raw, sheetList, accepted) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return "очікувався об'єкт";
   const name = String(raw.name ?? '');
-  const nameError = namedRangeNameError(name, accepted);
+  // Збережене ім'я може збігатися з пізніше доданою функцією (Rate, Days): файл має відкритися,
+  // а формули розрізняють їх за дужкою після назви.
+  const nameError = namedRangeNameError(name, accepted, -1, true);
   if (nameError) return `${name || 'без імені'}: ${nameError}`;
   if (raw.sheet == null) {
     return raw.range == null ? { name, sheet: null, range: null } : `${name}: діапазон без аркуша`;
