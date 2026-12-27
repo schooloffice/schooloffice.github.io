@@ -716,8 +716,6 @@ button { cursor: pointer; }
   justify-content: center;
   font-weight: 600;
 }
-.help-step-link a { color: var(--accent-dark); font-weight: 400; text-decoration: none; }
-.help-step-link a:hover { text-decoration: underline; }
 
 /* ===== Перевірка схеми ===== */
 .validation-panel {

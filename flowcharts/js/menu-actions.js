@@ -181,9 +181,6 @@
         case 'help-panel':
           toggleHelp(true);
           break;
-        case 'open-manual':
-          window.open('manual.html', '_blank', 'noopener');
-          break;
         case 'about':
           showMessageModal?.('ПЛЮС Схеми — редактор блок-схем і карт знань для шкільного офісного пакета ПЛЮС. Він зберігає проєкти у файли .artflow, експортує схеми у PNG та SVG і допомагає учням вивчати алгоритми на практиці.');
           break;

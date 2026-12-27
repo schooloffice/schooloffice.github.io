@@ -102,12 +102,17 @@ const ArtPage = (() => {
   function geometryVars(settings) {
     const size = _sizeCm(settings.pageSize, settings.orientation);
     const m = settings.margins;
+    const height = Math.round(size.height * CM_TO_PX);
+    const top = Math.round(m.top * CM_TO_PX);
+    // Область тексту не вища за паперову: пагінація допускає ще 1px, а навіть частка пікселя
+    // понад папір дає в друку зайву порожню сторінку. Різницю забирає нижнє поле.
+    const area = Math.floor((size.height - m.top - m.bottom) * CM_TO_PX - 1);
     return {
       '--page-width': Math.round(size.width * CM_TO_PX) + 'px',
-      '--page-height': Math.round(size.height * CM_TO_PX) + 'px',
-      '--page-pad-top': Math.round(m.top * CM_TO_PX) + 'px',
+      '--page-height': height + 'px',
+      '--page-pad-top': top + 'px',
       '--page-pad-right': Math.round(m.right * CM_TO_PX) + 'px',
-      '--page-pad-bottom': Math.round(m.bottom * CM_TO_PX) + 'px',
+      '--page-pad-bottom': height - top - area + 'px',
       '--page-pad-left': Math.round(m.left * CM_TO_PX) + 'px'
     };
   }
