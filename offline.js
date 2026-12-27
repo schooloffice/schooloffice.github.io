@@ -10,6 +10,11 @@
   // Сторінку завантажено під керуванням service worker: його зміна означає іншу версію файлів.
   const loadedWithWorker = !!navigator.serviceWorker?.controller;
   let updating = false;
+  // Чи торкався користувач сторінки: до першої дії її можна перезавантажити, нічого не втративши.
+  let touched = false;
+  ['pointerdown', 'touchstart', 'wheel', 'keydown', 'input', 'change', 'paste', 'drop'].forEach(type => {
+    window.addEventListener(type, () => { touched = true; }, { capture: true, passive: true });
+  });
 
   function workerPath() {
     const url = new URL('sw.js', window.location.href);
@@ -100,8 +105,8 @@
     }
   }
 
-  // Нова версія вже встановлена й чекає. На головній її вмикаємо одразу, якщо редактори закрито;
-  // у редакторі вирішує користувач, бо сторінка перезавантажиться.
+  // Нова версія вже встановлена й чекає. На головній її вмикаємо одразу, якщо редактори закрито.
+  // У редакторі — теж, поки користувач нічого не зробив; далі вирішує він, бо сторінка перезавантажиться.
   function offerUpdate() {
     if (!isEditor() || document.querySelector('[data-office-update]')) return;
     const button = document.createElement('button');
@@ -115,10 +120,38 @@
     statusBadge().after(button);
   }
 
+  // true — сторінка перезавантажується в новій версії. Інакше лишається кнопка «Оновити».
+  async function updateUntouchedPage(registration) {
+    const waiting = registration.waiting;
+    if (!isEditor() || !waiting || touched || updating) return false;
+    updating = true;
+    const focused = document.activeElement;
+    document.body.inert = true;
+    try {
+      const changed = workerChanged();
+      const answer = await postToWorker(registration, 'ACTIVATE_UPDATE', waiting);
+      if (answer.activated && await changed) {
+        window.OfficeStorage.reloadPage();
+        return true;
+      }
+    } catch (error) {
+      dispatchOfflineError('update', error);
+    }
+    updating = false;
+    document.body.inert = false;
+    focused?.focus?.({ preventScroll: true });
+    return false;
+  }
+
+  async function updateOrOffer(registration) {
+    if (await updateUntouchedPage(registration)) return true;
+    offerUpdate();
+    return false;
+  }
+
   function watchForUpdate(registration) {
-    if (registration.waiting) offerUpdate();
     const watch = worker => worker?.addEventListener('statechange', () => {
-      if (worker.state === 'installed' && registration.active) offerUpdate();
+      if (worker.state === 'installed' && registration.active) updateOrOffer(registration);
     });
     watch(registration.installing);
     registration.addEventListener('updatefound', () => watch(registration.installing));
@@ -190,6 +223,7 @@
       const ready = await navigator.serviceWorker.ready;
       currentRegistration = ready || currentRegistration;
       watchForUpdate(currentRegistration);
+      if (currentRegistration.waiting && await updateOrOffer(currentRegistration)) return null;
       // Лише одразу після відкриття головної, поки з неї ще не перейшли до редактора.
       if (!isEditor() && currentRegistration.waiting) await postToWorker(currentRegistration, 'ACTIVATE_UPDATE', currentRegistration.waiting);
       return await checkStatus();

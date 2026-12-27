@@ -1,6 +1,6 @@
 // Кінець версії — відбиток усіх файлів прекешу й цього файлу. Після їх зміни запустіть
 // tests/update-cache-version.ps1: без нової версії учні лишилися б на старих файлах.
-const CACHE_VERSION = 'office-plus-v87-0315f373';
+const CACHE_VERSION = 'office-plus-v87-1b009c35';
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_STATUS_CACHE = `${CACHE_VERSION}-offline-status`;
 const OFFLINE_STATUS_URL = new URL('./__offline_status__', self.registration.scope).href;
@@ -57,6 +57,14 @@ const ALL_LOCAL_ASSETS = [
   './office-shell.js',
   './office-ui.js',
   './offline.js',
+  './previews/flowcharts.webp',
+  './previews/itnauka-dark.webp',
+  './previews/itnauka-light.webp',
+  './previews/paint.webp',
+  './previews/slides.webp',
+  './previews/tables.webp',
+  './previews/text.webp',
+  './previews/vector.webp',
   './shell-overrides.css',
   './site.webmanifest',
   './paint/index.html',
@@ -245,7 +253,7 @@ const GROUP_CACHE_NAMES = Object.fromEntries(
 );
 
 // docx — стартовий документ Тексту: без цього розширення запит ішов би повз кеш і не відкривався офлайн.
-const ASSET_EXTENSIONS = /\.(?:css|js|json|png|jpg|jpeg|svg|woff2|ico|webmanifest|docx)$/i;
+const ASSET_EXTENSIONS = /\.(?:css|js|json|png|jpg|jpeg|webp|svg|woff2|ico|webmanifest|docx)$/i;
 
 const EDITORS = ['text', 'tables', 'slides', 'paint', 'vector', 'flowcharts'];
 const OFFLINE_STATUS_SUFFIX = '-offline-status';

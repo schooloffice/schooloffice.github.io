@@ -10,7 +10,7 @@
   <script>
     const result = document.getElementById('result');
     const phase = new URLSearchParams(location.search).get('phase') || 'prime';
-    const DATASETS = { partial: 'offlinePartial', prime: 'offlinePrime', update: 'offlineUpdate', swap: 'offlineSwap', offline: 'offlineSmoke' };
+    const DATASETS = { partial: 'offlinePartial', prime: 'offlinePrime', update: 'offlineUpdate', swap: 'offlineSwap', auto: 'offlineAuto', offline: 'offlineSmoke' };
     const editors = ['text', 'tables', 'slides', 'paint', 'vector', 'flowcharts'];
     const pages = ['../index.html', '../text/index.html', '../tables/index.html', '../slides/index.html', '../paint/index.html', '../vector/index.html', '../flowcharts/index.html'];
     const STARTERS = [
@@ -202,6 +202,64 @@
       return `every page used one version; ${before.cacheVersion} → ${after.cacheVersion} on request, draft kept`;
     }
 
+    // Сторінка, якої користувач торкнувся ще до кінця завантаження: слухач стоїть раніше за offline.js.
+    async function openTouchedEditor(name) {
+      const opening = openEditor(name);
+      const frame = document.getElementById('frames').lastElementChild;
+      await waitUntil(() => frame.contentWindow.location.pathname.endsWith(`/${name}/`), 10000, `${name} did not start loading`);
+      const win = frame.contentWindow;
+      if (win.OfficeOffline) throw new Error('page loaded before the test could touch it');
+      win.addEventListener('load', () => win.dispatchEvent(new win.Event('pointerdown')));
+      return opening;
+    }
+
+    // Якщо є чернетки, Текст питає, яку продовжити: беремо найновішу.
+    async function continueNewestDraft(frame) {
+      let ready = false;
+      frame.contentWindow.OfficeStorage.flushAll().then(() => { ready = true; });
+      await waitUntil(() => {
+        frame.contentDocument.querySelector('.office-draft-chooser .office-draft-item')?.click();
+        return ready;
+      }, 10000, 'editor did not finish opening its draft');
+    }
+
+    // Нова версія вмикається сама, лише поки користувач нічого не зробив на єдиній відкритій сторінці.
+    async function runAuto() {
+      const step = name => { result.textContent = `Running: ${name}`; };
+      const draft = 'Чернетка до автоматичного оновлення';
+      document.getElementById('frames').hidden = false;
+      const registration = await activeRegistration(false);
+      const before = await send(registration.active, 'CHECK_OFFLINE_STATUS');
+      step('install the new version');
+      if (!registration.waiting) registration.update().catch(() => {});
+      await waitUntil(() => registration.waiting, 90000, 'new version did not finish installing');
+
+      step('page in use');
+      const used = await openTouchedEditor('text');
+      await waitUntil(() => used.contentDocument.querySelector('[data-office-update]'), 10000, 'update button is missing on a page in use');
+      await continueNewestDraft(used);
+      const editor = used.contentDocument.getElementById('editor');
+      editor.querySelector('.page-content').innerHTML = `<p>${draft}</p>`;
+      editor.dispatchEvent(new used.contentWindow.Event('input', { bubbles: true }));
+      await wait(1500);
+      if (!(await used.contentWindow.OfficeStorage.flushAll())) throw new Error('draft was not saved');
+      if (!registration.waiting) throw new Error('a page in use must not be updated by itself');
+      used.remove();
+      await wait(300);
+
+      step('untouched page');
+      const opened = await openEditor('text');
+      const reloaded = () => opened.contentWindow.performance.getEntriesByType('navigation')[0]?.type === 'reload' && opened.contentDocument.readyState === 'complete';
+      await waitUntil(reloaded, 20000, 'untouched page did not reload in the new version');
+      const after = await send((await navigator.serviceWorker.getRegistration('../')).active, 'CHECK_OFFLINE_STATUS');
+      if (after.cacheVersion === before.cacheVersion || !after.ready) throw new Error(`untouched page kept ${after.cacheVersion}`);
+      await continueNewestDraft(opened);
+      await waitUntil(() => opened.contentDocument.getElementById('editor')?.textContent.includes(draft), 8000, 'draft did not survive the automatic update');
+      await wait(500);
+      if (opened.contentDocument.querySelector('[data-office-update]') || opened.contentDocument.body.inert) throw new Error('page is not usable after the automatic update');
+      return `${before.cacheVersion} → ${after.cacheVersion} on opening, draft kept; a page in use was left alone`;
+    }
+
     async function runPrimeOrOffline() {
       const openedPages = phase === 'prime' ? Promise.all(pages.map(openPage)) : Promise.resolve();
       const registration = await activeRegistration(phase === 'prime');
@@ -231,6 +289,7 @@
       if (phase === 'partial') return runPartial();
       if (phase === 'update') return runUpdate();
       if (phase === 'swap') return runSwap();
+      if (phase === 'auto') return runAuto();
       return runPrimeOrOffline();
     }
 

@@ -22,7 +22,7 @@ function Get-PrecacheDigest {
       if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
       $bytes = [IO.File]::ReadAllBytes($path)
       # Git на Windows міняє кінці рядків, тож у текстових файлах їх не враховуємо.
-      if ($asset -notmatch '\.(?:png|jpe?g|ico|woff2|docx)$') { $bytes = $latin.GetBytes($latin.GetString($bytes).Replace("`r", '')) }
+      if ($asset -notmatch '\.(?:png|jpe?g|webp|ico|woff2|docx)$') { $bytes = $latin.GetBytes($latin.GetString($bytes).Replace("`r", '')) }
       [void]$summary.Append("`n$asset ").Append([Convert]::ToBase64String($sha.ComputeHash($bytes)))
     }
     $hash = $sha.ComputeHash($latin.GetBytes($summary.ToString()))

@@ -221,6 +221,11 @@ try {
   Invoke-LiveOfflinePage -Url "http://127.0.0.1:$Port/tests/offline-smoke.html?phase=swap" -DatasetName 'offlineSwap' -Name 'Offline update never mixes versions'
   Stop-OfficeServer
 
+  # Ще одна версія: незаймана сторінка переходить на неї сама, сторінка в роботі — ні.
+  Start-OfficeServer @('-ContentMarker', 'v2', '-CleanUrls', '-CacheVersionOverride', 'office-plus-offline-auto-test')
+  Invoke-LiveOfflinePage -Url "http://127.0.0.1:$Port/tests/offline-smoke.html?phase=auto" -DatasetName 'offlineAuto' -Name 'Offline update applies itself on an untouched page'
+  Stop-OfficeServer
+
   Invoke-LiveOfflinePage -Url "http://127.0.0.1:$Port/tests/offline-smoke.html?phase=offline" -DatasetName 'offlineSmoke' -Name 'Network-loss offline smoke'
 } catch {
   if ($server -and -not $server.HasExited) {
