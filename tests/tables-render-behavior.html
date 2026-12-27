@@ -102,6 +102,13 @@
       checks.push(['autofill drag fills A4', doc.getElementById('inp_A4')?.value === '4']);
       checks.push(['autofill drag fills A5', doc.getElementById('inp_A5')?.value === '5']);
 
+      // ---- Межі: лінія накриває рамку сусіда, а не малюється всередині кожної клітинки ----
+      const bordered = doc.querySelector('td[data-id="D8"]');
+      bordered.classList.add('style-border-all');
+      const line = win.getComputedStyle(bordered);
+      checks.push(['cell borders share one line', line.borderRightColor === 'rgb(51, 65, 85)' && !line.boxShadow.includes('inset') && line.boxShadow.includes('0px 0px 0px 1px') && line.zIndex === '1']);
+      bordered.classList.remove('style-border-all');
+
       // ---- Вирівнювання за типом даних (Хвиля 1.4) ----
       setCell('F1', '42');
       setCell('G1', 'привіт');

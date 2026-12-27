@@ -986,7 +986,9 @@ textarea.cell-input {
 }
 
 /* Saved style classes */
-.style-border-all { box-shadow: inset 0 0 0 2px #334155 !important; }
+/* Лінія лягає на рамку клітинки й на сусідню рамку, тому між двома клітинками вона одна. */
+#grid td.style-border-all { border-color: #334155; box-shadow: 0 0 0 1px #334155; }
+.style-border-all { z-index: 1; } /* над сусідніми клітинками, але під закріпленими */
 .style-text-bold .cell-input { font-weight: 700; }
 .style-font-arial .cell-input { font-family: Arial, sans-serif; }
 .style-font-times .cell-input { font-family: "Times New Roman", serif; }
