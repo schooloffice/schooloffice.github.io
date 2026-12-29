@@ -190,7 +190,7 @@ window.ArtVector = window.ArtVector || {};
     },
 
     nextObjectName(type) {
-      const label = constants.OBJECT_LABELS[type] || type;
+      const label = constants.OBJECT_LABELS[type] || window.OfficeShapes[type]?.label || type;
       const prefix = `${label} `;
       // Разом із членами груп: після розгрупування назви не мають повторюватися.
       const all = geometry.flatten(state.objects);
@@ -343,6 +343,13 @@ window.ArtVector = window.ArtVector || {};
     commitDraft() {
       if (!state.draftObject) return null;
       const obj = utils.deepClone(state.draftObject);
+      const preset = window.OfficeShapes[obj.type];
+      if (preset) {
+        obj.points = preset.points(obj);
+        obj.name = this.nextObjectName(obj.type);
+        obj.type = 'polygon';
+        for (const key of ['x', 'y', 'w', 'h']) delete obj[key];
+      }
       if (!obj.name) obj.name = this.nextObjectName(obj.type);
       this.placeOnLayer([obj], this.activeLayer());
       state.selectedObjectId = obj.id;
@@ -508,6 +515,8 @@ window.ArtVector = window.ArtVector || {};
     },
 
     plainShapeNode(obj) {
+      const preset = window.OfficeShapes[obj.type];
+      if (preset) return this.polygonNode(obj, preset.points(obj).map(p => p.x + ',' + p.y).join(' '));
       switch (obj.type) {
         case 'rect':
           return this.rectNode(obj);

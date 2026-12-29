@@ -41,7 +41,7 @@
   };
   const ALLOWED_SHAPE_TYPES = new Set(Object.keys(DEFAULT_BASE_COLORS));
   const SHAPE_ID_RE = /^shape-\d+$/;
-  const CONN_ID_RE = /^conn-shape-\d+-shape-\d+(?:-(yes|no|branch))?$/;
+  const CONN_ID_RE = /^conn-shape-\d+-shape-\d+(?:-(yes|no|branch|line))?$/;
   const HEX_COLOR_RE = /^#[0-9a-f]{3,8}$/i;
 
   function clampNumber(value, min, max) {
@@ -553,12 +553,17 @@
     return SHAPE_TYPE_LABELS[shape?.type] || 'Блок';
   }
 
+  // Лінії класифікації й гілки карти знань не задають кроків алгоритму.
+  function isFlowArrow(conn) {
+    return conn.type !== 'line' && conn.type !== 'branch';
+  }
+
   // Pure static analysis of a diagram. Returns a flat, ordered list of issues
   // ({ level: 'error' | 'warning' | 'info', code, message, shapeId? }).
   // No DOM access — fully unit-testable in Node and in the browser smoke test.
   function validateDiagram(project) {
     const shapes = Array.isArray(project?.shapes) ? project.shapes : [];
-    const connections = Array.isArray(project?.connections) ? project.connections : [];
+    const connections = Array.isArray(project?.connections) ? project.connections.filter(isFlowArrow) : [];
     const issues = [];
     const add = (level, code, message, shapeId) => {
       issues.push(shapeId ? { level, code, message, shapeId } : { level, code, message });
@@ -745,6 +750,14 @@
     const typeById = new Map([...parsedShapes].reverse().map((shape) => [shape.id, shape.type]));
     const topicIds = new Set([...typeById.keys()].filter((id) => typeById.get(id) === 'topic'));
     const parentOf = new Map();
+    const linePairs = new Set();
+    function acceptLine(from, to) {
+      if (from === to || topicIds.has(from) || topicIds.has(to)) return false;
+      const pair = from < to ? from + '|' + to : to + '|' + from;
+      if (linePairs.has(pair)) return false;
+      linePairs.add(pair);
+      return true;
+    }
     // Гілка карти знань веде від теми до теми; у теми один батько, і кіл немає.
     const acceptBranch = (from, to) => {
       if (!topicIds.has(from) || !topicIds.has(to) || parentOf.has(to)) return false;
@@ -764,18 +777,22 @@
         id: CONN_ID_RE.test(String(conn.id || '')) ? String(conn.id) : '',
         from: SHAPE_ID_RE.test(String(conn.from || '')) ? String(conn.from) : '',
         to: SHAPE_ID_RE.test(String(conn.to || '')) ? String(conn.to) : '',
-        type: ['yes', 'no', 'branch'].includes(conn.type) ? conn.type : null,
+        type: ['yes', 'no', 'branch', 'line'].includes(conn.type) ? conn.type : null,
         routeMode: ROUTE_MODES.includes(conn.routeMode) ? conn.routeMode : 'auto',
         label: conn.label === null || conn.label === undefined ? null : normalizeText(conn.label, PROJECT_LIMITS.maxLabel),
         isCustom: !!conn.isCustom && waypoints.length > 0,
         waypoints,
       };
     }).filter((conn) => {
-      return conn.id && conn.from && conn.to && knownShapeIds.has(conn.from) && knownShapeIds.has(conn.to);
-    }).filter((conn) => conn.type !== 'branch' || acceptBranch(conn.from, conn.to))
-      .map((conn) => (conn.type === 'branch'
-        ? { ...conn, id: `conn-${conn.from}-${conn.to}-branch`, routeMode: 'auto', label: null, isCustom: false, waypoints: [] }
-        : conn));
+      if (!conn.id || !knownShapeIds.has(conn.from) || !knownShapeIds.has(conn.to)) return false;
+      if (conn.type === 'line') return acceptLine(conn.from, conn.to);
+      if (conn.id.endsWith('-line')) return false;
+      return conn.type !== 'branch' || acceptBranch(conn.from, conn.to);
+    }).map((conn) => {
+      if (conn.type === 'line') return { ...conn, id: `conn-${conn.from}-${conn.to}-line` };
+      if (conn.type !== 'branch') return conn;
+      return { ...conn, id: `conn-${conn.from}-${conn.to}-branch`, routeMode: 'auto', label: null, isCustom: false, waypoints: [] };
+    });
 
     return {
       version: Number(data.version || 2),
@@ -793,6 +810,7 @@
     DEFAULT_BASE_COLORS,
     PROJECT_LIMITS,
     isNeutralShape,
+    isFlowArrow,
     neutralColors,
     ROUTE_MODES,
     ROUTE_MODE_LABELS,

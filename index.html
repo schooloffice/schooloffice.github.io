@@ -32,11 +32,8 @@
 <body>
   <header class="site-header">
     <div class="page-width">
-      <a href="https://itnauka.org/" class="parent-brand" title="Усі сервіси itnauka.org">
-        <img class="logo-light" src="previews/itnauka-light.webp" width="348" height="36" alt="Комп'ютерна наука" />
-        <img class="logo-dark" src="previews/itnauka-dark.webp" width="348" height="36" alt="Комп'ютерна наука" />
-      </a>
-      <a href="./" class="product-name">Офіс ПЛЮС</a>
+      <a href="./" class="product-name">Офіс <strong>ПЛЮС</strong></a>
+      <div class="hero-badges">Бета-версія</div>
       <button class="theme-toggle-btn" id="themeToggle" type="button" aria-label="Змінити тему">
         <i class="oi oi-moon" aria-hidden="true"></i>
       </button>
@@ -45,132 +42,191 @@
 
   <main class="page-width">
     <section class="intro">
-      <h1>Шість редакторів для уроків інформатики</h1>
-      <div class="intro-text">
-        <p>Безкоштовно й без реєстрації. Документи лишаються на вашому комп'ютері, а після першого відкриття редактори працюють і без інтернету.</p>
-        <p class="hero-badges">Бета-версія</p>
-      </div>
+      <h1>Що хочете <span>створити?<svg viewBox="0 0 220 16" aria-hidden="true"><path d="M4 12Q93 -1 216 7Q144 6 102 13" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></span></h1>
+      <p>Шість редакторів для школи. Безкоштовно й без реєстрації.</p>
     </section>
 
     <div class="services-grid">
-        <article class="office-card" style="--card-accent: #2563eb;">
-          <img class="card-preview" src="previews/text.webp" width="720" height="320" alt="Звіт про спостереження за погодою" />
-          <div class="card-heading">
-            <i class="oi oi-file-text" aria-hidden="true"></i>
-            <h2>ПЛЮС Текст</h2>
-          </div>
-          <p class="card-desc">Реферати й звіти з таблицями, зображеннями та змістом. Відкриває і зберігає файли Word.</p>
-          <div class="card-footer">
-            <p class="card-meta">
-              <span class="card-grades">1–11 класи</span>
-              <span class="office-format-tag">.docx</span>
-              <span class="office-format-tag">.rtf</span>
-              <span class="office-format-tag">.txt</span>
-            </p>
-            <a href="text/" class="btn-office" aria-label="Відкрити ПЛЮС Текст">Відкрити</a>
-          </div>
-        </article>
+      <article class="office-card">
+        <svg class="sample" aria-hidden="true" viewBox="0 0 130 130" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <g transform="rotate(-9 65 64)">
+          <rect x="21" y="12" width="81" height="104" rx="7" fill="#245ed5"/>
+          <rect x="29" y="6" width="80" height="103" rx="6" fill="white" stroke="#aac6fb"/>
+          <path d="M42 37l7-18h3l7 18m-13-6h10M68 25h28M68 34h21" stroke="#245ed5" stroke-width="4"/>
+          <path d="M43 50h52M43 60h42M43 70h52M43 80h31M43 90h42" stroke="#a8c6ff" stroke-width="4"/>
+          </g>
+          <g transform="rotate(31 106 74)">
+          <path fill="#ffbc36" d="M99 35h14v69H99z"/>
+          <path fill="#e39021" d="M109 35h4v69h-4z"/>
+          <path fill="#f49186" d="M99 35v-7q0-4 4-4h6q4 0 4 4v7z"/>
+          <path fill="#efce9c" d="M99 104h14l-7 16z"/>
+          <path fill="#243752" d="M103 113h6l-3 7z"/>
+          </g>
+        </svg>
+        <h2>ПЛЮС Текст</h2>
+        <p>Напишіть розповідь і додайте до неї малюнок.</p>
+        <a href="text/" class="btn-office" aria-label="Відкрити ПЛЮС Текст">Відкрити <i class="oi oi-arrow-right" aria-hidden="true"></i></a>
+      </article>
 
-        <article class="office-card" style="--card-accent: #15803d;">
-          <img class="card-preview" src="previews/tables.webp" width="720" height="320" alt="Таблиця витрат на поїздку до музею" />
-          <div class="card-heading">
-            <i class="oi oi-table" aria-hidden="true"></i>
-            <h2>ПЛЮС Таблиці</h2>
-          </div>
-          <p class="card-desc">Розрахунки за формулами, сортування й діаграми. Відкриває і зберігає книги Excel.</p>
-          <div class="card-footer">
-            <p class="card-meta">
-              <span class="card-grades">5–11 класи</span>
-              <span class="office-format-tag">.csv</span>
-              <span class="office-format-tag">.xlsx</span>
-            </p>
-            <a href="tables/" class="btn-office" aria-label="Відкрити ПЛЮС Таблиці">Відкрити</a>
-          </div>
-        </article>
+      <article class="office-card">
+        <svg class="sample" aria-hidden="true" viewBox="0 0 130 130" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <g transform="rotate(-6 65 66)">
+          <rect x="6" y="21" width="112" height="85" rx="8" fill="#fff" stroke="#83c9aa"/>
+          <path stroke="#b7e0ce" stroke-width="2" d="M7 54h110M7 71h110M7 88h110M37 37v68M75 37v68"/>
+          <path fill="#11845a" d="M6 40V29q0-8 8-8h96q8 0 8 8v11z"/>
+          <rect x="37" y="54" width="38" height="17" fill="#d2f6e2" stroke="#11845a" stroke-width="2"/>
+          </g>
+          <g stroke-width="14">
+          <path d="M60 105V91" stroke="#ffb12d"/>
+          <path d="M83 105V75" stroke="#56c891"/>
+          <path d="M106 105V52" stroke="#07805a"/>
+          </g>
+        </svg>
+        <h2>ПЛЮС Таблиці</h2>
+        <p>Порахуйте, скільки коштує поїздка до музею.</p>
+        <a href="tables/" class="btn-office" aria-label="Відкрити ПЛЮС Таблиці">Відкрити <i class="oi oi-arrow-right" aria-hidden="true"></i></a>
+      </article>
 
-        <article class="office-card" style="--card-accent: #dc2626;">
-          <img class="card-preview" src="previews/slides.webp" width="720" height="320" alt="Титульний слайд «Кругообіг води в природі»" />
-          <div class="card-heading">
-            <i class="oi oi-presentation" aria-hidden="true"></i>
-            <h2>ПЛЮС Слайди</h2>
-          </div>
-          <p class="card-desc">Презентації з темами, макетами, фігурами й таблицями. Зберігає для PowerPoint і в PDF.</p>
-          <div class="card-footer">
-            <p class="card-meta">
-              <span class="card-grades">3–11 класи</span>
-              <span class="office-format-tag">.pptx</span>
-              <span class="office-format-tag">.pdf</span>
-            </p>
-            <a href="slides/" class="btn-office" aria-label="Відкрити ПЛЮС Слайди">Відкрити</a>
-          </div>
-        </article>
+      <article class="office-card">
+        <svg class="sample" aria-hidden="true" viewBox="0 0 130 130" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path stroke="#894735" stroke-width="5" d="M65 74v30m-24 12 24-24 24 24"/>
+          <rect x="9" y="16" width="112" height="75" rx="6" fill="#fffcf6" stroke="#ffa291"/>
+          <path d="M25 73l24-28 14 15 16-21 27 34z" fill="#ff9f78"/>
+          <path d="M28 73l39-18 12 6 14-9 14 21z" fill="#e75141"/>
+          <circle cx="36" cy="37" r="10" fill="#ffc03c"/>
+          <path stroke="#c73530" stroke-width="9" d="M9 16h112M9 90h112"/>
+        </svg>
+        <h2>ПЛЮС Слайди</h2>
+        <p>Зробіть презентацію про улюблену тварину.</p>
+        <a href="slides/" class="btn-office" aria-label="Відкрити ПЛЮС Слайди">Відкрити <i class="oi oi-arrow-right" aria-hidden="true"></i></a>
+      </article>
 
-        <article class="office-card" style="--card-accent: #7c3aed;">
-          <img class="card-preview" src="previews/flowcharts.webp" width="720" height="320" alt="Блок-схема «Чи буде дощ?»" />
-          <div class="card-heading">
-            <i class="oi oi-workflow" aria-hidden="true"></i>
-            <h2>ПЛЮС Схеми</h2>
-          </div>
-          <p class="card-desc">Блок-схеми алгоритмів із перевіркою помилок, а також карти знань.</p>
-          <div class="card-footer">
-            <p class="card-meta">
-              <span class="card-grades">3–11 класи</span>
-              <span class="office-format-tag">.png</span>
-              <span class="office-format-tag">.svg</span>
-              <span class="office-format-tag">.artflow</span>
-            </p>
-            <a href="flowcharts/" class="btn-office" aria-label="Відкрити ПЛЮС Схеми">Відкрити</a>
-          </div>
-        </article>
+      <article class="office-card">
+        <svg class="sample" aria-hidden="true" viewBox="0 0 130 130" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path stroke="#6744bf" stroke-width="4" d="M65 23v25m0 18v19H25v19m40-19h40v19"/>
+          <rect x="36" y="5" width="58" height="25" rx="13" fill="#885bea"/>
+          <path fill="#ffc343" d="M65 37 94 58 65 79 36 58z"/>
+          <rect x="3" y="96" width="45" height="24" rx="5" fill="#a68af5"/>
+          <rect x="82" y="96" width="45" height="24" rx="5" fill="#7550cf"/>
+          <path stroke="#fff" stroke-width="3" d="M54 18h22m-63 90h24m57 0h22"/>
+        </svg>
+        <h2>ПЛЮС Схеми</h2>
+        <p>Покажіть кроки алгоритму за допомогою блоків і стрілок.</p>
+        <a href="flowcharts/" class="btn-office" aria-label="Відкрити ПЛЮС Схеми">Відкрити <i class="oi oi-arrow-right" aria-hidden="true"></i></a>
+      </article>
 
-        <article class="office-card" style="--card-accent: #b45309;">
-          <img class="card-preview" src="previews/paint.webp" width="720" height="320" alt="Малюнок будинку, сонця й метелика" />
-          <div class="card-heading">
-            <i class="oi oi-palette" aria-hidden="true"></i>
-            <h2>ПЛЮС Малюнки</h2>
-          </div>
-          <p class="card-desc">Малювання пензлями, фігурами та штампами. Можна додати фото й текст.</p>
-          <div class="card-footer">
-            <p class="card-meta">
-              <span class="card-grades">1–6 класи</span>
-              <span class="office-format-tag">.png</span>
-              <span class="office-format-tag">.jpg</span>
-            </p>
-            <a href="paint/" class="btn-office" aria-label="Відкрити ПЛЮС Малюнки">Відкрити</a>
-          </div>
-        </article>
+      <article class="office-card">
+        <svg class="sample" aria-hidden="true" viewBox="0 0 130 130" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path fill="#ffbc4a" d="M68 15C8 2-17 87 38 111c24 11 49 1 44-14-8-26 27-10 33-38 4-21-19-39-47-44Z"/>
+          <circle fill="#fff5dd" cx="62" cy="92" r="9"/>
+          <circle fill="#ef5548" cx="33" cy="79" r="10"/>
+          <circle fill="#426fdf" cx="31" cy="49" r="11"/>
+          <circle fill="#0f9875" cx="57" cy="32" r="10"/>
+          <circle fill="#9454c6" cx="84" cy="41" r="9"/>
+          <g transform="rotate(29 97 68)">
+          <path fill="#354567" d="M90 80q2-76 7-76t7 76z"/>
+          <path fill="#ccdaed" d="M90 74h14v17H90z"/>
+          <path fill="#d65232" d="M91 91h12q17 20-19 30c11-13-4-18 7-30"/>
+          </g>
+        </svg>
+        <h2>ПЛЮС Малюнки</h2>
+        <p>Намалюйте пензликом море й вітрильник.</p>
+        <a href="paint/" class="btn-office" aria-label="Відкрити ПЛЮС Малюнки">Відкрити <i class="oi oi-arrow-right" aria-hidden="true"></i></a>
+      </article>
 
-        <article class="office-card" style="--card-accent: #0f766e;">
-          <img class="card-preview" src="previews/vector.webp" width="720" height="320" alt="Святкова листівка із зірками та кулькою" />
-          <div class="card-heading">
-            <i class="oi oi-pen-tool" aria-hidden="true"></i>
-            <h2>ПЛЮС Вектор</h2>
-          </div>
-          <p class="card-desc">Листівки, емблеми та ілюстрації з фігур, ліній і тексту. Чіткі за будь-якого розміру.</p>
-          <div class="card-footer">
-            <p class="card-meta">
-              <span class="card-grades">5–11 класи</span>
-              <span class="office-format-tag">.svg</span>
-              <span class="office-format-tag">.png</span>
-              <span class="office-format-tag">.json</span>
-            </p>
-            <a href="vector/" class="btn-office" aria-label="Відкрити ПЛЮС Вектор">Відкрити</a>
-          </div>
-        </article>
+      <article class="office-card">
+        <svg class="sample" aria-hidden="true" viewBox="0 0 130 130" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 29h86v77H17z" stroke="#197c78" stroke-width="2" stroke-dasharray="5 4"/>
+          <circle cx="46" cy="57" r="29" fill="#25bda6"/>
+          <path fill="#116d71" d="M28 106 67 39l36 67z"/>
+          <path fill="#ffbd35" d="M46 76 75 105H17z"/>
+          <path d="M12 24h10v10H12zM98 24h10v10H98zM12 101h10v10H12zM98 101h10v10H98z" fill="#fff" stroke="#12756d" stroke-width="2"/>
+          <path fill="#193752" stroke="white" stroke-width="3" d="M88 62l38 21-16 4 9 17-10 5-9-18-10 12z"/>
+        </svg>
+        <h2>ПЛЮС Вектор</h2>
+        <p>Складіть робота з кіл і прямокутників.</p>
+        <a href="vector/" class="btn-office" aria-label="Відкрити ПЛЮС Вектор">Відкрити <i class="oi oi-arrow-right" aria-hidden="true"></i></a>
+      </article>
     </div>
 
     <section class="local-drafts-panel" aria-labelledby="draftsTitle">
       <div>
         <h2 id="draftsTitle">Працюєте за спільним комп'ютером?</h2>
-        <p>Чернетки зберігаються в цьому браузері. Після уроку збережіть роботу у файл і очистьте їх.</p>
+        <p>Чернетки залишаються в цьому браузері. Спершу збережіть роботу у файл, потім очистьте чернетки.</p>
         <p class="local-drafts-result" data-office-clear-drafts-result aria-live="polite"></p>
       </div>
-      <button class="local-clear-button" type="button" data-office-clear-drafts>Очистити всі чернетки</button>
+      <button class="local-clear-button" type="button" data-office-clear-drafts><i class="oi oi-trash-2" aria-hidden="true"></i> Очистити всі чернетки</button>
     </section>
+
+    <details class="examples">
+      <summary><i class="oi oi-folder-open" aria-hidden="true"></i>Як відкрити файл? <i class="oi oi-chevron-right" aria-hidden="true"></i></summary>
+      <p>Виберіть редактор, а в ньому — <b>Файл → Відкрити</b>. Щоб далі редагувати роботу, відкрийте файл проєкту. Нижче — приклади робіт і формати для обміну.</p>
+      <div class="examples-grid">
+
+        <figure>
+          <img loading="lazy" class="card-preview" src="previews/text.webp" width="720" height="320" alt="Звіт про спостереження за погодою" />
+          <figcaption><b>ПЛЮС Текст</b><p class="card-meta">
+              <span class="card-grades">1–11 класи</span>
+              <span class="office-format-tag">.docx</span>
+              <span class="office-format-tag">.rtf</span>
+              <span class="office-format-tag">.txt</span>
+            </p></figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" class="card-preview" src="previews/tables.webp" width="720" height="320" alt="Таблиця витрат на поїздку до музею" />
+          <figcaption><b>ПЛЮС Таблиці</b><p class="card-meta">
+              <span class="card-grades">5–11 класи</span>
+              <span class="office-format-tag">.csv</span>
+              <span class="office-format-tag">.xlsx</span>
+            </p></figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" class="card-preview" src="previews/slides.webp" width="720" height="320" alt="Титульний слайд «Кругообіг води в природі»" />
+          <figcaption><b>ПЛЮС Слайди</b><p class="card-meta">
+              <span class="card-grades">3–11 класи</span>
+              <span class="office-format-tag">.pptx</span>
+              <span class="office-format-tag">.pdf</span>
+            </p></figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" class="card-preview" src="previews/flowcharts.webp" width="720" height="320" alt="Блок-схема «Чи буде дощ?»" />
+          <figcaption><b>ПЛЮС Схеми</b><p class="card-meta">
+              <span class="card-grades">3–11 класи</span>
+              <span class="office-format-tag">.png</span>
+              <span class="office-format-tag">.svg</span>
+              <span class="office-format-tag">.artflow</span>
+            </p></figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" class="card-preview" src="previews/paint.webp" width="720" height="320" alt="Малюнок будинку, сонця й метелика" />
+          <figcaption><b>ПЛЮС Малюнки</b><p class="card-meta">
+              <span class="card-grades">1–6 класи</span>
+              <span class="office-format-tag">.png</span>
+              <span class="office-format-tag">.jpg</span>
+            </p></figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" class="card-preview" src="previews/vector.webp" width="720" height="320" alt="Святкова листівка із зірками та кулькою" />
+          <figcaption><b>ПЛЮС Вектор</b><p class="card-meta">
+              <span class="card-grades">5–11 класи</span>
+              <span class="office-format-tag">.svg</span>
+              <span class="office-format-tag">.png</span>
+              <span class="office-format-tag">.json</span>
+            </p></figcaption>
+        </figure>
+      </div>
+      <p>Слайди відкривають PPTX частково. PNG — готове зображення, PDF — формат для перегляду й друку.</p>
+    </details>
+
+
   </main>
 
   <footer class="site-footer">
     <div class="page-width">
+      <a href="https://itnauka.org/" class="parent-brand" title="Усі сервіси itnauka.org">
+        <img class="logo-light" src="previews/itnauka-light.webp" width="348" height="36" alt="Комп'ютерна наука" />
+        <img class="logo-dark" src="previews/itnauka-dark.webp" width="348" height="36" alt="Комп'ютерна наука" />
+      </a>
       <p>&copy; 2026 <a href="https://itnauka.org/">Комп'ютерна наука з Паном Артемом</a>. <a href="https://github.com/schooloffice/schooloffice.github.io" target="_blank" rel="noopener noreferrer">Відкритий код</a>, ліцензія MIT</p>
       <nav aria-label="Соціальні мережі">
         <a href="https://www.facebook.com/panaptem" target="_blank" rel="noopener noreferrer">Facebook</a>

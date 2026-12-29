@@ -63,7 +63,7 @@
       }
     }
 
-    async function loadEditor(service, viewport) {
+    async function loadPage(service, viewport) {
       const frame = document.createElement('iframe');
       frame.width = viewport.width;
       frame.height = viewport.height;
@@ -77,9 +77,12 @@
           resolve();
         }, { once: true });
       });
-      frame.src = `../${service}/index.html?responsive=${viewport.width}x${viewport.height}`;
+      const path = service === 'home' ? '../index.html' : `../${service}/index.html`;
+      frame.src = `${path}?responsive=${viewport.width}x${viewport.height}`;
       await loaded;
-      await waitFor(() => frame.contentDocument?.body?.classList.contains('office-app'), `${service}: app shell unavailable`);
+      if (service !== 'home') {
+        await waitFor(() => frame.contentDocument?.body?.classList.contains('office-app'), `${service}: app shell unavailable`);
+      }
       // Замість фіксованих 180 мс: шрифти завантажено, а початковий рендер редактора завершено.
       await frame.contentDocument.fonts?.ready;
       await waitForQuietDom(frame.contentDocument);
@@ -147,7 +150,7 @@
 
     // Панелі й головне меню на телефоні: один рядок, кнопки не накладаються, стрілки ‹ › прокручують.
     async function checkNarrowBars(service) {
-      const frame = await loadEditor(service, { width: 360, height: 740 });
+      const frame = await loadPage(service, { width: 360, height: 740 });
       try {
         const doc = frame.contentDocument;
         const win = frame.contentWindow;
@@ -280,11 +283,41 @@
       check('flowcharts mobile: canvas is immediately available', workspace.getBoundingClientRect().height >= 240 && workspace.getBoundingClientRect().top < 500);
     }
 
+    async function checkHome(viewport) {
+      const frame = await loadPage('home', viewport);
+      try {
+        const doc = frame.contentDocument;
+        const root = doc.documentElement;
+        const label = `home ${viewport.width}x${viewport.height}`;
+        check(`${label}: no horizontal overflow`, root.scrollWidth <= root.clientWidth + 1);
+        const links = [...doc.querySelectorAll('.office-card a.btn-office[href]')];
+        const editors = [...services, 'tables'];
+        check(`${label}: six editor links`, links.length === editors.length);
+        for (const service of editors) {
+          const link = links.find(item => item.href === new URL(`${service}/`, doc.baseURI).href);
+          check(`${label}: link to ${service}`, !!link);
+          const box = link.getBoundingClientRect();
+          const style = frame.contentWindow.getComputedStyle(link);
+          check(`${label}: ${service} has a readable launch button`, box.height >= 44
+            && parseFloat(style.fontSize) >= 14 && link.textContent.trim() === 'Відкрити');
+          check(`${label}: ${service} visible without horizontal scrolling`, box.width > 0 && box.height > 0
+            && getComputedStyle(link).visibility === 'visible' && box.left >= -1 && box.right <= root.clientWidth + 1);
+          if (viewport.width !== 768) {
+            check(`${label}: ${service} on first screen (bottom ${Math.round(box.bottom)}px)`,
+              box.top >= 0 && box.bottom <= root.clientHeight + 1);
+          }
+        }
+      } finally {
+        frame.remove();
+      }
+    }
+
     async function run() {
       for (const service of [...services, 'tables']) await checkNarrowBars(service);
       for (const viewport of viewports) {
+        await checkHome(viewport);
         for (const service of services) {
-          const frame = await loadEditor(service, viewport);
+          const frame = await loadPage(service, viewport);
           try {
             const doc = frame.contentDocument;
             const workspace = workspaceFor(doc, service);

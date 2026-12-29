@@ -4,6 +4,7 @@
   function createTemplatesController(options) {
     const {
       templates,
+      openStarter,
       gridEl,
       modal,
       closeButton,
@@ -13,9 +14,17 @@
       onAfterLoad,
     } = options || {};
 
-    const list = Array.isArray(templates) ? templates : [];
+    const list = Array.isArray(templates) ? [...templates] : [];
+    if (openStarter) {
+      list.unshift({ id: 'umbrella', title: 'Чи брати парасольку?', description: 'Вибір дії залежно від погоди.' });
+    }
 
     function applyTemplate(template) {
+      if (template.id === 'umbrella' && openStarter) {
+        closeModal?.(modal);
+        openStarter();
+        return;
+      }
       if (!template || typeof template.build !== 'function') return;
       let data;
       try {
@@ -36,7 +45,14 @@
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'template-card';
-        card.setAttribute('role', 'listitem');
+        const icon = document.createElement('i');
+        const symbols = {
+          umbrella: 'lightbulb', 'mind-map': 'git-branch', blank: 'file-plus', linear: 'arrow-down',
+          classification: 'workflow', branching: 'diamond', loop: 'redo-2', nested: 'workflow', subroutine: 'group'
+        };
+        icon.className = 'oi oi-' + (symbols[template.id] || 'shapes');
+        icon.setAttribute('aria-hidden', 'true');
+        card.appendChild(icon);
         card.dataset.templateId = template.id;
         card.setAttribute('aria-label', `Шаблон: ${template.title}. ${template.description}`);
 

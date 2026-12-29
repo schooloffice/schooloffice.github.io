@@ -36,7 +36,7 @@
   <nav class="menubar office-menubar" role="menubar" aria-label="Головне меню">
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="file" role="menuitem" aria-haspopup="true"
-        aria-expanded="false">Файл</button>
+        aria-expanded="false"><i class="oi oi-file" aria-hidden="true"></i> Файл</button>
       <div class="menu-dropdown" data-menu="file" role="menu">
         <button class="menu-item" data-action="new-project" role="menuitem"><span><i
               class="oi oi-file-plus"></i> Нова схема</span><span
@@ -45,7 +45,7 @@
               class="oi oi-folder-open"></i> Відкрити .artflow…</span><span
             class="shortcut">Ctrl+O</span></button>
         <button class="menu-item" data-action="open-starter" role="menuitem"><span><i
-              class="oi oi-lightbulb"></i> Відкрити приклад</span></button>
+              class="oi oi-lightbulb"></i> Чи брати парасольку?</span></button>
         <button class="menu-item" data-action="open-templates" role="menuitem"><span><i
               class="oi oi-shapes"></i> Приклади схем…</span></button>
         <div class="menu-sep"></div>
@@ -56,6 +56,7 @@
               class="oi oi-copy"></i> Зберегти як…</span><span class="shortcut">Ctrl+Shift+S</span></button>
         <button class="menu-item" data-action="export-png" role="menuitem"><span><i class="oi oi-image"></i>
             Експортувати PNG…</span></button>
+        <button class="menu-item" data-action="mermaid" role="menuitem"><span><i class="oi oi-workflow"></i> Імпорт і експорт Mermaid…</span></button>
         <button class="menu-item" data-action="export-svg" role="menuitem"><span><i class="oi oi-spline"></i>
             Експортувати SVG</span></button>
         <div class="menu-sep"></div>
@@ -69,7 +70,7 @@
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="edit" role="menuitem" aria-haspopup="true"
-        aria-expanded="false">Редагування</button>
+        aria-expanded="false"><i class="oi oi-pencil" aria-hidden="true"></i> Редагування</button>
       <div class="menu-dropdown" data-menu="edit" role="menu">
         <button class="menu-item" data-action="undo" role="menuitem"><span><i class="oi oi-undo-2"></i>
             Скасувати</span><span class="shortcut">Ctrl+Z</span></button>
@@ -92,6 +93,7 @@
         <button class="menu-item" data-action="select-all-shapes" role="menuitem"><span><i
               class="oi oi-group"></i> Виділити всі блоки</span><span class="shortcut">Ctrl+A</span></button>
         <div class="menu-sep"></div>
+        <button class="menu-item" data-action="auto-layout" role="menuitem"><span><i class="oi oi-workflow"></i> Впорядкувати всю схему</span></button>
         <button class="menu-item" data-action="align-left" role="menuitem"><span><i
               class="oi oi-align-start-vertical"></i> Вирівняти ліворуч</span></button>
         <button class="menu-item" data-action="align-center" role="menuitem"><span><i
@@ -116,7 +118,7 @@
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="insert" role="menuitem" aria-haspopup="true"
-        aria-expanded="false">Вставка</button>
+        aria-expanded="false"><i class="oi oi-square-plus" aria-hidden="true"></i> Вставка</button>
       <div class="menu-dropdown" data-menu="insert" role="menu">
         <button class="menu-item" data-action="insert-start-end" role="menuitem"><span><i
               class="oi oi-circle-play"></i> Початок / Кінець</span></button>
@@ -153,7 +155,7 @@
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="view" role="menuitem" aria-haspopup="true"
-        aria-expanded="false">Перегляд</button>
+        aria-expanded="false"><i class="oi oi-eye" aria-hidden="true"></i> Перегляд</button>
       <div class="menu-dropdown" data-menu="view" role="menu">
         <button class="menu-item" data-action="zoom-75" role="menuitem"><span><i
               class="oi oi-zoom-out"></i> Масштаб 75%</span></button>
@@ -177,7 +179,7 @@
 
     <div class="menu-item-wrap">
       <button class="menu-title" data-menu="help" role="menuitem" aria-haspopup="true"
-        aria-expanded="false">Допомога</button>
+        aria-expanded="false"><i class="oi oi-circle-question-mark" aria-hidden="true"></i> Допомога</button>
       <div class="menu-dropdown" data-menu="help" role="menu">
         <button class="menu-item" data-action="help-panel" role="menuitem"><span><i
               class="oi oi-circle-question-mark"></i> Як користуватись</span></button>
@@ -217,7 +219,24 @@
 
     <div class="tb-sep"></div>
 
+    <div class="tb-group" role="group" aria-label="Алгоритм">
+      <button id="walk-start" class="tb-action primary" type="button" title="Пройти алгоритм крок за кроком">
+        <i class="oi oi-circle-play" aria-hidden="true"></i><span>Пройти</span>
+      </button>
+      <button id="link-blocks" class="tb-action" type="button" aria-pressed="false" title="З’єднати два блоки стрілкою">
+        <i class="oi oi-arrow-right" aria-hidden="true"></i><span>Стрілка</span>
+      </button>
+      <button id="link-line" class="tb-action" type="button" aria-pressed="false" title="З’єднати два блоки лінією без стрілки">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="4" cy="12" r="2.5"/><path d="M7 12h10"/><circle cx="20" cy="12" r="2.5"/></svg><span>Лінія</span>
+      </button>
+    </div>
     <div class="tb-group tb-group-selection" role="group" aria-label="Обраний елемент">
+      <button id="reverse-connection" class="tb-action primary" type="button" title="Змінити напрямок стрілки" hidden>
+        <i class="oi oi-arrow-right-left" aria-hidden="true"></i><span>Розвернути</span>
+      </button>
+      <button id="toggle-connection-type" class="tb-action primary" type="button" title="Змінити тип з’єднання" hidden>
+        <i class="oi oi-arrow-right" aria-hidden="true"></i><span>Зробити стрілкою</span>
+      </button>
       <div id="selection-state" class="selection-state is-empty" aria-live="polite">Нічого не вибрано</div>
       <div id="topic-bar" class="topic-bar" hidden>
         <button class="tb-action" type="button" data-topic-action="topic-child" aria-label="Додати підтему"
@@ -233,12 +252,12 @@
         title="Текст" disabled>
         <i class="oi oi-pen"></i><span>Текст</span>
       </button>
-      <button id="toolbar-route-button" class="tb-action" type="button" aria-label="Змінити маршрут вибраної стрілки"
-        title="Маршрут стрілки" disabled>
+      <button id="toolbar-route-button" class="tb-action" type="button" aria-label="Змінити маршрут вибраного з’єднання"
+        title="Маршрут з’єднання" disabled>
         <i class="oi oi-share-2"></i><span>Маршрут</span>
       </button>
-      <button id="toolbar-label-button" class="tb-action" type="button" aria-label="Змінити підпис вибраної стрілки"
-        title="Підпис стрілки" disabled>
+      <button id="toolbar-label-button" class="tb-action" type="button" aria-label="Змінити підпис вибраного з’єднання"
+        title="Підпис з’єднання" disabled>
         <i class="oi oi-tag"></i><span>Підпис</span>
       </button>
       <button id="toolbar-delete-button" class="tb-action danger" type="button" aria-label="Видалити вибране"
@@ -250,6 +269,9 @@
     <div class="tb-sep"></div>
 
     <div class="tb-group tb-group-view" role="group" aria-label="Перегляд">
+      <button id="check-structure" type="button" class="tb-action" aria-label="Перевірити структуру блок-схеми" title="Перевірити структуру блок-схеми">
+        <i class="oi oi-clipboard-check" aria-hidden="true"></i><span>Перевірити</span>
+      </button>
       <button id="snap-toggle-button" class="tb-btn tb-btn-toggle" type="button" aria-label="Прив'язка до сітки"
         title="Прив'язка до сітки (G)" aria-pressed="true">
         <i class="oi oi-grid-3x3"></i>
@@ -257,13 +279,36 @@
     </div>
 
     <button id="clear-button" class="visually-hidden" type="button" aria-label="Очистити полотно"
-      title="Очистити полотно"></button>
+      title="Очистити полотно"><i class="oi oi-trash-2" aria-hidden="true"></i></button>
     <button id="save-button" class="visually-hidden" type="button" aria-label="Експортувати PNG"
-      title="Експортувати PNG"></button>
+      title="Експортувати PNG"><i class="oi oi-file-image" aria-hidden="true"></i></button>
   </div>
 
+  <section id="walk-bar" aria-label="Покрокове проходження алгоритму" hidden>
+    <div class="walk-reading" aria-live="polite" aria-atomic="true">
+      <b id="walk-count"></b>
+      <strong id="walk-text"></strong>
+      <span id="walk-hint"></span>
+    </div>
+    <div class="walk-buttons">
+      <button type="button" data-walk="back"><i class="oi oi-arrow-left" aria-hidden="true"></i>Назад</button>
+      <button type="button" data-walk="next">Далі<i class="oi oi-arrow-right" aria-hidden="true"></i></button>
+      <button type="button" data-walk="yes"><i class="oi oi-check" aria-hidden="true"></i>Так</button>
+      <button type="button" data-walk="no"><i class="oi oi-x" aria-hidden="true"></i>Ні</button>
+      <button type="button" data-walk="restart"><i class="oi oi-rotate-ccw" aria-hidden="true"></i>Спочатку</button>
+      <button type="button" data-walk="exit" title="Повернутися до редагування (Esc)"><i class="oi oi-square-pen" aria-hidden="true"></i>До схеми</button>
+    </div>
+  </section>
   <div class="app-shell">
     <aside class="left-sidebar" aria-label="Бокова панель блоків">
+      <div class="canvas-tools" role="group" aria-label="Робота з полотном">
+        <button type="button" id="marquee-mode" aria-pressed="true" title="Тягніть від порожнього місця, щоб виділити блоки рамкою">
+          <i class="oi oi-square-dashed-mouse-pointer" aria-hidden="true"></i>Рамка
+        </button>
+        <button type="button" id="pan-mode" aria-pressed="false" title="Пересувати полотно (також можна затиснути пробіл)">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 13V5a1.6 1.6 0 0 1 3.2 0v6-8a1.6 1.6 0 0 1 3.2 0v8-6.5a1.6 1.6 0 0 1 3.2 0V12 8a1.6 1.6 0 0 1 3.2 0v6c0 5-2 8-7 8-3 0-5-1-7-4l-3-5c-1-2 1-3 2.5-1.5L7 13Z"/></svg>Рука
+        </button>
+      </div>
       <section class="sidebar-card">
         <h2 class="sidebar-title">Блоки</h2>
         <div class="shape-list shape-list-compact" role="group" aria-label="Типи фігур">
@@ -324,6 +369,15 @@
     </aside>
 
     <main class="workspace office-workspace office-workspace-focusable" tabindex="0">
+      <div id="link-hint" hidden>
+        <span role="status"></span>
+        <button type="button" aria-label="Скасувати з’єднання" title="Скасувати (Esc)"><i class="oi oi-x" aria-hidden="true"></i></button>
+      </div>
+      <div class="diagram-start" role="group" aria-label="З чого почати">
+        <button type="button" data-start="insert-start-end"><i class="oi oi-workflow" aria-hidden="true"></i>Почати алгоритм</button>
+        <button type="button" data-start="insert-topic"><i class="oi oi-git-branch" aria-hidden="true"></i>Створити карту знань</button>
+        <button type="button" data-start="open-templates"><i class="oi oi-layout-template" aria-hidden="true"></i>Приклади схем</button>
+      </div>
       <div class="canvas-container" id="canvas-container" role="application"
         aria-label="Полотно для побудови блок-схеми">
         <div id="flowchart-canvas">
@@ -359,8 +413,10 @@
     <button class="menu-item" data-context-action="copy"><span><i class="oi oi-copy" aria-hidden="true"></i> Копіювати</span><span class="shortcut">Ctrl+C</span></button>
     <button class="menu-item" data-context-action="duplicate"><span><i class="oi oi-copy" aria-hidden="true"></i> Дублювати</span><span class="shortcut">Ctrl+D</span></button>
     <button class="menu-item" data-context-action="paste"><span><i class="oi oi-clipboard-paste" aria-hidden="true"></i> Вставити</span><span class="shortcut">Ctrl+V</span></button>
-    <button class="menu-item" data-context-action="edit-label"><span><i class="oi oi-tag" aria-hidden="true"></i> Змінити підпис стрілки</span></button>
-    <button class="menu-item" data-context-action="route"><span><i class="oi oi-share-2" aria-hidden="true"></i> Змінити маршрут стрілки</span><span class="shortcut">R</span></button>
+    <button class="menu-item" data-context-action="reverse-connection"><span><i class="oi oi-arrow-right-left" aria-hidden="true"></i> Розвернути стрілку</span></button>
+    <button class="menu-item" data-context-action="toggle-connection-type"><span></span></button>
+    <button class="menu-item" data-context-action="edit-label"><span><i class="oi oi-tag" aria-hidden="true"></i> Змінити підпис з’єднання</span></button>
+    <button class="menu-item" data-context-action="route"><span><i class="oi oi-share-2" aria-hidden="true"></i> Змінити маршрут з’єднання</span><span class="shortcut">R</span></button>
     <button class="menu-item" data-context-action="delete"><span><i class="oi oi-trash-2" aria-hidden="true"></i> Видалити</span><span class="shortcut">Delete</span></button>
     <div class="menu-sep" role="separator"></div>
     <button class="menu-item" data-context-action="align-left"><span><i class="oi oi-align-start-vertical" aria-hidden="true"></i> Вирівняти ліворуч</span></button>
@@ -378,16 +434,15 @@
 
   <footer class="statusbar office-statusbar" aria-label="Рядок стану">
     <div class="status-left" data-office-status-slot="primary">
-      <span>ЛКМ: вибір і перетягування</span>
-      <span>Кружечки: з'єднання блоків</span>
-      <span>Подвійний клік: редагувати текст</span>
+      <span>Тягніть від порожнього місця, щоб виділити кілька блоків.</span>
+      <span>Двічі натисніть блок, щоб змінити текст.</span>
     </div>
     <div class="status-right" data-office-status-slot="secondary"></div>
     <div class="office-zoom" role="group" aria-label="Масштаб">
-      <button id="zoom-out" type="button" aria-label="Зменшити масштаб" title="Зменшити масштаб">−</button>
+      <button id="zoom-out" type="button" aria-label="Зменшити масштаб" title="Зменшити масштаб"><i class="oi oi-zoom-out" aria-hidden="true"></i></button>
       <input type="range" data-office-zoom min="25" max="200" step="5" value="100" aria-label="Масштаб" title="Масштаб">
-      <button id="zoom-in" type="button" aria-label="Збільшити масштаб" title="Збільшити масштаб">+</button>
-      <button id="zoom-reset" class="office-zoom-value" type="button" aria-label="Масштаб 100%" title="Масштаб 100%"><span id="zoom-level">100%</span></button>
+      <button id="zoom-in" type="button" aria-label="Збільшити масштаб" title="Збільшити масштаб"><i class="oi oi-zoom-in" aria-hidden="true"></i></button>
+      <button id="zoom-reset" class="office-zoom-value" type="button" aria-label="Масштаб 100%" title="Масштаб 100%"><i class="oi oi-search" aria-hidden="true"></i><span id="zoom-level">100%</span></button>
       <button id="fit-button" type="button" data-action="fit-diagram" aria-label="Вмістити всю схему" title="Вмістити всю схему (Shift+1)"><i class="oi oi-maximize" aria-hidden="true"></i></button>
     </div>
   </footer>
@@ -398,8 +453,22 @@
       <textarea id="shape-text" placeholder="Наприклад: Перевірити умову" aria-label="Текст фігури"
         maxlength="72"></textarea>
       <div class="modal-buttons">
-        <button class="modal-btn cancel-btn" id="cancel-text">Скасувати</button>
+        <button class="modal-btn cancel-btn" id="cancel-text"><i class="oi oi-x" aria-hidden="true"></i> Скасувати</button>
         <button class="modal-btn ok-btn" id="save-text"><i class="oi oi-check"></i> Зберегти</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mermaid-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="mermaid-title">
+    <div class="modal-content modal-content-wide">
+      <h2 id="mermaid-title"><i class="oi oi-workflow"></i> Схема у форматі Mermaid</h2>
+      <p>Скопіюйте текст схеми або вставте свій. Почніть з flowchart TD. Кожен блок чи зв’язок запишіть з нового рядка. Кольори, розташування й маршрути зберігаються лише в .artflow.</p>
+      <textarea id="mermaid-text" aria-label="Текст Mermaid" rows="9" spellcheck="false" placeholder="flowchart TD&#10;A[Перший крок]&#10;B[Другий крок]&#10;A --> B"></textarea>
+      <p id="mermaid-status" role="status"></p>
+      <div class="modal-buttons">
+        <button class="modal-btn cancel-btn" id="mermaid-close"><i class="oi oi-x"></i> Закрити</button>
+        <button class="modal-btn cancel-btn" id="mermaid-copy"><i class="oi oi-copy"></i> Копіювати</button>
+        <button class="modal-btn ok-btn" id="mermaid-import"><i class="oi oi-workflow"></i> Побудувати</button>
       </div>
     </div>
   </div>
@@ -415,7 +484,7 @@
           Ні</button>
       </div>
       <div class="modal-buttons modal-buttons-center">
-        <button class="modal-btn cancel-btn" id="cancel-connection">Скасувати</button>
+        <button class="modal-btn cancel-btn" id="cancel-connection"><i class="oi oi-x" aria-hidden="true"></i> Скасувати</button>
       </div>
     </div>
   </div>
@@ -436,7 +505,7 @@
       <input id="save-title-input" class="modal-input" type="text" maxlength="60"
         placeholder="Наприклад: Алгоритм сортування" aria-label="Назва блок-схеми перед збереженням">
       <div class="modal-buttons">
-        <button class="modal-btn cancel-btn" id="save-without-title">Експортувати без назви</button>
+        <button class="modal-btn cancel-btn" id="save-without-title"><i class="oi oi-file-image" aria-hidden="true"></i> Експортувати без назви</button>
         <button class="modal-btn ok-btn" id="save-with-title"><i class="oi oi-check"></i> Експортувати</button>
       </div>
     </div>
@@ -458,7 +527,7 @@
           class="oi oi-x"></i></button>
       <h2 id="templates-modal-title"><i class="oi oi-shapes"></i> Приклади схем</h2>
       <p>Оберіть приклад — він замінить поточну схему. Кожен приклад можна редагувати далі.</p>
-      <div id="templates-grid" class="templates-grid" role="list"></div>
+      <div id="templates-grid" class="templates-grid" role="group" aria-label="Приклади схем"></div>
     </div>
   </div>
 
@@ -487,6 +556,7 @@
   <script src="js/connection-waypoints.js"></script>
   <script src="js/shape-selection.js"></script>
   <script src="js/shape-arrange.js"></script>
+  <script src="js/mermaid.js"></script>
   <script src="js/shape-deletion.js"></script>
   <script src="js/shape-text.js"></script>
   <script src="js/shape-interactions.js"></script>
@@ -495,6 +565,7 @@
   <script src="js/keyboard-shortcuts.js"></script>
   <script src="js/history.js"></script>
   <script src="js/validation.js"></script>
+  <script src="js/walkthrough.js"></script>
   <script src="js/templates.js"></script>
   <script src="js/menu-actions.js"></script>
   <script src="js/flow-actions.js"></script>

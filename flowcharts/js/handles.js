@@ -13,9 +13,114 @@
     getShapeData,
     onDirectConnect,
     onDecisionConnect,
+    onContinue,
     isPanGesture,
   } = {}) {
-    const handleGroups = {};
+    const handleGroups = Object.create(null);
+    const canvas = svgLayer.parentElement;
+    const linkButton = document.getElementById('link-blocks');
+    const hint = document.getElementById('link-hint');
+    const lineButton = document.getElementById('link-line');
+    let linking = null;
+    let source = null;
+
+    function stopLinking() {
+      source?.classList.remove('link-source');
+      source = null;
+      linking = null;
+      canvas.classList.remove('linking');
+      linkButton.setAttribute('aria-pressed', 'false');
+      lineButton.setAttribute('aria-pressed', 'false');
+      hint.hidden = true;
+    }
+
+    function beginLinking(fromEl, mode = 'arrow') {
+      linking = mode;
+      source = fromEl;
+      canvas.classList.add('linking');
+      source?.classList.add('link-source');
+      linkButton.setAttribute('aria-pressed', String(mode === 'arrow'));
+      lineButton.setAttribute('aria-pressed', String(mode === 'line'));
+      hint.hidden = false;
+      hint.querySelector('span').textContent = source
+        ? 'Виберіть другий блок на схемі або додайте новий з панелі блоків.'
+        : mode === 'line' ? 'Виберіть два блоки, щоб з’єднати їх лінією без стрілки.'
+          : 'Виберіть блок, з якого виходить стрілка.';
+    }
+
+    function finishLink(fromEl, toEl, mode) {
+      if (!fromEl?.isConnected || !toEl || fromEl === toEl || toEl.classList.contains('topic')) return;
+      if (mode === 'line') onDirectConnect?.({ fromEl, toEl, type: 'line' });
+      else if (getShapeData?.(fromEl.id)?.type === 'decision') onDecisionConnect?.({ fromEl, toEl });
+      else onDirectConnect?.({ fromEl, toEl });
+    }
+
+    function pick(target) {
+      if (target.classList.contains('topic')) {
+        hint.querySelector('span').textContent = 'Для карти знань скористайтеся кнопкою «Підтема».';
+      } else if (!source) {
+        beginLinking(target, linking);
+      } else if (target === source) {
+        hint.querySelector('span').textContent = 'Виберіть інший блок.';
+      } else {
+        const from = source;
+        const mode = linking;
+        stopLinking();
+        finishLink(from, target, mode);
+      }
+    }
+
+    for (const [button, mode] of [[linkButton, 'arrow'], [lineButton, 'line']]) {
+      button.addEventListener('click', () => linking === mode ? stopLinking() : beginLinking(source, mode));
+    }
+    hint.querySelector('button').addEventListener('click', stopLinking);
+    const palette = document.querySelector('.left-sidebar');
+    palette.addEventListener('click', event => {
+      const button = event.target.closest('.shape-button');
+      if (!source || !button) return;
+      event.stopPropagation();
+      const from = source;
+      const mode = linking;
+      stopLinking();
+      if (button.dataset.shape === 'topic') return;
+      onContinue(from, button.dataset.shape, mode);
+    }, true);
+    document.addEventListener('pointerdown', event => {
+      if (!linking || linkButton.contains(event.target) || lineButton.contains(event.target) || hint.contains(event.target)) return;
+      if (source && event.target.closest('.shape-button:not([data-shape="topic"])')) {
+        event.stopPropagation();
+        return;
+      }
+      if (!canvas.contains(event.target) || !event.target.closest('.shape')) {
+        stopLinking();
+        return;
+      }
+      // Поки обираємо пару, не починаємо перетягування чи редагування блока.
+      event.stopPropagation();
+    }, true);
+    canvas.addEventListener('click', event => {
+      const target = event.target.closest('.shape');
+      if (!linking || !target) return;
+      event.stopPropagation();
+      pick(target);
+    }, true);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && state.connDrag) {
+        state.connDrag = null;
+        tempLine.style.display = 'none';
+      }
+      if (!linking) return;
+      if (event.key === 'Escape') {
+        event.stopImmediatePropagation();
+        const button = linking === 'line' ? lineButton : linkButton;
+        stopLinking();
+        button.focus();
+      } else if (event.target.closest?.('.shape') && ['Enter', ' '].includes(event.key)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        pick(event.target.closest('.shape'));
+      } else if (event.ctrlKey || event.metaKey || event.key === 'Delete' || event.key === 'Backspace') stopLinking();
+    }, true);
 
     const tempLine = document.createElementNS(SVG_NS, 'line');
     tempLine.setAttribute('stroke', '#4361ee');
@@ -46,6 +151,7 @@
     }
 
     function onHandlePointerDown(event) {
+      if (state.connDrag) return;
       if (event.button !== 0 && event.pointerType === 'mouse') return;
       if (isPanGesture?.(event)) return; // let middle-button / Space-drag pan
       event.preventDefault();
@@ -81,18 +187,18 @@
         if (!state.connDrag) return;
         const fromId = state.connDrag.fromShapeId;
         state.connDrag = null;
+        if (upEvent.type === 'pointercancel') return;
+
+        if (Math.hypot(upEvent.clientX - event.clientX, upEvent.clientY - event.clientY) < 7) {
+          beginLinking(shapeEl);
+          return;
+        }
 
         const pt = clientToCanvas(upEvent.clientX, upEvent.clientY);
         const targetEl = findShapeAt(pt.x, pt.y, fromId);
         if (!targetEl || targetEl.id === fromId) return;
 
-        const fromEl = document.getElementById(fromId);
-        const fromData = getShapeData?.(fromId);
-        if (fromData?.type === 'decision') {
-          onDecisionConnect?.({ fromEl, toEl: targetEl });
-        } else {
-          onDirectConnect?.({ fromEl, toEl: targetEl });
-        }
+        finishLink(shapeEl, targetEl);
       };
 
       this.addEventListener('pointermove', onMove);
@@ -160,6 +266,7 @@
     }
 
     function removeHandleGroup(shapeId) {
+      if (source?.id === shapeId) stopLinking();
       const group = handleGroups[shapeId];
       if (group) {
         group.remove();
@@ -172,6 +279,7 @@
     }
 
     return {
+      stopLinking,
       createHandleGroup,
       hideAllHandles,
       removeHandleGroup,

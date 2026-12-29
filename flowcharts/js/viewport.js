@@ -7,6 +7,9 @@
       canvas,
       canvasContainer,
       svgLayer,
+      panButton,
+      selectButton,
+      stopLinking,
       zoomInBtn,
       zoomOutBtn,
       zoomResetBtn,
@@ -21,7 +24,15 @@
     let panStart = { x: 0, y: 0 };
     let panScroll = { left: 0, top: 0 };
     let spaceHeld = false;
-    let panViaModifier = false;
+    let hand = false;
+
+    function setHand(enabled) {
+      hand = enabled;
+      panButton?.setAttribute('aria-pressed', String(hand));
+      selectButton?.setAttribute('aria-pressed', String(!hand));
+      canvasContainer.classList.toggle('pan-mode', hand);
+      canvasContainer.style.cursor = hand || spaceHeld ? 'grab' : 'default';
+    }
 
     function setZoom(newScale) {
       if (!state || !canvas || !canvasContainer) return;
@@ -78,7 +89,7 @@
     // True when this pointer event should pan rather than interact with a shape
     // (middle button, or Space held). Shapes consult this to yield the gesture.
     function isPanGesture(event) {
-      return event?.button === 1 || spaceHeld;
+      return event?.button === 1 || spaceHeld || hand;
     }
 
     function clearSelectionForBackground() {
@@ -101,8 +112,7 @@
       if (event.button === 2) return;
 
       // Middle-button or Space+drag pans from anywhere without losing selection.
-      if (event.button === 1 || spaceHeld) {
-        panViaModifier = true;
+      if (isPanGesture(event)) {
         startPan(event);
         event.preventDefault();
         return;
@@ -111,7 +121,6 @@
       if (event.button !== 0) return;
       if (!isOnBackground(event.target)) return;
 
-      panViaModifier = false;
       clearSelectionForBackground();
       startPan(event);
     }
@@ -127,8 +136,7 @@
     function stopPanning() {
       if (!isPanning) return;
       isPanning = false;
-      panViaModifier = false;
-      canvasContainer.style.cursor = spaceHeld ? 'grab' : 'default';
+      canvasContainer.style.cursor = hand || spaceHeld ? 'grab' : 'default';
     }
 
     function shouldGrabSpace(event) {
@@ -140,6 +148,13 @@
     }
 
     function bind() {
+      panButton?.addEventListener('click', () => { stopLinking?.(); setHand(true); });
+      selectButton?.addEventListener('click', () => { stopLinking?.(); setHand(false); });
+      if (panButton) {
+        document.querySelectorAll('#link-line, #link-blocks, .shape-button').forEach(button => {
+          button.addEventListener('click', () => { if (hand) setHand(false); });
+        });
+      }
       zoomInBtn?.addEventListener('click', () => setZoom(state.scale + state.scaleStep));
       zoomOutBtn?.addEventListener('click', () => setZoom(state.scale - state.scaleStep));
       zoomResetBtn?.addEventListener('click', () => setZoom(1));
@@ -152,6 +167,7 @@
       canvasContainer?.addEventListener('pointerup', stopPanning);
       canvasContainer?.addEventListener('pointercancel', stopPanning);
       window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && hand) setHand(false);
         if (!shouldGrabSpace(event)) return;
         spaceHeld = true;
         if (!isPanning) canvasContainer.style.cursor = 'grab';
@@ -160,9 +176,10 @@
       window.addEventListener('keyup', (event) => {
         if (event.code !== 'Space' && event.key !== ' ') return;
         spaceHeld = false;
-        if (!isPanning) canvasContainer.style.cursor = 'default';
+        if (!isPanning) canvasContainer.style.cursor = hand ? 'grab' : 'default';
       });
       svgLayer?.addEventListener('pointerdown', (event) => {
+        if (isPanGesture(event)) return;
         if ((event.target instanceof SVGElement) && event.target.classList.contains('conn-hit')) return;
         if (!isOnBackground(event.target)) return;
         clearSelectionForBackground();

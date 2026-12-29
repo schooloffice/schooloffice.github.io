@@ -900,3 +900,17 @@ button:focus-visible,
   :root:not([data-office-tools="large"]) .rail-group { gap: 2px; }
   :root:not([data-office-tools="large"]) :is(.rail-btn, .rail-tool) { width: 47px; min-width: 47px; }
 }
+
+#groupSelection[hidden], #ungroupSelection[hidden] { display: none; }
+#groupSelection, #ungroupSelection { grid-column: 1 / -1; }
+.color-targets .color-target { padding: 0 3px; gap: 4px; }
+.color-target .color-chip { width: 12px; height: 12px; flex-shrink: 0; }
+.color-target .oi { font-size: 13px; }
+
+@media (min-width: 761px) {
+  .properties-panel, .panel-tool-area, .panel-common { gap: 8px; }
+  .panel-common { padding-top: 8px; }
+  .prop-section { gap: 5px; }
+  .properties-panel { padding-block: 8px; }
+  #propShape .chip-grid { max-height: 178px; }
+}

@@ -130,10 +130,355 @@
       check(`${name}: changes the document in one undo step`, changed && undone && redone, `changed=${changed} undone=${undone} redone=${redone}`);
     }
 
+    async function exchangeAndLayout() {
+      const app = await openEditor(1024, 768);
+      const { doc } = app;
+      const input = doc.getElementById('mermaid-text');
+      const build = () => doc.getElementById('mermaid-import').click();
+      app.menu('mermaid');
+      input.value = 'flowchart TD\nA -->';
+      build();
+      check('bad Mermaid stays in the dialog', app.modal('mermaid-modal') &&
+        doc.getElementById('mermaid-status').textContent && !app.shapes().length);
+      input.value = 'flowchart TD\nA([Початок]) --> B[Зробити крок]\nB --> C([Кінець])';
+      build();
+      await waitUntil(() => app.shapes().length === 3);
+      const [first, second, last] = app.shapes();
+      check('Mermaid loads top to bottom', first.offsetTop < second.offsetTop && second.offsetTop < last.offsetTop);
+      app.menu('mermaid');
+      check('Mermaid exports current diagram', input.value.includes('Зробити крок') && input.value.includes('-->'));
+      doc.getElementById('mermaid-close').click();
+      second.style.left = '700px';
+      const before = app.snapshot();
+      app.menu('auto-layout');
+      const centerX = el => el.offsetLeft + el.offsetWidth / 2;
+      check('arrange all moves a displaced block', Math.abs(centerX(second) - centerX(first)) <= 1 && !overlaps(app).length, app.snapshot() + app.message());
+      app.undo();
+      check('arrange all undoes in one step', await waitUntil(() => app.snapshot() === before), before + ' vs ' + app.snapshot());
+      app.frame.remove();
+    }
+
+    async function complexRoutes() {
+      const app = await openEditor(1366, 768);
+      const { doc, win } = app;
+      // Коротка гілка обходить усе тіло циклу, а зворотна стрілка повертається до першої умови.
+      const project = win.FlowchartsMermaid.parse([
+        'flowchart TD', 'A([Початок]) --> B{Є завдання?}', 'B -->|Так| C[Прочитати]',
+        'C --> D[Розв’язати]', 'D --> E{Готово?}', 'E -->|Ні| F[Виправити]',
+        'F --> B', 'E -->|Так| G[Зберегти]', 'G --> H([Кінець])', 'B -->|Ні| H'
+      ].join('\n'));
+      await app.open(project);
+      const ready = () => project.connections.every(c => doc.getElementById(c.id)?.getAttribute('d'));
+      const paths = () => project.connections.map(c => doc.getElementById(c.id)?.getAttribute('d')).join('|');
+      function obstacles() {
+        // Точки SVG і координати блоків у системі полотна, незалежно від масштабу.
+        const boxes = app.shapes().map(el => ({
+          id: el.id, diamond: el.classList.contains('decision'),
+          x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2,
+          w: el.offsetWidth / 2, h: el.offsetHeight / 2
+        }));
+        const hits = [];
+        for (const c of project.connections) {
+          const path = doc.getElementById(c.id);
+          const length = path?.getTotalLength();
+          if (!(length > 0)) { hits.push(c.id + ' missing'); continue; }
+          const others = boxes.filter(b => b.id !== c.from && b.id !== c.to);
+          for (let s = 0; s < length; s += 3) {
+            const p = path.getPointAtLength(s);
+            const hit = others.find(b => {
+              const dx = Math.abs(p.x - b.x), dy = Math.abs(p.y - b.y);
+              return b.diamond ? dx + dy < b.w * Math.SQRT2 - 1 : dx < b.w - 1 && dy < b.h - 1;
+            });
+            if (hit) { hits.push(c.id + ' crosses ' + hit.id); break; }
+          }
+        }
+        return hits;
+      }
+      const before = app.snapshot(), originalPaths = paths();
+      app.menu('auto-layout');
+      await waitUntil(() => ready() && paths() !== originalPaths);
+      const after = app.snapshot(), hits = obstacles();
+      const segments = [];
+      let crossings = 0;
+      for (const c of project.connections) {
+        const coords = doc.getElementById(c.id).getAttribute('d').match(/-?[\d.]+/g).map(Number);
+        for (let i = 2; i < coords.length; i += 2) {
+          const [x, y, u, v] = coords.slice(i - 2, i + 2);
+          const part = { left: Math.min(x,u), right: Math.max(x,u), top: Math.min(y,v), bottom: Math.max(y,v) };
+          for (const s of segments) {
+            if (s.left < part.right && part.left < s.right && s.top < part.bottom && part.top < s.bottom) crossings++;
+          }
+          segments.push(part);
+        }
+      }
+      check('complex layout separates the return path and long exit without crossings', crossings === 0, crossings);
+      check('complex layout routes the shortcut and loop around foreign blocks',
+        after !== before && !overlaps(app).length && !hits.length, hits.join(', '));
+      app.undo();
+      check('undo restores the original positions and routes together',
+        await waitUntil(() => app.snapshot() === before && paths() === originalPaths));
+      app.redo();
+      const restored = await waitUntil(() => app.snapshot() === after && ready());
+      const redoHits = obstacles();
+      check('redo keeps loop and shortcut clear of blocks', restored && !redoHits.length, redoHits.join(', '));
+      app.frame.remove();
+    }
+
+    async function classification() {
+      const app = await openEditor(1366, 768);
+      const { doc, win } = app;
+      const click = selector => doc.querySelector(selector).click();
+      const lines = () => [...doc.querySelectorAll('.conn-line[id$="-line"]')];
+      const plain = () => lines().every(path => !path.hasAttribute('marker-end') && path.getAttribute('d'));
+      app.menu('open-templates');
+      click('[data-template-id="classification"]');
+      await waitUntil(() => lines().length === 6);
+      check('classification template has six plain lines', plain() && lines().length === 6 && !overlaps(app).length);
+      click('#link-line');
+      click('#shape-2');
+      click('#shape-1');
+      check('reversed duplicate is ignored', lines().length === 6 && app.message().includes('лінією'));
+      app.closeMessage();
+      click('#link-line');
+      click('#shape-4');
+      click('#shape-5');
+      const line = 'conn-shape-4-shape-5-line';
+      doc.getElementById('hit-' + line).dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+      check('selection keeps a plain line', plain() && doc.getElementById('selection-state').textContent.includes('лінія'));
+      app.key('Delete');
+      check('delete removes one line', lines().length === 6);
+      app.undo();
+      await waitUntil(() => lines().length === 7);
+      check('undo restores the plain line', lines().length === 7 && plain());
+      const arrow = 'conn-shape-4-shape-5';
+      const select = id => doc.getElementById('hit-' + id).dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+      const toggle = () => click('#toggle-connection-type');
+      const labelled = id => doc.getElementById('label-' + id)?.textContent === 'Приклади';
+      select(line);
+      click('#toolbar-route-button');
+      click('#toolbar-label-button');
+      doc.getElementById('connection-label-input').value = 'Приклади';
+      click('#save-connection-label');
+      toggle();
+      check('a selected line becomes an arrow without leaving stale paths', await waitUntil(() =>
+        doc.getElementById(arrow)?.hasAttribute('marker-end') && labelled(arrow)
+        && !doc.querySelector('#' + line + ', #hit-' + line + ', #label-' + line)));
+      doc.getElementById('hit-' + arrow).dispatchEvent(new win.MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, button: 2, clientX: 480, clientY: 350
+      }));
+      const command = doc.querySelector('[data-context-action="toggle-connection-type"]');
+      check('context menu offers the opposite type with an icon', !command.hidden
+        && command.textContent.includes('Зробити лінією') && command.querySelector('svg'));
+      command.click();
+      check('the same selection toggles back to a labelled line', await waitUntil(() =>
+        lines().length === 7 && plain() && labelled(line) && !doc.getElementById('hit-' + arrow)));
+      app.undo();
+      check('one undo restores the labelled arrow', await waitUntil(() =>
+        doc.getElementById(arrow)?.hasAttribute('marker-end') && labelled(arrow) && lines().length === 6));
+      app.redo();
+      check('redo restores the labelled line', await waitUntil(() =>
+        lines().length === 7 && plain() && labelled(line)));
+      async function saveDiagram(editor) {
+        let project;
+        const shell = editor.win.OfficeShell;
+        const original = shell.saveFile;
+        shell.saveFile = async ({ create }) => { project = JSON.parse(await (await create()).text()); return 'cancelled'; };
+        try {
+          editor.key('s', { code: 'KeyS', ctrlKey: true });
+          await waitUntil(() => project);
+          return project;
+        } finally {
+          shell.saveFile = original;
+        }
+      }
+      const saved = await saveDiagram(app);
+      const edge = saved.connections[0];
+      saved.connections.push({ ...edge, from: edge.to, to: edge.from }, { ...edge, to: edge.from });
+      const parsed = win.FlowchartCore.parseProject(saved);
+      const converted = parsed.connections.find(c => c.id === line);
+      check('type changes preserve the saved route and label', converted?.routeMode === 'vertical' && converted.label === 'Приклади');
+      check('saved project rejects duplicate and self lines', parsed.connections.length === 7
+        && parsed.connections.every(c => c.type === 'line'));
+      app.frame.remove();
+
+      const phone = await openEditor(390, 844);
+      converted.isCustom = true;
+      converted.waypoints = [{ x: 200, y: 600 }, { x: 400, y: 600 }];
+      await phone.open(parsed);
+      const path = phone.doc.getElementById(line).getAttribute('d');
+      phone.doc.getElementById('hit-' + line).dispatchEvent(new phone.win.PointerEvent('pointerdown', { bubbles: true }));
+      const change = phone.doc.getElementById('toggle-connection-type');
+      const box = change.getBoundingClientRect();
+      check('phone reveals the conversion action', box.width > 0 && box.left >= 0 && box.right <= 390);
+      change.click();
+      check('a manually routed line keeps its path after conversion', !!path
+        && phone.doc.getElementById(arrow)?.getAttribute('d') === path);
+      const reverse = phone.doc.getElementById('reverse-connection');
+      const reversed = 'conn-shape-5-shape-4';
+      reverse.click();
+      check('reverse replaces the arrow and keeps it selected', !phone.doc.getElementById('hit-' + arrow)
+        && phone.doc.getElementById(reversed)?.hasAttribute('marker-end')
+        && phone.doc.getElementById('label-' + reversed)?.textContent === 'Приклади'
+        && !reverse.hidden && !reverse.disabled);
+      const result = (await saveDiagram(phone)).connections.find(c => c.id === reversed);
+      check('reversal saves the swapped endpoints and reversed custom path',
+        result?.from === 'shape-5' && result.to === 'shape-4' && result.isCustom
+        && result.routeMode === 'vertical' && result.label === 'Приклади'
+        && JSON.stringify(result.waypoints) === JSON.stringify([...converted.waypoints].reverse()));
+      phone.undo();
+      check('one undo restores the original arrow and manual path', await waitUntil(() =>
+        phone.doc.getElementById(arrow)?.getAttribute('d') === path && !phone.doc.getElementById(reversed)));
+      phone.redo();
+      check('redo restores the reversed arrow', await waitUntil(() =>
+        phone.doc.getElementById(reversed)?.hasAttribute('marker-end') && !phone.doc.getElementById(arrow)));
+      phone.frame.remove();
+    }
+
+    async function connectionAndWalk() {
+      const app = await openEditor(1366, 768);
+      const { doc, win } = app;
+      const click = selector => doc.querySelector(selector).click();
+      const step = action => click('[data-walk="' + action + '"]');
+      const arrows = () => [...doc.querySelectorAll('.conn-line')].map(el => el.id);
+      const source = () => app.shapes()[0];
+      click('#walk-start');
+      check('no start gives a useful explanation', app.message().includes('Початок'));
+      app.closeMessage();
+      click('[data-start="insert-start-end"]');
+      click('#walk-start');
+      check('dead end is explained', doc.querySelector('[data-walk="next"]').disabled
+        && doc.getElementById('walk-hint').textContent.includes('стрілку'));
+      app.key('Escape');
+      const handleTap = () => {
+        const circle = doc.querySelector('.conn-handle-hit-area');
+        for (const type of ['pointerdown', 'pointerup']) circle.dispatchEvent(new win.PointerEvent(type,
+          { bubbles: true, pointerId: 2, pointerType: 'touch', clientX: 34, clientY: 55 }));
+      };
+      handleTap();
+      check('tap arms a source without dragging', source().classList.contains('link-source'));
+      check('link hint leaves the canvas uncovered', doc.getElementById('canvas-container').getBoundingClientRect().bottom
+        <= doc.getElementById('link-hint').getBoundingClientRect().top + 1);
+      click('.shape-button[data-shape="decision"]');
+      check('palette continues with an arrow', arrows().length === 1 && app.shapes().length === 2 && !overlaps(app).length);
+      app.undo();
+      check('one undo removes the new shape and arrow', await waitUntil(() => !arrows().length && app.shapes().length === 1));
+      app.redo();
+      await waitUntil(() => arrows().length === 1);
+      click('#link-blocks');
+      app.shapes()[1].click();
+      click('.shape-button[data-shape="start-end"]');
+      click('#cancel-connection');
+      check('cancelling branch does not leave a new block', arrows().length === 1 && app.shapes().length === 2);
+      click('.shape-button[data-shape="start-end"]');
+      click('#link-blocks');
+      app.shapes()[1].click();
+      app.shapes()[2].click();
+      click('#connection-no');
+      check('two clicks connect existing blocks with a decision', arrows().length === 2 && arrows()[1].endsWith('-no'));
+      click('#link-blocks');
+      source().click();
+      app.key('Escape');
+      check('escape cancels linking', !doc.querySelector('.link-source') && doc.getElementById('link-hint').hidden);
+      click('#link-line');
+      app.shapes()[1].click();
+      click('.shape-button[data-shape="rect"]');
+      check('a line from a decision skips the branch dialog', app.shapes().length === 4 && arrows().some(id => id.endsWith('-line')));
+      click('#link-line');
+      source().click();
+      app.shapes()[3].click();
+      click('#walk-start');
+      step('next');
+      check('missing branch is disabled', doc.querySelector('[data-walk="yes"]').disabled
+        && !doc.querySelector('[data-walk="no"]').disabled);
+      step('exit');
+      const stem = 'conn-' + app.shapes()[1].id + '-' + app.shapes()[3].id;
+      doc.getElementById('hit-' + stem + '-line').dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+      click('#toggle-connection-type');
+      check('a decision needs a branch before conversion', app.modal('connection-modal') && arrows().includes(stem + '-line'));
+      click('#cancel-connection');
+      check('cancelling conversion keeps the original link', arrows().includes(stem + '-line') && arrows().length === 4);
+      click('#toggle-connection-type');
+      click('#connection-no');
+      check('an occupied decision branch does not replace the line', app.message().includes('Ні')
+        && arrows().includes(stem + '-line') && arrows().length === 4);
+      app.closeMessage();
+      click('#toggle-connection-type');
+      click('#connection-yes');
+      check('decision line converts to a yes branch', arrows().includes(stem + '-yes') && !arrows().includes(stem + '-line'));
+      const incoming = 'conn-' + app.shapes()[3].id + '-' + app.shapes()[1].id;
+      click('#reverse-connection');
+      check('reversal into a decision drops the automatic yes label', arrows().includes(incoming)
+        && !doc.getElementById('label-' + incoming) && !arrows().includes(stem + '-yes'));
+      click('#reverse-connection');
+      check('reversing out of a decision asks for a branch', app.modal('connection-modal') && arrows().includes(incoming));
+      click('#cancel-connection');
+      check('cancelling reversal preserves direction', arrows().includes(incoming) && arrows().length === 4);
+      click('#reverse-connection');
+      click('#connection-yes');
+      check('reversing back restores the chosen branch', arrows().includes(stem + '-yes') && !arrows().includes(incoming));
+      click('#walk-start');
+      step('next');
+      step('yes');
+      check('walk follows the converted branch', app.shapes()[3].classList.contains('walk-current'));
+      step('exit');
+      app.frame.remove();
+
+      const cycle = await openEditor(390, 844);
+      const d = cycle.doc;
+      cycle.menu('open-templates');
+      d.querySelector('[data-template-id="loop"]').click();
+      await waitUntil(() => cycle.shapes().length === 6);
+      const before = cycle.snapshot();
+      const go = action => d.querySelector('[data-walk="' + action + '"]').click();
+      const active = () => d.querySelector('.walk-current')?.id;
+      d.getElementById('walk-start').click();
+      cycle.key('ArrowRight');
+      go('next');
+      check('decision waits for a choice', active() === 'shape-3' && d.querySelector('[data-walk="next"]').hidden);
+      check('phone shows the path and both choices', d.querySelector('.walk-line')
+        && ['yes', 'no', 'exit'].every(action => {
+          const box = d.querySelector('[data-walk="' + action + '"]').getBoundingClientRect();
+          return box.width > 0 && box.left >= 0 && box.right <= 390 && box.bottom <= d.querySelector('.workspace').getBoundingClientRect().top;
+        }));
+      go('yes');
+      go('next');
+      go('next');
+      check('loop returns to decision one step at a time', active() === 'shape-3'
+        && d.getElementById('walk-count').textContent === 'Крок 6');
+      go('no');
+      check('no exits the loop', active() === 'shape-6' && d.getElementById('walk-hint').textContent.includes('завершено'));
+      go('back');
+      go('back');
+      check('back follows visits, not graph order', active() === 'shape-5');
+      go('restart');
+      cycle.key('Delete');
+      cycle.undo();
+      check('restart clears visits and protects document', active() === 'shape-1'
+        && d.querySelector('[data-walk="back"]').disabled && cycle.snapshot() === before);
+      cycle.key('Escape');
+      check('exit restores editing without changing document', !d.querySelector('.walk-current, .walk-line')
+        && !d.getElementById('flowchart-canvas').inert && cycle.snapshot() === before);
+      cycle.frame.remove();
+    }
+
     async function editing() {
       const app = await openEditor(1366, 768);
       const { doc, byText, key } = app;
       const select = el => { el.click(); el.focus(); };
+
+      const start = doc.querySelector('.diagram-start');
+      const startShown = () => start.getBoundingClientRect().height > 0;
+      check('empty canvas offers a starting point', startShown());
+      start.querySelector('[data-start="open-templates"]').click();
+      check('gallery includes the local umbrella example', !!doc.querySelector('#templates-grid [data-template-id="umbrella"]'));
+      doc.getElementById('close-templates').click();
+      for (const type of ['start-end', 'topic']) {
+        start.querySelector('[data-start="insert-' + type + '"]').click();
+        check('quick start inserts only one ' + type, app.shapes().length === 1
+          && app.shapes()[0].classList.contains(type) && !startShown());
+        app.undo();
+        check('undo restores quick start for ' + type, await waitUntil(startShown, 1500));
+      }
 
       await oneStep(app, 'insert menu starts a map', () => app.menu('insert-topic'), () => app.shapes().length === 1 && app.shapes()[0].classList.contains('topic-root'));
       const root = () => app.shapes()[0];
@@ -295,8 +640,8 @@
       doc.getElementById('save-text').click();
       check('a long caption is shown in full', doc.querySelector('.shape.text .content').textContent.replace(/\s+/g, ' ') === long, doc.querySelector('.shape.text .content').textContent);
 
-      app.menu('validate-diagram');
-      check('validation does not scold neutral shapes', codes().length === 1 && codes()[0].includes('не застосовуються') && doc.getElementById('validation-summary').classList.contains('is-ok'), codes());
+      doc.getElementById('check-structure').click();
+      check('validation does not scold neutral shapes', codes().length === 1 && codes()[0].includes('не застосовуються') && !doc.getElementById('validation-summary').classList.contains('is-ok') && doc.getElementById('validation-summary').textContent.includes('для блок-схем'), codes());
       doc.getElementById('validation-close').click();
       const issues = (shapes, conns) => win.FlowchartCore.validateDiagram({ shapes, connections: conns }).map(issue => issue.code);
       const algorithm = [{ id: 'a', type: 'start-end', textRaw: 'Початок' }, { id: 'n', type: 'rect', textRaw: 'Нотатка' }, { id: 'x', type: 'text', textRaw: 'Підпис' }, { id: 'b', type: 'start-end', textRaw: 'Кінець' }];
@@ -528,6 +873,10 @@
     }
 
     (async () => {
+      await exchangeAndLayout();
+      await complexRoutes();
+      await classification();
+      await connectionAndWalk();
       await editing();
       await layoutChecks();
       await neutralAndFiles();

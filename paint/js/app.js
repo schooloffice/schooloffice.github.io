@@ -181,6 +181,7 @@ window.PaintApp = window.PaintApp || {};
   }
 
   function setTool(toolName) {
+    if (ui.layersMode() || document.body.classList.contains('panel-canvas')) ui.setLayersMode(false);
     // Вихід з інструмента виділення фіксує плаваюче виділення в растрі.
     if (toolName !== 'select' && state.selection) {
       if (canvasApi.flattenSelection()) markDirty();
@@ -771,13 +772,20 @@ window.PaintApp = window.PaintApp || {};
         applyZoomChange();
       }
     });
+    document.getElementById('canvasPanelBtn').addEventListener('click', () => {
+      const collapsed = document.body.classList.contains('panel-collapsed');
+      const show = collapsed || !document.body.classList.contains('panel-canvas');
+      ui.setLayersMode(false);
+      if (collapsed) togglePropertiesPanel();
+      ui.setCanvasMode(show);
+    });
     ui.elements.toolSwitches.forEach((button) => {
       button.addEventListener('click', () => {
         setTool(button.dataset.tool);
       });
     });
 
-    ui.elements.brushGrid.addEventListener('pointerdown', (event) => {
+    ui.elements.brushGrid.addEventListener('click', (event) => {
       const option = event.target.closest('.brush-option[data-brush]');
       if (!option) return;
       event.preventDefault();
@@ -786,7 +794,7 @@ window.PaintApp = window.PaintApp || {};
       ui.closePickers();
     });
 
-    ui.elements.shapeGrid.addEventListener('pointerdown', (event) => {
+    ui.elements.shapeGrid.addEventListener('click', (event) => {
       const option = event.target.closest('.shape-option[data-shape]');
       if (!option) return;
       event.preventDefault();
@@ -795,7 +803,7 @@ window.PaintApp = window.PaintApp || {};
       ui.closePickers();
     });
 
-    ui.elements.stampGrid.addEventListener('pointerdown', (event) => {
+    ui.elements.stampGrid.addEventListener('click', (event) => {
       const option = event.target.closest('.stamp-option[data-stamp]');
       if (!option) return;
       event.preventDefault();

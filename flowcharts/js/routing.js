@@ -306,7 +306,7 @@
       const groups = new Map();
 
       state.connections.forEach(conn => {
-        if (conn.type) return;
+        if (conn.type || conn.routeMode === 'smart' || conn.isCustom) return;
         const fromEl = document.getElementById(conn.from);
         const toEl = document.getElementById(conn.to);
         if (!fromEl || !toEl) return;
@@ -360,7 +360,65 @@
       return out;
     }
 
+    // Спільний план для полотна, експорту й друку. Відновлення історії додає
+    // зв’язки по одному, тому не перераховуємо вже прокладений префікс.
+    let plan;
+    function plannedConnection(conn) {
+      if (!obstacleRouter?.createPlanner || !state.connections.includes(conn)) return null;
+      const shapes = state.shapes.map(s => document.getElementById(s.id)).filter(Boolean);
+      const boxes = shapes.map(el => ({ ...domShapeToBox(el), id: el.id }));
+      const key = JSON.stringify(boxes);
+      const edges = state.connections.filter(c => c.routeMode === 'smart' && !c.isCustom && c.type !== 'branch');
+      if (!plan || plan.key !== key || plan.ids.some((id, i) => id !== edges[i]?.id)) {
+        const blocks = boxes.map(box => {
+          const diamond = box.type === 'decision';
+          const radius = (box.width + box.height) / (2 * Math.SQRT2);
+          const dx = diamond ? radius - box.width / 2 :
+            box.type === 'input-output' ? Math.tan(Math.PI / 9) * box.height / 2 : 0;
+          const dy = diamond ? radius - box.height / 2 : 0;
+          return { left: box.left - dx, top: box.top - dy, width: box.width + 2 * dx, height: box.height + 2 * dy };
+        });
+        plan = {
+          key, ids: [], paths: new Map(), planner: obstacleRouter.createPlanner(blocks),
+          indexes: new Map(boxes.map((s, i) => [s.id, i])), ports: shapes.map(getEdgePoints), blocks
+        };
+      }
+      for (let i = plan.ids.length; i < edges.length; i++) {
+        const edge = edges[i];
+        plan.ids.push(edge.id);
+        const from = plan.indexes.get(edge.from), to = plan.indexes.get(edge.to);
+        if (from === undefined || to === undefined) continue;
+        const source = plan.ports[from], target = plan.ports[to];
+        const down = source.bottom.y <= target.top.y;
+        const near = source.top.x <= target.top.x ? 'right' : 'left';
+        const far = near === 'left' ? 'right' : 'left';
+        const branch = edge.type === 'yes' ? 'left' : edge.type === 'no' ? 'right' : null;
+        const exits = branch ? [branch] : down ? ['bottom', near, far] : [near, far, 'top'];
+        // Бічні вершини ромба залишаємо для виходів «Так» і «Ні».
+        const entries = boxes[to].type === 'decision' ? (down ? ['top'] : ['bottom'])
+          : down ? ['top', far, near] : [far, near, 'bottom'];
+        // Кінець короткого відрізка має виступати за видимий край паралелограма.
+        function lead(port, rect) {
+          const p = { x: port.x, y: port.y };
+          if (port.side === 'left') p.x = rect.left - 12;
+          if (port.side === 'right') p.x = rect.left + rect.width + 12;
+          if (port.side === 'top') p.y = rect.top - 12;
+          if (port.side === 'bottom') p.y = rect.top + rect.height + 12;
+          return p;
+        }
+        const pairs = exits.flatMap(exit => entries.map(entry => ({
+          start: source[exit], end: target[entry],
+          a: lead(source[exit], plan.blocks[from]), b: lead(target[entry], plan.blocks[to])
+        })));
+        const pts = plan.planner.route(from, to, pairs);
+        if (pts) plan.paths.set(edge.id, { d: pointsToPathD(pts), pts });
+      }
+      return plan.paths.get(conn.id);
+    }
+
     function computeSmartConnection(fromEl, toEl, conn) {
+      const planned = plannedConnection(conn);
+      if (planned) return planned;
       if (!obstacleRouter?.routeAroundObstacles) return null;
       const fromData = getShape(fromEl.id);
       const connType = conn?.type || null;

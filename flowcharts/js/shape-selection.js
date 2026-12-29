@@ -102,7 +102,93 @@
       if (updateBar) updateConnectionBar?.();
     }
 
+    // Рамка показує попередній вибір. Змінюємо набір лише на pointerup,
+    // тож Escape і скасований дотик не зачіпають попереднього виділення.
+    function bindMarquee({ canvas, canvasContainer, clientToCanvas, isOnBackground, isPanGesture }) {
+      let active = false;
+      canvasContainer.addEventListener('pointerdown', (event) => {
+        if (active || (state.dragState && state.dragState.pointerId !== event.pointerId)) {
+          event.stopImmediatePropagation();
+          event.preventDefault();
+          return;
+        }
+        if (event.button !== 0 || !isOnBackground(event.target) || isPanGesture(event) ||
+            canvas.inert || state.dragState || state.connDrag || state.activeShape) return;
+        // Не перехоплюємо системні смуги прокручування.
+        if (event.target === canvasContainer &&
+            (event.offsetX >= canvasContainer.clientWidth || event.offsetY >= canvasContainer.clientHeight)) return;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        active = true;
+        canvasContainer.closest('.workspace')?.focus({ preventScroll: true });
+        const id = event.pointerId;
+        try { canvasContainer.setPointerCapture(id); } catch { /* Синтетична подія. */ }
+        const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+        const previous = additive ? getSelectedShapes() : [];
+        const start = clientToCanvas(event.clientX, event.clientY);
+        const controller = new AbortController();
+        const frame = document.createElement('div');
+        frame.className = 'selection-marquee';
+        frame.setAttribute('aria-hidden', 'true');
+        let blocks;
+        let hits = [];
+
+        function preview(e) {
+          if (e.pointerId !== id) return;
+          if (!blocks) {
+            if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 5) return;
+            blocks = Array.from(canvas.querySelectorAll('.shape'), el => ({
+              el, x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2
+            }));
+            canvas.appendChild(frame);
+          }
+          const end = clientToCanvas(e.clientX, e.clientY);
+          const left = Math.min(canvas.offsetWidth, Math.max(0, Math.min(start.x, end.x)));
+          const top = Math.min(canvas.offsetHeight, Math.max(0, Math.min(start.y, end.y)));
+          const right = Math.min(canvas.offsetWidth, Math.max(start.x, end.x));
+          const bottom = Math.min(canvas.offsetHeight, Math.max(start.y, end.y));
+          Object.assign(frame.style, {
+            left: left + 'px', top: top + 'px',
+            width: Math.max(0, right - left) + 'px', height: Math.max(0, bottom - top) + 'px',
+            borderWidth: (1.5 / state.scale) + 'px',
+          });
+          hits = [];
+          for (const { el, x, y } of blocks) {
+            const inside = x >= left && x <= right && y >= top && y <= bottom;
+            el.classList.toggle('marquee-hit', inside);
+            if (inside) hits.push(el);
+          }
+        }
+
+        function finish(e) {
+          if (e.pointerId !== undefined && e.pointerId !== id) return;
+          if (e.type === 'keydown') {
+            e.stopImmediatePropagation();
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+          }
+          const commit = e.type === 'pointerup' && !canvas.inert;
+          if (commit) preview(e);
+          active = false;
+          frame.remove();
+          hits.forEach(el => el.classList.remove('marquee-hit'));
+          controller.abort();
+          if (canvasContainer.hasPointerCapture?.(id)) canvasContainer.releasePointerCapture(id);
+          if (commit) selectShapes([...previous, ...hits].filter(el => el.isConnected));
+        }
+
+        const { signal } = controller;
+        window.addEventListener('pointermove', preview, { capture: true, signal });
+        for (const type of ['pointerup', 'pointercancel', 'keydown']) {
+          window.addEventListener(type, finish, { capture: true, signal });
+        }
+        window.addEventListener('blur', finish, { signal });
+        canvasContainer.addEventListener('lostpointercapture', finish, { signal });
+      }, true);
+    }
+
     return {
+      bindMarquee,
       selectShape,
       toggleShapeSelection,
       selectShapes,

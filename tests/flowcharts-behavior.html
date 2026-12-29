@@ -63,6 +63,7 @@
         'FlowchartsRouting',
         'FlowchartsConnectionsDom',
         'FlowchartsValidation',
+        'FlowchartsMermaid',
         'FlowchartsTemplates',
         'FlowchartsTemplatesData',
         'FlowchartsPaletteDnd',
@@ -600,6 +601,32 @@
 
       // ===== core.validateDiagram (pure logic) =====
       const core = win.FlowchartCore;
+      const mermaid = win.FlowchartsMermaid;
+      const imported = core.parseProject(mermaid.parse([
+        'flowchart TD', 'A([Початок]) --> B{x < n?}', 'B -->|Так| C[/Вивести x/]',
+        'C --> B', 'B -->|Ні| D([Кінець])', 'C ---|група| D'
+      ].join('\n')));
+      addCheck(checks, 'Mermaid imports decisions, loop, input-output and plain line',
+        imported.shapes.length === 4 && imported.shapes[2].type === 'input-output'
+        && imported.connections.map(c => c.type).join() === ',yes,,no,line');
+      imported.shapes[2].textRaw = 'Вивести "x" і ] --> A';
+      imported.connections[1].label = 'перша | гілка';
+      const roundTrip = core.parseProject(mermaid.parse(mermaid.serialize(imported)));
+      addCheck(checks, 'Mermaid labels stay text on round trip',
+        JSON.stringify(imported.shapes) === JSON.stringify(roundTrip.shapes)
+        && JSON.stringify(imported.connections) === JSON.stringify(roundTrip.connections));
+      const groupDiagram = mermaid.parse('graph TB\nA[Група] --- B(Приклад)');
+      addCheck(checks, 'Mermaid classification uses neutral blocks',
+        groupDiagram.shapes.map(s => s.type).join() === 'rect,ellipse');
+      const invalidMermaid = [
+        'flowchart LR\nA', 'flowchart TD\nA[x]\nclick A "https://example.org"',
+        'flowchart TD\nA["<img src=x>"]', 'flowchart TD\nA[текст',
+        'flowchart TD\nA --- B\nB --- A', 'flowchart TD\nA --> A',
+        'flowchart TD\nA[' + 'x'.repeat(201) + ']', 'flowchart TD\n' + ' '.repeat(65536),
+        'flowchart TD\n' + Array.from({ length: 65 }, (_, i) => 'N' + i).join('\n')
+      ];
+      addCheck(checks, 'Mermaid rejects unsupported syntax, unsafe input and oversized diagrams',
+        invalidMermaid.every(text => { try { mermaid.parse(text); return false; } catch { return true; } }));
       addCheck(checks, 'core exposes validateDiagram', typeof core?.validateDiagram === 'function');
       const labelClearancePoint = core?.resolveConnectionLabelOverlap?.(
         { x: 100, y: 100 },
@@ -677,6 +704,10 @@
       addCheck(checks, 'validation close hides panel', validationPanel.hidden === true);
       const okSummary = validationController?.summarize?.([]);
       addCheck(checks, 'validation summarize ok state', okSummary?.ok === true);
+      const skipped = validationController.summarize([{ level: 'info', code: 'neutral-only' }]);
+      addCheck(checks, 'mind maps never report a successful algorithm check', skipped.ok === false);
+      addCheck(checks, 'start actions and structure check have icons',
+        doc.querySelectorAll('.diagram-start button .oi').length === 3 && !!doc.querySelector('#check-structure .oi'));
 
       // ===== templates data + controller =====
       const templatesData = win.FlowchartsTemplatesData?.TEMPLATES;

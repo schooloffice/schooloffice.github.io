@@ -671,6 +671,13 @@
     return Object.fromEntries(statuses.entries());
   }
 
+  function actionIcon(name) {
+    const icon = document.createElement('i');
+    icon.className = 'oi oi-' + name;
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
   function storageStatusLabel(state) {
     if (state === 'saving') return 'Зберігається…';
     if (state === 'error') return 'Не вдалося зберегти — завантажте файл';
@@ -754,6 +761,7 @@
         name.textContent = `Продовжити «${draft.title}»`;
         const time = document.createElement('span');
         time.textContent = `збережено: ${formatSavedAt(draft.savedAt)}`;
+        name.prepend(actionIcon('folder-open'));
         button.append(name, time);
         button.addEventListener('click', () => finish(draft.id));
         list.appendChild(button);
@@ -765,6 +773,7 @@
       create.className = 'office-button';
       create.dataset.draftNew = '';
       create.textContent = 'Новий документ';
+      create.prepend(actionIcon('file-plus'));
       create.addEventListener('click', () => finish(null));
       actions.appendChild(create);
       panel.append(heading, body, list, actions);
@@ -803,6 +812,9 @@
       extra.type = 'button';
       extra.className = 'office-button office-storage-extra';
       extra.textContent = extraText;
+      cancel.prepend(actionIcon('x'));
+      confirm.prepend(actionIcon(danger ? 'trash-2' : 'check'));
+      extra.prepend(actionIcon('file-down'));
       actions.append(...(cancelText ? [cancel] : []), ...(extraText ? [extra] : []), confirm);
       const field = input === null ? null : document.createElement('input');
       if (field) {
@@ -953,6 +965,7 @@
       dismiss.type = 'button';
       dismiss.className = 'office-button';
       dismiss.textContent = 'Зрозуміло';
+      dismiss.prepend(actionIcon('check'));
       dismiss.addEventListener('click', () => hint.remove());
       hint.append(text, dismiss);
       document.body.appendChild(hint);

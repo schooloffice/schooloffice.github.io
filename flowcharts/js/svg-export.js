@@ -219,7 +219,7 @@
     const kind = CONNECTION_COLORS[conn.type] ? conn.type : '';
     const attrs = { d: pathD(conn.points), fill: 'none', stroke: CONNECTION_COLORS[kind] || CONNECTION_COLOR, 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
     // Злиті стрілки мають одне спільне вістря — у головної з них.
-    if (conn.arrow !== false) attrs['marker-end'] = `url(#arrowhead${kind && `-${kind}`})`;
+    if (conn.type !== 'line' && conn.arrow !== false) attrs['marker-end'] = `url(#arrowhead${kind && `-${kind}`})`;
     parent.appendChild(svgEl('path', attrs));
   }
 

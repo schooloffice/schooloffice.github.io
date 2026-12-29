@@ -87,6 +87,165 @@
     return moves;
   }
 
+  // Розклад усього графа. Позиції обчислюємо окремо, щоб завелика схема
+  // або скасована дія не залишили на полотні частково пересунуті блоки.
+  function planLayout(shapes, connections) {
+    const size = 2400;
+    const margin = 40;
+    const available = size - 2 * margin;
+    const nodes = new Map();
+    for (const shape of shapes) {
+      if (!shape.id || nodes.has(shape.id) || shape.type === 'topic' ||
+          ![shape.width, shape.height].every(n => Number.isFinite(n) && n > 0)) return [];
+      const box = visualBox(shape, s => (s.width + s.height) / (2 * Math.SQRT2));
+      nodes.set(shape.id, {
+        shape, w: Math.ceil(box.maxX - box.minX), h: Math.ceil(box.maxY - box.minY),
+        edges: [], incoming: 0, level: 0, neighbors: new Set(), before: new Set()
+      });
+    }
+    if (!nodes.size) return [];
+    for (const edge of connections) {
+      const from = nodes.get(edge.from);
+      const to = nodes.get(edge.to);
+      if (!from || !to || from === to || edge.type === 'branch') continue;
+      from.edges.push({ to, type: edge.type });
+      from.neighbors.add(to);
+      to.neighbors.add(from);
+      if (edge.type === 'line') to.edges.push({ to: from, type: 'line' });
+      else to.incoming++;
+    }
+
+    // У кожній класифікації з лініями без стрілок починаємо з верхнього
+    // блока. Порядок незалежних груп фіксуємо за порядком у документі,
+    // бо після вирівнювання верхні координати залежать від висоти блока.
+    const roots = [];
+    const grouped = new Set();
+    for (const node of nodes.values()) {
+      if (grouped.has(node)) continue;
+      const group = new Set([node]);
+      let top = node;
+      let onlyLines = true;
+      for (const n of group) {
+        grouped.add(n);
+        if (n.shape.top < top.shape.top) top = n;
+        if (n.incoming) onlyLines = false;
+        for (const next of n.neighbors) group.add(next);
+      }
+      if (onlyLines) roots.push(top);
+    }
+    const priority = node => {
+      if (node.shape.type === 'start-end' && /^початок$/i.test(node.shape.textRaw?.trim())) return 0;
+      if (!node.incoming && node.edges.some(e => e.type !== 'line')) return 1;
+      return node.incoming ? 3 : 2;
+    };
+    roots.push(...nodes.values());
+    roots.sort((a, b) => priority(a) - priority(b));
+    const order = type => type === 'yes' ? -1 : type === 'no' ? 1 : 0;
+    const rows = [];
+    const finished = [];
+    function visit(node) {
+      if (node.visited) return;
+      node.visited = true;
+      node.order = sequence++;
+      node.edges.sort((a, b) => order(a.type) - order(b.type));
+      for (const edge of node.edges) visit(edge.to);
+      finished.push(node);
+    }
+    let sequence = 0;
+    roots.forEach(visit);
+    // Найдовший шлях без зворотних ребер ставить спільний вихід
+    // нижче обох гілок, навіть коли одна з них довша.
+    for (const node of finished.reverse()) {
+      node.placed = true;
+      (rows[node.level] ||= []).push(node);
+      for (const { to } of node.edges) {
+        if (!to.placed) to.level = Math.max(to.level, node.level + 1);
+      }
+    }
+
+    const heights = rows.map(row => Math.max(...row.map(node => node.h)));
+    const height = heights.reduce((sum, h) => sum + h, 0);
+    const gap = (total, count) => Math.min(88, Math.floor((available - total) / Math.max(1, count - 1)));
+    const dy = gap(height, rows.length);
+    if (height > available || (rows.length > 1 && dy < 24)) return [];
+    for (const row of rows) {
+      if (row.reduce((sum, n) => sum + n.w, 0) + 24 * (row.length - 1) > available) return [];
+      row.sort((a, b) => a.order - b.order);
+      row.forEach((n, i) => { n.index = i; });
+    }
+    function swap(row, a, b) {
+      row[a.index] = b;
+      row[b.index] = a;
+      [a.index, b.index] = [b.index, a.index];
+    }
+    // Спільний вихід міг бути відвіданий раніше за свою пару.
+    for (const node of nodes.values()) {
+      const yes = node.edges.find(e => e.type === 'yes')?.to;
+      const no = node.edges.find(e => e.type === 'no')?.to;
+      if (!yes || !no || yes.level !== no.level || yes === no) continue;
+      yes.before.add(no);
+      if (yes.index > no.index) swap(rows[yes.level], yes, no);
+    }
+    // Два зв’язки між тими самими рядами перетинаються, якщо порядок
+    // їхніх кінців протилежний. Для сусідніх блоків достатньо порівняти
+    // тільки їхні зв’язки. Спільні кінці та зворотні лінії не дублюємо.
+    function improves(a, b) {
+      if (a.before.has(b)) return false;
+      let gain = 0;
+      for (const u of a.neighbors) {
+        for (const v of b.neighbors) {
+          if (u.level === v.level && u.level !== a.level) gain += Math.sign(u.index - v.index);
+        }
+      }
+      return gain > 0;
+    }
+    for (let pass = 0; pass < 12; pass++) {
+      let changed = false;
+      for (let r = 0; r < rows.length; r++) {
+        const row = rows[pass % 2 ? rows.length - 1 - r : r];
+        for (let i = 1; i < row.length; i++) {
+          const j = pass % 2 ? row.length - i : i;
+          if (improves(row[j - 1], row[j])) {
+            swap(row, row[j - 1], row[j]);
+            changed = true;
+          }
+        }
+      }
+      if (!changed) break;
+    }
+    let widest = 0;
+    let y = margin;
+    for (const [i, row] of rows.entries()) {
+      const width = row.reduce((sum, n) => sum + n.w, 0);
+      const dx = gap(width, row.length);
+      const span = width + dx * (row.length - 1);
+      widest = Math.max(widest, span);
+      let x = -span / 2;
+      for (const node of row) {
+        node.cx = x + node.w / 2;
+        node.cy = y + heights[i] / 2;
+        x += node.w + dx;
+      }
+      y += heights[i] + dy;
+    }
+    // Центруємо групи над їхніми прикладами, не зачіпаючи сусідів.
+    for (const row of rows.reverse()) {
+      row.forEach((node, i) => {
+        const children = node.edges.filter(e => e.to.level === node.level + 1).map(e => e.to.cx);
+        if (children.length < 2) return;
+        const prev = row[i - 1], next = row[i + 1];
+        const min = (prev ? prev.cx + prev.w / 2 + 24 : -widest / 2) + node.w / 2;
+        const max = (next ? next.cx - next.w / 2 - 24 : widest / 2) - node.w / 2;
+        node.cx = Math.max(min, Math.min(max, (Math.min(...children) + Math.max(...children)) / 2));
+      });
+    }
+    return [...nodes.values()].map(({ shape, cx, cy }) => ({
+      id: shape.id,
+      left: Math.round(margin + widest / 2 + cx - shape.width / 2),
+      top: Math.round(cy - shape.height / 2)
+    }));
+  }
+
   function createShapeArrangeController(options) {
     const {
       getSelectedShapes,
@@ -154,6 +313,7 @@
     visualBox,
     minimumCount,
     computeArrangement,
+    planLayout,
     createShapeArrangeController,
   };
 })();

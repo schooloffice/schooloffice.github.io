@@ -292,7 +292,10 @@
             { id: 'e', type: 'subroutine', left: 890, top: 80, width: 170, height: 74, color: '#fce7f3', textRaw: 'Підпрограма' },
             { id: 'f', type: 'connector', left: 1120, top: 90, width: 54, height: 54, color: '#ccfbf1', textRaw: 'A' }
           ],
-          connections: [{ id: 'l1', from: 'a', to: 'b', type: 'yes', points: [{ x: 170, y: 115 }, { x: 230, y: 115 }] }]
+          connections: [
+            { id: 'l1', from: 'a', to: 'b', type: 'yes', points: [{ x: 170, y: 115 }, { x: 230, y: 115 }] },
+            { id: 'l2', from: 'b', to: 'c', type: 'line', points: [{ x: 390, y: 115 }, { x: 450, y: 115 }] }
+          ]
         };
         const api = window.FlowchartsSvgExport;
         const svg = api.createSvg(data);
@@ -303,6 +306,7 @@
         check('wraps labels with text/tspan', !!svg.querySelector('text tspan'));
         check('text is escaped, not parsed as markup', svg.textContent.includes('Безпечна <схема>') && xml.includes('&lt;схема') && xml.includes('x &lt; 10 &amp;') && !svg.querySelector('script'));
         check('connection has a native arrow marker', !!svg.querySelector('marker path') && !!svg.querySelector('g[aria-label="З’єднання"] path[marker-end]'));
+        check('classification line has no marker', !!svg.querySelector('g[aria-label="З’єднання"] path:not([marker-end])'));
       } catch (error) {
         check('test completed without exception', false, error?.stack || error?.message || String(error));
       }

@@ -7,7 +7,7 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 24px; color: #162033; }
     pre { white-space: pre-wrap; padding: 16px; border: 1px solid #d6dce5; border-radius: 8px; background: #f8fafc; }
-    iframe { width: 1px; height: 1px; border: 0; position: absolute; left: -9999px; top: 0; }
+    iframe { width: 1366px; height: 900px; border: 0; position: absolute; left: -9999px; top: 0; }
     .pass { color: #15803d; }
     .fail { color: #dc2626; }
   </style>
@@ -53,6 +53,43 @@
         { id: 'c', type: 'process', left: 300, top: 200, width: 60, height: 50 }
       ];
       const movesById = moves => Object.fromEntries((moves || []).map(move => [move.id, move]));
+      const layoutBlocks = ['start', 'question', 'no', 'yes', 'step', 'end'].map(id => ({
+        id, type: id === 'question' ? 'decision' : id === 'step' ? 'input-output' : 'process',
+        width: 150, height: id === 'question' ? 150 : 70, left: 0, top: 0,
+      }));
+      const edges = [
+        { from: 'start', to: 'question' },
+        { from: 'question', to: 'no', type: 'no' }, { from: 'question', to: 'yes', type: 'yes' },
+        { from: 'yes', to: 'step' }, { from: 'step', to: 'question' },
+        { from: 'no', to: 'end' }, { from: 'step', to: 'end' },
+      ];
+      const beforePlan = JSON.stringify([layoutBlocks, edges]);
+      const planned = movesById(arrange.planLayout(layoutBlocks, edges));
+      const simple = movesById(arrange.planLayout(['A', 'B', 'X', 'Y'].map(id => ({
+        id, type: 'process', width: 130, height: 54, left: 0, top: 0
+      })), [{ from: 'A', to: 'X' }, { from: 'A', to: 'Y' }, { from: 'B', to: 'X' }]));
+      addCheck(checks, 'layout: swaps neighbors to eliminate an avoidable crossing',
+        (simple.A.left - simple.B.left) * (simple.Y.left - simple.X.left) > 0);
+      addCheck(checks, 'layout: handles loops, decision sides and joins below the longer branch',
+        planned.start.top < planned.question.top && planned.question.top < planned.yes.top &&
+        planned.yes.left < planned.question.left && planned.question.left < planned.no.left &&
+        planned.yes.top === planned.no.top && planned.yes.top < planned.step.top && planned.step.top < planned.end.top);
+      const placed = layoutBlocks.map(block => ({ ...block, ...planned[block.id] }));
+      const layoutBounds = placed.map(block => arrange.visualBox(block));
+      addCheck(checks, 'layout: visual bounds fit and do not overlap', layoutBounds.every((a, i) =>
+        a.minX >= 0 && a.minY >= 0 && a.maxX <= 2400 && a.maxY <= 2400 &&
+        layoutBounds.slice(i + 1).every(b => a.maxX < b.minX || b.maxX < a.minX || a.maxY < b.minY || b.maxY < a.minY)));
+      addCheck(checks, 'layout: stable and does not mutate input',
+        beforePlan === JSON.stringify([layoutBlocks, edges]) &&
+        JSON.stringify(planned) === JSON.stringify(movesById(arrange.planLayout(placed, edges))));
+      const grouped = movesById(arrange.planLayout(boxes, [
+        { from: 'b', to: 'a', type: 'line' }, { from: 'a', to: 'c', type: 'line' }
+      ]));
+      addCheck(checks, 'layout: classification lines work in either direction',
+        grouped.a.top < grouped.b.top && grouped.a.top < grouped.c.top && grouped.b.left < grouped.c.left);
+      addCheck(checks, 'layout: oversized blocks and mind maps do not produce a partial result',
+        !arrange.planLayout([...boxes, { ...boxes[0], id: 'wide', width: 2500 }], []).length &&
+        !arrange.planLayout([...boxes, { ...boxes[0], id: 'topic', type: 'topic' }], []).length);
       const alignedLeft = movesById(arrange?.computeArrangement(boxes, 'left'));
       addCheck(checks, 'arrange math: align left moves blocks to the leftmost edge only horizontally',
         !alignedLeft.a && alignedLeft.b?.left === 10 && alignedLeft.b.top === 100 && alignedLeft.c?.left === 10, JSON.stringify(alignedLeft));
@@ -140,7 +177,8 @@
             { id: 'shape-4', type: 'start-end', textRaw: 'Кінець', left: 620, top: 700 }
           ],
           connections: [
-            { id: 'conn-shape-1-shape-2', from: 'shape-1', to: 'shape-2', type: null, routeMode: 'auto', label: null },
+            { id: 'conn-shape-1-shape-2', from: 'shape-1', to: 'shape-2', type: null, routeMode: 'auto', label: null,
+              isCustom: true, waypoints: [{ x: 170, y: 190 }, { x: 410, y: 190 }] },
             { id: 'conn-shape-2-shape-3-yes', from: 'shape-2', to: 'shape-3', type: 'yes', routeMode: 'auto', label: null }
           ]
         };
@@ -153,6 +191,67 @@
           && !!doc.getElementById('conn-shape-1-shape-2') && !!doc.getElementById('conn-shape-2-shape-3-yes'));
         messageModal?.classList.remove('active');
         addCheck(checks, 'arrange: project with four block types opened', opened, `shapes=${doc.querySelectorAll('.shape').length}`);
+
+        const canvas = shape('flowchart-canvas');
+        const gesture = (el, pointerId, start, end, cancel = false, shiftKey = false) => {
+          const rect = canvas.getBoundingClientRect();
+          const scale = rect.width / canvas.offsetWidth;
+          const fire = (type, [x, y]) => el.dispatchEvent(new win.PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerId, shiftKey, pointerType: cancel ? 'touch' : 'mouse',
+            button: 0, buttons: type === 'pointermove' || type === 'pointerdown' ? 1 : 0, isPrimary: true,
+            clientX: rect.left + x * scale, clientY: rect.top + y * scale
+          }));
+          fire('pointerdown', start);
+          fire('pointermove', [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2]);
+          fire('pointermove', end);
+          if (cancel === 'escape') doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          fire(cancel === true ? 'pointercancel' : 'pointerup', end);
+          if (!cancel) el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, detail: 1 }));
+        };
+        const inner = () => shape('conn-shape-1-shape-2')?.getAttribute('d');
+        const outer = () => shape('conn-shape-2-shape-3-yes')?.getAttribute('d');
+        const initial = positions(), oldInner = inner(), oldOuter = outer();
+        const pair = () => selectedIds().join() === 'shape-1,shape-2';
+        gesture(canvas, 60, [580, 475], [40, 40]);
+        addCheck(checks, 'marquee: backwards drag selects just two blocks at current zoom', pair(), selectedIds().join());
+        gesture(canvas, 51, [0, 0], [900, 900], 'escape');
+        addCheck(checks, 'marquee: escape keeps the old group', pair() && !doc.querySelector('.selection-marquee,.marquee-hit'));
+        gesture(canvas, 52, [120, 490], [420, 660], false, true);
+        addCheck(checks, 'marquee: shift extends selection', selectedIds().join() === 'shape-1,shape-2,shape-3');
+        gesture(canvas, 53, [40, 40], [580, 475]);
+        const container = shape('canvas-container');
+        const left = container.scrollLeft;
+        shape('pan-mode').click();
+        gesture(canvas, 54, [500, 400], [430, 400]);
+        addCheck(checks, 'hand pans without changing the group', pair() && container.scrollLeft > left);
+        shape('marquee-mode').click();
+        container.scrollLeft = left;
+        gesture(shape('shape-1'), 55, [150, 100], [230, 140], 'escape');
+        addCheck(checks, 'group: escape keeps all coordinates', pair() && positions() === initial);
+        gesture(shape('shape-1'), 61, [150, 100], [230, 140], true);
+        await wait(80);
+        addCheck(checks, 'group: interrupted drag restores both paths and the selection',
+          pair() && positions() === initial && inner() === oldInner && outer() === oldOuter, positions());
+        gesture(shape('shape-1'), 62, [150, 100], [230, 140]);
+        await wait(80);
+        const moved = positions(), movedInner = inner(), movedOuter = outer();
+        const dx = shape('shape-1').offsetLeft - 100, dy = shape('shape-1').offsetTop - 80;
+        addCheck(checks, 'group: drag and following click keep the pair and translate both equally',
+          pair() && dx > 0 && dy > 0 && shape('shape-2').offsetLeft === 340 + dx &&
+          shape('shape-2').offsetTop === 260 + dy && moved.endsWith('180,520 620,700'), moved);
+        const coordinates = path => path.match(/-?[\d.]+/g).map(Number);
+        const translated = coordinates(movedInner);
+        addCheck(checks, 'group: custom bends move with the pair and external arrow reconnects',
+          movedOuter !== oldOuter && translated.length === coordinates(oldInner).length &&
+          coordinates(oldInner).every((n, i) => Math.abs(translated[i] - n - (i % 2 ? dy : dx)) < 0.01), movedInner);
+        menu('undo');
+        addCheck(checks, 'group: one undo restores all blocks and arrows',
+          await waitUntil(() => positions() === initial && inner() === oldInner && outer() === oldOuter), positions());
+        menu('redo');
+        addCheck(checks, 'group: redo restores the whole move',
+          await waitUntil(() => positions() === moved && inner() === movedInner && outer() === movedOuter), positions());
+        menu('undo');
+        await waitUntil(() => positions() === initial && inner() === oldInner);
 
         shape('shape-1').click();
         shiftClick(shape('shape-2'), 71);

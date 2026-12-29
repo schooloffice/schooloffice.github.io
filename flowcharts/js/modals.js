@@ -3,7 +3,10 @@
 
   function createButton({ text, className, onClick }) {
     const button = document.createElement('button');
-    button.textContent = text;
+    const icon = document.createElement('i');
+    icon.className = 'oi ' + (className.includes('cancel-btn') ? 'oi-x' : 'oi-check');
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon, ' ', text);
     button.className = className;
     button.addEventListener('click', onClick);
     return button;

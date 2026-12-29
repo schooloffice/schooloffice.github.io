@@ -14,6 +14,20 @@ window.ArtVector = window.ArtVector || {};
     collapsedLayers: new Set(),
 
     init() {
+      const grid = document.querySelector('#propShape .chip-grid');
+      for (const [key, preset] of Object.entries(window.OfficeShapes)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'prop-chip';
+        button.dataset.tool = key;
+        button.title = preset.label;
+        const svg = new DOMParser().parseFromString(preset.svg, 'text/html').querySelector('svg');
+        const label = document.createElement('span');
+        label.className = 'chip-label';
+        label.textContent = preset.label;
+        button.append(svg, label);
+        grid.append(button);
+      }
       this.cacheElements();
       this.renderPalette();
       this.bindMenus();
@@ -344,7 +358,7 @@ window.ArtVector = window.ArtVector || {};
       total.className = 'layer-count';
       total.textContent = String(count);
       total.setAttribute('aria-label', `об’єктів: ${count}`);
-      select.append(name, total);
+      select.append(icon('oi oi-layers'), name, total);
 
       const visibility = button('toggle-hidden', 'object-toggle', layer.hidden ? 'Показати шар' : 'Сховати шар');
       visibility.setAttribute('aria-pressed', String(!layer.hidden));
@@ -447,6 +461,7 @@ window.ArtVector = window.ArtVector || {};
     // групи повторює активний підінструмент, щоб вибір було видно і згорнутою панеллю.
     updateToolUI() {
       const activeGroup = constants.getToolGroup(state.currentTool);
+      this.updateIntro();
 
       this.elements.railTools.forEach((button) => {
         const groupName = button.dataset.toolGroup;
@@ -540,8 +555,7 @@ window.ArtVector = window.ArtVector || {};
     updateZoomUI() {
       const value = `${Math.round(state.zoom * 100)}%`;
       this.elements.zoomValueButtons.forEach((button) => {
-        button.textContent = value;
-        button.title = value;
+        button.querySelector("span").textContent = value;
       });
       this.elements.statusZoom.textContent = `Масштаб: ${value}`;
       window.OfficeUI?.syncZoom();
@@ -557,13 +571,44 @@ window.ArtVector = window.ArtVector || {};
       this.elements.statusCoords.textContent = `X: ${Math.round(x)}, Y: ${Math.round(y)}`;
     },
 
+    updateIntro() {
+      const group = constants.getToolGroup(state.currentTool);
+      const mode = group || state.currentTool;
+      const hints = {
+        select: 'Натисніть на об’єкт або обведіть кілька об’єктів рамкою.',
+        shape: 'Виберіть фігуру й протягніть по полотну.',
+        line: 'Протягніть від початку лінії до її кінця.',
+        pen: 'Ведіть олівцем, щоб намалювати лінію.',
+        text: 'Натисніть на місце для напису.'
+      };
+      let title = ({ shape: 'Фігури', line: 'Лінії' })[mode] || constants.TOOLS[mode]?.label;
+      let hint = hints[mode];
+      if (mode === 'select') {
+        const items = window.ArtVector.editor.getSelection();
+        if (items.length === 1) {
+          const [obj] = items;
+          const box = window.ArtVector.geometry.bounds(obj);
+          title = obj.name || constants.OBJECT_LABELS[obj.type];
+          hint = Math.round(box.w) + ' × ' + Math.round(box.h) + ' px. Тягніть за кути, щоб змінити розмір.';
+        } else if (items.length > 1) {
+          title = 'Вибрано об’єктів: ' + items.length;
+          hint = 'Пересуньте їх разом або об’єднайте в групу.';
+        }
+      }
+      utils.$('activeToolLabel').textContent = title;
+      utils.$('activeToolHint').textContent = hint;
+    },
+
     updateSelectionStatus() {
+      this.updateIntro();
       const { editor } = window.ArtVector;
       const selection = editor.getSelection();
       const [selected] = selection;
       // Дії над об'єктом мають сенс лише при виділенні — інакше секція просто
       // витісняє «Підкладку» за нижній край панелі на ноутбуці.
       this.elements.propObject?.classList.toggle('hidden', !selected);
+      utils.$('groupSelection').hidden = selection.filter(obj => editor.isEditable(obj)).length < 2;
+      utils.$('ungroupSelection').hidden = !selection.some(obj => obj.type === 'group' && editor.isEditable(obj));
       let label = '';
       if (selection.length > 1) label = `Об’єктів: ${selection.length}`;
       else if (selected?.type === 'group') label = `${constants.OBJECT_LABELS.group} (${selected.objects.length})`;
@@ -600,7 +645,7 @@ window.ArtVector = window.ArtVector || {};
       this.elements.modalIcon.textContent = icon;
       this.elements.modalTitle.textContent = title;
       this.elements.modalText.textContent = text;
-      this.elements.modalConfirm.textContent = confirmText;
+      this.elements.modalConfirm.replaceChildren(Object.assign(document.createElement('i'), { className: 'oi oi-check', ariaHidden: 'true' }), confirmText);
       this.elements.modalCancel.classList.toggle('hidden', !withCancel);
       const hasInput = inputValue !== null;
       this.elements.modalInputWrap.classList.toggle('hidden', !hasInput);

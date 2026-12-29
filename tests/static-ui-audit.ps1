@@ -404,6 +404,7 @@ function Assert-ServiceWorkerPrecache {
     './office-storage.js',
     './office-shell.js',
     './office-ui.js',
+    './office-shapes.js',
     './offline.js',
     './UI_TOKENS.css',
     './shell-overrides.css',
@@ -1088,6 +1089,7 @@ $flowchartsModuleContracts = @{
   'flowcharts/js/connection-selection.js' = 'window\.FlowchartsConnectionSelection\s*='
   'flowcharts/js/shape-selection.js' = 'window\.FlowchartsShapeSelection\s*='
   'flowcharts/js/shape-arrange.js' = 'window\.FlowchartsShapeArrange\s*='
+  'flowcharts/js/mermaid.js' = 'window\.FlowchartsMermaid\s*='
   'flowcharts/js/shape-deletion.js' = 'window\.FlowchartsShapeDeletion\s*='
   'flowcharts/js/shape-text.js' = 'window\.FlowchartsShapeText\s*='
   'flowcharts/js/shape-interactions.js' = 'window\.FlowchartsShapeInteractions\s*='
@@ -1101,6 +1103,7 @@ $flowchartsModuleContracts = @{
   'flowcharts/js/shape-geometry.js' = 'window\.FlowchartsShapeGeometry\s*='
   'flowcharts/js/shape-placement.js' = 'window\.FlowchartsShapePlacement\s*='
   'flowcharts/js/handles.js' = 'window\.FlowchartsHandles\s*='
+  'flowcharts/js/walkthrough.js' = 'window\.FlowchartsWalkthrough\s*='
   'flowcharts/js/mindmap.js' = 'window\.FlowchartsMindMap\s*='
   'flowcharts/js/routing.js' = 'window\.FlowchartsRouting\s*='
   'flowcharts/js/connections-dom.js' = 'window\.FlowchartsConnectionsDom\s*='

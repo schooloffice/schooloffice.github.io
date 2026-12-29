@@ -152,7 +152,7 @@
           doc.getElementById('railShapeBtn').click();
           const labels = [...doc.querySelectorAll('#propShape .prop-chip .chip-label')];
           await waitUntil(() => labels.length > 0 && labels.every(visible), 2000);
-          expect('vector: shape choices show their names', labels.length === 5 && labels.every(visible)
+          expect('vector: shape choices show their names', labels.length === 5 + Object.keys(win.OfficeShapes).length && labels.every(visible)
             && truncatedLabels(doc, '#propShape .chip-label').length === 0, `${labels.filter(visible).length}/${labels.length}`);
         }
       } finally {

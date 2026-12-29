@@ -56,6 +56,8 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const helpButton = document.getElementById('help-button');
   const selectionStateEl = document.getElementById('selection-state');
   const toolbarEditBtn = document.getElementById('toolbar-edit-button');
+  const toggleTypeBtn = document.getElementById('toggle-connection-type');
+  const reverseBtn = document.getElementById('reverse-connection');
   const toolbarRouteBtn = document.getElementById('toolbar-route-button');
   const toolbarLabelBtn = document.getElementById('toolbar-label-button');
   const toolbarDeleteBtn = document.getElementById('toolbar-delete-button');
@@ -350,9 +352,15 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
       state.pendingConn = { fromEl, toEl };
       openModal(connectionModal);
     },
-    onDirectConnect: ({ fromEl, toEl }) => {
-      saveSnapshot();
-      connectShapes(fromEl, toEl, null);
+    onDirectConnect: ({ fromEl, toEl, type = null }) => addConnection(fromEl, toEl, type),
+    onContinue: (fromEl, nextType, mode) => {
+      if (mode === 'line') return continueFrom(fromEl, nextType, 'line');
+      if (fromEl.classList.contains('decision')) {
+        state.pendingConn = { fromEl, nextType };
+        openModal(connectionModal);
+      } else {
+        continueFrom(fromEl, nextType, null);
+      }
     },
   }) || {};
   const createHandleGroup = handles.createHandleGroup || (() => null);
@@ -398,6 +406,59 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const updateConnection = connectionsDom.updateConnection || (() => {});
   const updateConnectionsForShape = connectionsDom.updateConnectionsForShape || (() => {});
   const connectShapes = connectionsDom.connectShapes || (() => null);
+  function addConnection(fromEl, toEl, type, converting = null) {
+    if (!fromEl?.isConnected || !toEl?.isConnected || fromEl === toEl) return;
+    if (converting && !state.connections.includes(converting)) return;
+    const id = `conn-${fromEl.id}-${toEl.id}${type ? '-' + type : ''}`;
+    const duplicate = state.connections.some(c => c !== converting && (
+      c.id === id || (c.type === type && c.from === fromEl.id && c.to === toEl.id) ||
+      (type === 'line' && c.type === 'line' && c.from === toEl.id && c.to === fromEl.id)
+    ));
+    if (duplicate) {
+      showMessageModal(type === 'line' ? 'Ці блоки вже з’єднані лінією.' : 'Така стрілка вже є.');
+      return;
+    }
+    if (converting && (type === 'yes' || type === 'no') &&
+        state.connections.some(c => c.from === fromEl.id && c.type === type)) {
+      showMessageModal('Ця умова вже має гілку «' + (type === 'yes' ? 'Так' : 'Ні') + '». Виберіть іншу гілку.');
+      return;
+    }
+    saveSnapshot();
+    if (converting) {
+      // Зберігаємо підпис і точки маршруту. Обробник натискання на SVG прив’язаний до id.
+      clearConnectionSelection(false);
+      removeConnectionDom(converting.id);
+      if (converting.from !== fromEl.id) {
+        converting.from = fromEl.id;
+        converting.to = toEl.id;
+        converting.waypoints?.reverse();
+      }
+      converting.id = id;
+      converting.type = type;
+      connectShapes(fromEl, toEl, type, id, true, converting.routeMode);
+      selectConnection(id);
+    } else {
+      connectShapes(fromEl, toEl, type, id);
+    }
+    scheduleRefresh();
+  }
+
+  function changeConnection(reverse = false) {
+    const conn = state.connections.find(c => c.id === state.selectedConnId);
+    if (!conn || conn.type === 'branch' || (reverse && conn.type === 'line')) return;
+    handles.stopLinking();
+    const fromEl = document.getElementById(reverse ? conn.to : conn.from);
+    const toEl = document.getElementById(reverse ? conn.from : conn.to);
+    const makeArrow = reverse || conn.type === 'line';
+    if (makeArrow && fromEl?.classList.contains('decision')) {
+      state.pendingConn = { fromEl, toEl, converting: conn };
+      openModal(connectionModal);
+      return;
+    }
+    addConnection(fromEl, toEl, makeArrow ? null : 'line', conn);
+  }
+  toggleTypeBtn.addEventListener('click', () => changeConnection());
+  reverseBtn.addEventListener('click', () => changeConnection(true));
 
   let clearConnectionSelection = (updateBar = true) => {
     state.selectedConnId = null;
@@ -446,6 +507,8 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     routeModeLabels: ROUTE_MODE_LABELS,
     selectionStateEl,
     routeButton: routeConnBtn,
+    toggleTypeBtn,
+    reverseBtn,
     labelButton: editConnLabelBtn,
     editShapeButton: editShapeBtn,
     deleteButton: toolbarDeleteBtn,
@@ -482,6 +545,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
 
   const shapeInteractions = shapeInteractionsApi.createShapeInteractionsController?.({
     state,
+    isPanGesture: event => panGestureCheck(event),
     onShapePointerDown,
     openTextModal,
     clearConnectionSelection: (...args) => clearConnectionSelection(...args),
@@ -610,7 +674,9 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     }
 
     clearConnectionSelection();
-    selectShape(this);
+    const selected = getSelectedShapes();
+    const asGroup = selected.length > 1 && selected.includes(this);
+    if (!asGroup) selectShape(this);
 
     if (e.detail >= 2) return;
 
@@ -618,7 +684,12 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     const pt = clientToCanvas(e.clientX, e.clientY);
     let moved = false;
     let snapshotTaken = false;
-    const branchDrag = mindMap.isTopic(el.id) ? mindMap.beginDrag(el) : null;
+    const groupDrag = asGroup ? shapeInteractionsApi.beginGroupMove({
+      elements: mindMap.expandBranches(selected),
+      canvas, connections: state.connections, toBox: domShapeToBox,
+      visualBox: shapeArrangeApi.visualBox, snap: snapToGrid, saveSnapshot, scheduleRefresh
+    }) : null;
+    const branchDrag = !asGroup && mindMap.isTopic(el.id) ? mindMap.beginDrag(el) : null;
     if (branchDrag) el.focus({ preventScroll: true }); // клавіші карти чекають фокус на темі
 
     state.dragState = { el, pointerId: e.pointerId, cancel: () => onUp({ type: 'pointercancel', pointerId: e.pointerId }), offsetX: pt.x - el.offsetLeft, offsetY: pt.y - el.offsetTop };
@@ -632,6 +703,10 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
         const delta = Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY);
         if (delta < 3) return;
         moved = true;
+      }
+      if (groupDrag) {
+        groupDrag.move(pt2.x - pt.x, pt2.y - pt.y);
+        return;
       }
       const rawX = Math.max(0, pt2.x - state.dragState.offsetX);
       const rawY = Math.max(0, pt2.y - state.dragState.offsetY);
@@ -652,6 +727,14 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
       scheduleTitleUpdate();
     };
 
+    const cancelDrag = () => state.dragState?.cancel();
+    const onGroupKey = event => {
+      event.stopImmediatePropagation();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cancelDrag();
+      }
+    };
     const onUp = (ev) => {
       if (ev.pointerId !== e.pointerId) return;
       el.style.cursor = 'move';
@@ -659,6 +742,20 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onUp);
+      if (groupDrag) {
+        window.removeEventListener('keydown', onGroupKey, true);
+        window.removeEventListener('blur', cancelDrag);
+        el.removeEventListener('lostpointercapture', onUp);
+        if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        if (moved) {
+          groupDrag.finish(ev.type !== 'pointerup');
+          // Браузер генерує click одразу після pointerup. Він не повинен
+          // перетворити групове виділення на вибір одного блока.
+          const skipClick = click => click.stopImmediatePropagation();
+          el.addEventListener('click', skipClick, { capture: true, once: true });
+          setTimeout(() => el.removeEventListener('click', skipClick, true), 0);
+        }
+      }
       if (branchDrag && moved) branchDrag.finish(ev.type === 'pointercancel');
       scheduleRefresh();
     };
@@ -666,6 +763,11 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', onUp);
+    if (groupDrag) {
+      window.addEventListener('keydown', onGroupKey, true);
+      window.addEventListener('blur', cancelDrag);
+      el.addEventListener('lostpointercapture', onUp);
+    }
     e.preventDefault();
   }
 
@@ -675,6 +777,9 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     canvas,
     canvasContainer,
     svgLayer,
+    panButton: document.getElementById('pan-mode'),
+    selectButton: document.getElementById('marquee-mode'),
+    stopLinking: handles.stopLinking,
     zoomInBtn,
     zoomOutBtn,
     zoomResetBtn,
@@ -690,6 +795,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   const isOnBackground = viewport.isOnBackground || ((target) => target === canvas || target === canvasContainer || target === svgLayer);
   panGestureCheck = viewport.isPanGesture || panGestureCheck;
   viewport.bind?.();
+  shapeSelection.bindMarquee({ canvas, canvasContainer, clientToCanvas, isOnBackground, isPanGesture: panGestureCheck });
 
   // ================= FIT / FOCUS =================
   function fitDiagram() {
@@ -727,6 +833,8 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     connectionYesBtn,
     connectionNoBtn,
     cancelConnBtn,
+    addArrow: addConnection,
+    continueFrom,
     saveSnapshot: (...args) => saveSnapshot(...args),
     createShape,
     getBaseColor,
@@ -738,6 +846,21 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   }) || {};
   updateSnapButton = flowActions.updateSnapButton || updateSnapButton;
   const addShapeAt = flowActions.addShapeAt || (() => null);
+  function continueFrom(fromEl, nextType, branch) {
+    if (!fromEl?.isConnected) return;
+    const { w } = getShapeSizeHint(nextType);
+    const offset = branch === 'yes' ? -190 : branch === 'no' ? 190 : 0;
+    const position = resolveShapePosition(nextType, {
+      defaultLeft: fromEl.offsetLeft + (fromEl.offsetWidth - w) / 2 + offset,
+      defaultTop: fromEl.offsetTop + fromEl.offsetHeight + 96
+    });
+    // addShapeAt зберігає один знімок перед обома змінами.
+    const next = addShapeAt(nextType, position.left, position.top);
+    if (!next) return;
+    connectShapes(fromEl, next, branch);
+    scheduleRefresh();
+    next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   flowActions.bind?.();
 
   // ================= PALETTE DRAG-AND-DROP =================
@@ -919,7 +1042,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
           ...conn,
           color: conn.type === 'branch' ? state.shapes.find(shape => shape.id === conn.to)?.color : null,
           points: getConnectionPath(conn.id, mergeContext),
-          arrow: !(merge?.isMerged && !merge.isPrimary),
+          arrow: conn.type !== 'line' && !(merge?.isMerged && !merge.isPrimary),
           labelPoint: labelText ? { x: Number(labelText.getAttribute('x')), y: Number(labelText.getAttribute('y')) } : null,
         };
       })
@@ -1033,39 +1156,96 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   }) || {};
   validation.bind?.();
   const validateDiagram = validation.runValidation || (() => {});
+  window.FlowchartsWalkthrough.createWalkthrough({
+    state, core, canvas, canvasContainer, showMessageModal, focusShape, stopLinking: handles.stopLinking
+  });
+
+  function layoutPlan() {
+    const boxes = state.shapes.map(shape => {
+      const el = document.getElementById(shape.id);
+      return { ...shape, left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
+    });
+    return shapeArrangeApi.planLayout(boxes, state.connections);
+  }
+
+  function placeBlocks(moves) {
+    for (const c of state.connections) {
+      if (c.type !== 'branch') c.routeMode = 'smart';
+    }
+    for (const { id, left, top } of moves) {
+      const el = document.getElementById(id);
+      el.style.left = left + 'px';
+      el.style.top = top + 'px';
+    }
+    scheduleRefresh();
+  }
+
+  function autoLayout() {
+    flushPendingRestore();
+    if (state.shapes.length < 2) return showMessageModal('Додайте принаймні два блоки.');
+    const topics = state.shapes.filter(s => s.type === 'topic');
+    if (topics.length && topics.length !== state.shapes.length) {
+      return showMessageModal('Упорядковуйте карту знань і блок-схему в окремих документах.');
+    }
+    const moves = topics.length ? [] : layoutPlan();
+    if (!topics.length && !moves.length) return showMessageModal('Блоки не вміщаються на полотні. Розділіть схему на частини.');
+    const manual = state.connections.filter(c => c.isCustom);
+    if (!topics.length && !manual.length && state.connections.every(c => c.routeMode === 'smart') && moves.every(({ id, left, top }) => {
+      const el = document.getElementById(id);
+      return el.offsetLeft === left && el.offsetTop === top;
+    })) return fitDiagram();
+    const apply = () => {
+      saveSnapshot();
+      clearConnectionSelection();
+      for (const c of manual) {
+        c.isCustom = false;
+        c.waypoints = [];
+      }
+      if (topics.length) {
+        if (!mindMap.settle()) return;
+      } else placeBlocks(moves);
+      fitDiagram();
+    };
+    if (manual.length) {
+      showConfirmModal('Під час упорядкування ручні маршрути буде прокладено заново. Продовжити?', apply, 'Впорядкувати');
+    } else apply();
+  }
 
   // ================= TEMPLATES =================
+  function replaceDiagram(data, fromMermaid = false) {
+    const apply = () => {
+      try {
+        const parsed = core.parseProject(data);
+        saveSnapshot();
+        restoreSnapshot(parsed);
+        flushPendingRestore();
+        if (fromMermaid) placeBlocks(layoutPlan());
+        else mindMap.layout();
+        window.OfficeShell?.fileOpened?.();
+        setDirty(true);
+        fitDiagram();
+      } catch (error) {
+        console.error(error);
+        showMessageModal(getImportErrorMessage(error));
+      }
+    };
+    const action = fromMermaid ? 'Побудувати схему' : 'Відкрити шаблон';
+    if (state.shapes.length) showConfirmModal(action + '? Поточну схему буде замінено (Ctrl+Z поверне її).', apply, action);
+    else apply();
+  }
+
+  const openMermaid = UI.bindMermaidDialog(collectProjectData, data => replaceDiagram(data, true));
   const templatesApi = window.FlowchartsTemplates || {};
   const templatesDataApi = window.FlowchartsTemplatesData || {};
   const templates = templatesApi.createTemplatesController?.({
+    openStarter,
     templates: templatesDataApi.TEMPLATES || [],
     gridEl: templatesGrid,
     modal: templatesModal,
     closeButton: closeTemplatesBtn,
     openModal,
     closeModal,
-    loadTemplate: (data) => {
-      const apply = () => {
-        try {
-          // A template is a fresh, unsaved document — not an opened file, so it is
-          // marked dirty (no "saved"/"opened" toast) and snapshotted for undo.
-          const parsed = core?.parseProject ? core.parseProject(data) : data;
-          saveSnapshot();
-          restoreSnapshot(parsed);
-          flushPendingRestore();
-          mindMap.layout();
-          window.OfficeShell?.fileOpened?.();
-          setDirty(true);
-          fitDiagram();
-        } catch (error) {
-          console.error(error);
-          showMessageModal(getImportErrorMessage(error));
-        }
-      };
-      // Шаблон не замінює непорожню схему без вибору користувача (E2).
-      if (state.shapes.length) showConfirmModal('Відкрити шаблон? Поточну схему буде замінено (Ctrl+Z поверне її).', apply, 'Відкрити шаблон');
-      else apply();
-    },
+    loadTemplate: replaceDiagram,
   }) || {};
   templates.bind?.();
   const openTemplates = templates.open || (() => {});
@@ -1094,6 +1274,8 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
     fitDiagram,
     openTemplates,
     exportSvg,
+    autoLayout,
+    openMermaid,
     selectAllShapes,
     arrangeSelected,
     openStarter,
@@ -1105,6 +1287,10 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
   }) || {};
   const toggleHelp = menuActions.toggleHelp || (() => {});
   const menuApi = menuActions.bind?.() || null;
+  document.getElementById('check-structure').addEventListener('click', validateDiagram);
+  document.querySelectorAll('.diagram-start [data-start]').forEach(button => {
+    button.addEventListener('click', () => menuActions.dispatchMenuAction(button.dataset.start));
+  });
   updateSnapButton();
   updateFloatingBarOffset();
   titleController.bindHeaderFocus?.();
@@ -1201,7 +1387,7 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
           top: Number(shape.top) + offset,
         })),
         connections: (data.connections || []).filter((c) => ids[c.from] && ids[c.to] && c.from !== c.to).map((conn) => ({
-          id: `conn-${ids[conn.from]}-${ids[conn.to]}${['yes', 'no', 'branch'].includes(conn.type) ? `-${conn.type}` : ''}`,
+          id: `conn-${ids[conn.from]}-${ids[conn.to]}${conn.type ? `-${conn.type}` : ''}`,
           from: ids[conn.from],
           to: ids[conn.to],
           type: conn.type,
@@ -1348,6 +1534,8 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
       const count = getSelectedShapes().length;
       const visible = {
         'edit-text': context.kind === 'shape' && count === 1,
+        'toggle-connection-type': context.kind === 'connection',
+        'reverse-connection': context.kind === 'connection' && !reverseBtn.hidden,
         'edit-label': context.kind === 'connection',
         route: context.kind === 'connection',
         cut: context.kind === 'shape',
@@ -1362,6 +1550,9 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
       ['topic-child', 'topic-sibling', 'topic-up', 'topic-down'].forEach((action) => { visible[action] = onTopic; });
       menu.querySelectorAll('[data-context-action]').forEach((item) => {
         const action = item.dataset.contextAction;
+        if (action === 'toggle-connection-type' && context.kind === 'connection') {
+          item.firstElementChild.replaceChildren(toggleTypeBtn.firstElementChild.cloneNode(true), ' ' + toggleTypeBtn.textContent.trim());
+        }
         item.hidden = action in visible ? !visible[action] : !(context.kind === 'shape' && count >= 2);
       });
       const pasteItem = menu.querySelector('[data-context-action="paste"]');
@@ -1383,6 +1574,12 @@ window.initFlowchartsEditor = function initFlowchartsEditor() {
           break;
         case 'edit-text':
           if (state.selectedShape) openTextModal(state.selectedShape);
+          break;
+        case 'toggle-connection-type':
+          changeConnection();
+          break;
+        case 'reverse-connection':
+          changeConnection(true);
           break;
         case 'edit-label':
           toolbarLabelBtn?.click();

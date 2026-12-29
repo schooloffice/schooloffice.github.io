@@ -4,7 +4,7 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   function markerForConnection(conn) {
-    if (conn?.type === 'branch') return 'none';
+    if (conn?.type === 'branch' || conn?.type === 'line') return null;
     if (conn?.type === 'yes') return 'url(#arrowhead-yes)';
     if (conn?.type === 'no') return 'url(#arrowhead-no)';
     return 'url(#arrowhead)';
@@ -172,7 +172,9 @@
       path.setAttribute('d', geo.d);
       hit?.setAttribute('d', geo.d);
       if (state.selectedConnId !== connId) {
-        path.setAttribute('marker-end', mergeMeta?.isMerged && !mergeMeta.isPrimary ? 'none' : markerForConnection(conn));
+        const marker = mergeMeta?.isMerged && !mergeMeta.isPrimary ? 'none' : markerForConnection(conn);
+        if (marker) path.setAttribute('marker-end', marker);
+        else path.removeAttribute('marker-end');
       }
 
       const labelText = getConnectionLabelText(conn);
@@ -212,18 +214,17 @@
       if (connType === 'yes') {
         path.setAttribute('stroke', '#4caf50');
         path.setAttribute('stroke-width', '2.8');
-        path.setAttribute('marker-end', 'url(#arrowhead-yes)');
       } else if (connType === 'no') {
         path.setAttribute('stroke', '#f44336');
         path.setAttribute('stroke-width', '2.8');
-        path.setAttribute('marker-end', 'url(#arrowhead-no)');
       } else if (connType === 'branch') {
         path.setAttribute('stroke-width', '3');
       } else {
         path.setAttribute('stroke', '#555');
         path.setAttribute('stroke-width', '2.8');
-        path.setAttribute('marker-end', 'url(#arrowhead)');
       }
+      const marker = markerForConnection({ type: connType });
+      if (marker) path.setAttribute('marker-end', marker);
       path.style.pointerEvents = 'none';
 
       const firstHandleGroup = svgLayer.querySelector('g[data-shape-id]') || svgLayer.lastChild;

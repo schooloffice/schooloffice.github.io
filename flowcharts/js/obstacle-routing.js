@@ -7,7 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const EPS = 0.5;
+  // Сусідні порти можуть відрізнятися рівно на пів пікселя.
+  const EPS = 1e-6;
 
   function uniqueSorted(values) {
     const sorted = values.slice().sort((a, b) => a - b);
@@ -133,8 +134,6 @@
 
     if (xs.length * ys.length > maxNodes) return routeAroundOuterBounds(start, goal, rects);
 
-    const xIndex = new Map(xs.map((value, idx) => [idx, value]));
-    const yIndex = new Map(ys.map((value, idx) => [idx, value]));
     const colOf = (value) => xs.findIndex((candidate) => Math.abs(candidate - value) <= EPS);
     const rowOf = (value) => ys.findIndex((candidate) => Math.abs(candidate - value) <= EPS);
 
@@ -144,7 +143,7 @@
     const goalRow = rowOf(goal.y);
     if (startCol < 0 || startRow < 0 || goalCol < 0 || goalRow < 0) return null;
 
-    const key = (c, r) => `${c},${r}`;
+    const key = (c, r) => r * xs.length + c;
     const startKey = key(startCol, startRow);
     const goalKey = key(goalCol, goalRow);
 
@@ -153,7 +152,7 @@
     const dirTo = new Map(); // 'h' | 'v' direction used to reach the node
     const open = [{ c: startCol, r: startRow, f: 0 }];
 
-    const heuristic = (c, r) => Math.abs(xIndex.get(c) - goal.x) + Math.abs(yIndex.get(r) - goal.y);
+    const heuristic = (c, r) => Math.abs(xs[c] - goal.x) + Math.abs(ys[r] - goal.y);
 
     let found = false;
     while (open.length) {
@@ -163,6 +162,7 @@
       }
       const current = open.splice(bestIdx, 1)[0];
       const curKey = key(current.c, current.r);
+      if (current.f > gScore.get(curKey) + heuristic(current.c, current.r)) continue;
       if (curKey === goalKey) { found = true; break; }
 
       const neighbors = [
@@ -174,17 +174,16 @@
 
       for (const next of neighbors) {
         if (next.c < 0 || next.c >= xs.length || next.r < 0 || next.r >= ys.length) continue;
-        const ax = xIndex.get(current.c);
-        const ay = yIndex.get(current.r);
-        const bx = xIndex.get(next.c);
-        const by = yIndex.get(next.r);
+        const ax = xs[current.c], ay = ys[current.r];
+        const bx = xs[next.c], by = ys[next.r];
+        const nextKey = key(next.c, next.r);
+        const stepLen = Math.abs(bx - ax) + Math.abs(by - ay);
+        if (gScore.get(nextKey) <= gScore.get(curKey) + stepLen) continue;
         if (segmentBlocked(ax, ay, bx, by, rects)) continue;
 
-        const stepLen = Math.abs(bx - ax) + Math.abs(by - ay);
         const prevDir = dirTo.get(curKey);
         const turnCost = prevDir && prevDir !== next.dir ? turnPenalty : 0;
-        const tentative = (gScore.get(curKey) ?? Infinity) + stepLen + turnCost;
-        const nextKey = key(next.c, next.r);
+        const tentative = gScore.get(curKey) + stepLen + turnCost + (options.cost?.(ax, ay, bx, by) || 0);
 
         if (tentative < (gScore.get(nextKey) ?? Infinity)) {
           cameFrom.set(nextKey, curKey);
@@ -199,16 +198,114 @@
 
     const path = [];
     let k = goalKey;
-    while (k) {
-      const [c, r] = k.split(',').map(Number);
-      path.push({ x: xIndex.get(c), y: yIndex.get(r) });
+    while (k !== undefined) {
+      path.push({ x: xs[k % xs.length], y: ys[Math.floor(k / xs.length)] });
       k = cameFrom.get(k);
     }
     path.reverse();
     return simplify(path);
   }
 
+  // Поворот коштує 25 пікселів довжини. Перетин дорожчий, а довгий
+  // спільний відрізок може приховати напрямок двох різних стрілок.
+  function wireCost(ax, ay, bx, by, wires) {
+    const horizontal = ay === by;
+    const axis = horizontal ? ay : ax;
+    const lo = horizontal ? Math.min(ax, bx) : Math.min(ay, by);
+    const hi = horizontal ? Math.max(ax, bx) : Math.max(ay, by);
+    let cost = 0;
+    for (const wire of wires) {
+      if (wire.horizontal === horizontal) {
+        const overlap = Math.min(hi, wire.hi) - Math.max(lo, wire.lo);
+        if (overlap > 0 && Math.abs(wire.axis - axis) < 5) cost += overlap * 3;
+      } else if (wire.axis >= lo && wire.axis <= hi && axis > wire.lo && axis < wire.hi) {
+        cost += wire.axis === lo || wire.axis === hi ? 180 : 360;
+      }
+    }
+    return cost;
+  }
+
+  function createPlanner(blocks) {
+    const margin = 8;
+    const rects = blocks.map(box => inflate(box, margin));
+    const outside = {
+      left: Math.max(4, Math.min(...rects.map(r => r.left)) - 20),
+      right: Math.min(2396, Math.max(...rects.map(r => r.right)) + 20)
+    };
+    const wires = [];
+    const cost = (ax, ay, bx, by) => wireCost(ax, ay, bx, by, wires);
+    function remember(pts) {
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const horizontal = a.y === b.y;
+        const u = horizontal ? a.x : a.y;
+        const v = horizontal ? b.x : b.y;
+        wires.push({ horizontal, axis: horizontal ? a.y : a.x, lo: Math.min(u, v), hi: Math.max(u, v) });
+      }
+    }
+
+    function route(from, to, pairs) {
+      let best = null;
+      let score = Infinity;
+      let conflict = Infinity;
+      function consider(start, end, path) {
+        if (!path) return;
+        const pts = [start, ...path, end];
+        // До спрощення перевіряємо навіть короткі відрізки біля блоків.
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i];
+          if (a.x !== b.x && a.y !== b.y) return;
+          if (i === 1 || i === pts.length - 1) {
+            const own = i === 1 ? from : to;
+            if (rects.some((r, j) => j !== own && segmentHitsRect(a.x, a.y, b.x, b.y, r))) return;
+          } else if (segmentBlocked(a.x, a.y, b.x, b.y, rects)) return;
+        }
+        const clean = simplify(pts);
+        let total = pathLength(clean) + 25 * (clean.length - 2);
+        if (total >= score) return;
+        let penalty = 0;
+        for (let i = 1; i < clean.length; i++) {
+          const a = clean[i - 1], b = clean[i];
+          penalty += cost(a.x, a.y, b.x, b.y);
+        }
+        total += penalty;
+        if (total < score) {
+          score = total;
+          best = clean;
+          conflict = penalty;
+        }
+      }
+
+      // Перевіряємо короткі шляхи й бічні обходи. Для складніших
+      // випадків шукаємо коридор між блоками за допомогою A*.
+      for (const { start, end, a, b } of pairs) {
+        const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+        if (start.side === end.side && outside[start.side] !== undefined) {
+          const sideX = outside[start.side];
+          consider(start, end, [a, { x: sideX, y: a.y }, { x: sideX, y: b.y }, b]);
+        }
+        if (a.x === b.x || a.y === b.y) consider(start, end, [a, b]);
+        else {
+          consider(start, end, [a, { x: a.x, y }, { x: b.x, y }, b]);
+          consider(start, end, [a, { x, y: a.y }, { x, y: b.y }, b]);
+          consider(start, end, [a, { x: a.x, y: b.y }, b]);
+          consider(start, end, [a, { x: b.x, y: a.y }, b]);
+        }
+      }
+      if (!best || conflict >= 180) {
+        for (const { start, end, a, b } of pairs) {
+          consider(start, end, routeAroundObstacles(a, b, blocks, { margin, turnPenalty: 25, cost, maxNodes: 12000 }));
+          if (best) break;
+        }
+      }
+      if (best) remember(best);
+      return best;
+    }
+    return { route };
+  }
+
   return {
+    createPlanner,
     routeAroundObstacles,
     // exposed for testing
     segmentHitsRect,

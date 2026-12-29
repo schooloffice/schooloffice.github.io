@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Малюнки та Вектор · Макет лівої панелі</title>
+<link rel="stylesheet" href="../vendor/lucide/icons.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 "Segoe UI",sans-serif;color:#182538;--accent:#a44605;--tint:#fff2de;display:flex;flex-direction:column;height:100dvh}
+body.vector{--accent:#006961;--tint:#dff7f2}
+header,footer,nav,section,aside,main,.row,button{display:flex;align-items:center;gap:8px}
+header{background:var(--accent);padding:4px 12px;color:white;flex-wrap:wrap}
+header b{margin-right:auto;font-size:16px}
+button{cursor:pointer;justify-content:center;font:inherit;font-weight:500;color:inherit;background:none;border:1px solid transparent;border-radius:6px;min-height:34px;padding:4px 10px}
+button:hover{background:#eef1f6;color:#182538}
+button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:currentColor;font-weight:600}
+header button[aria-pressed=true]{background:white}
+button:focus-visible{outline:3px solid #3062ed;outline-offset:1px}
+nav,footer{padding:7px 14px;gap:20px;overflow:auto;white-space:nowrap;font-size:13px;flex:none}
+nav{border-bottom:1px solid #cdd5de}
+footer{border-top:1px solid #cdd5de;background:#f6f8fa}
+main{flex:1;min-height:0;align-items:stretch;gap:0;position:relative}
+aside,section{flex-direction:column;align-items:stretch;overflow:auto;border-right:1px solid #d6dee8;background:white}
+aside{flex:0 0 72px;padding:6px 4px;gap:2px;scrollbar-width:thin}
+aside button{flex-direction:column;gap:3px;min-height:48px;padding:3px;font-size:12px;flex:none}
+aside i{font-size:16px}
+aside .group{border-top:1px solid #d6dee8;padding-top:5px;margin-top:4px}
+#fold{margin-top:auto}
+section{flex:0 0 232px;padding:12px;gap:16px}
+section[hidden]{display:none}
+h2,p{margin:0}
+h2{font-size:17px}
+p{color:#4e6075}
+.row{justify-content:space-between}
+.options,.palette{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.options button{font-size:13px;border-color:#d6dee8;padding:6px 2px;min-height:40px}
+.options button[aria-pressed=true]{border-color:currentColor}
+.palette{grid-template-columns:repeat(6,1fr)}
+.palette button{min-height:29px;border:2px solid white;box-shadow:0 0 0 1px #d6dee8}
+.palette button[aria-pressed=true]{box-shadow:0 0 0 2px #1d2639}
+input{accent-color:var(--accent);width:100%;margin:8px 0}
+label{display:block;font-weight:600}
+label span{float:right;font-weight:400}
+figure{flex:1;margin:0;min-width:0;display:grid;place-items:center;background:#e7edf3;overflow:hidden}
+svg{width:86%;max-width:880px;max-height:88%;background:white;box-shadow:0 2px 12px #283a5026}
+.vector #ink,body:not(.vector) #handles{display:none}
+@media(max-width:760px){
+section{position:absolute;inset:0 auto 0 72px;width:min(232px,calc(100% - 72px));box-shadow:6px 0 12px #1221340d}
+header b{font-size:14px}header{gap:2px}header button{padding:4px}
+}
+</style>
+<header><b>Офіс ПЛЮС · Макет</b><button id="paint">Малюнки</button><button id="vector">Вектор</button></header>
+<nav aria-label="Зразок меню">Файл　 Редагування　 Перегляд　 Допомога</nav>
+<main>
+  <aside aria-label="Інструменти"></aside>
+  <section aria-label="Параметри"></section>
+  <figure aria-label="Зразок роботи. Полотно статичне">
+    <svg viewBox="0 0 800 540" role="img" aria-label="Вітрильник на воді">
+      <path fill="#d7efff" d="M50 50h700v440H50z"/>
+      <circle cx="593" cy="176" r="68" fill="#ffbf42"/>
+      <path fill="#83d6d3" d="M50 343Q173 319 350 345T750 338V490H50Z"/>
+      <path fill="#328fa8" d="M50 411Q216 373 405 416T750 399V490H50Z"/>
+      <path stroke="#293d61" stroke-width="9" d="M365 346V118"/>
+      <path fill="#ee694b" d="M347 137V306H214Z"/>
+      <path fill="white" d="M383 112V306H509Z"/>
+      <path fill="#253e65" d="M188 327H532L483 383H239Z"/>
+      <path id="ink" fill="none" stroke="white" stroke-linecap="round" stroke-width="9" d="M191 159q22-27 45-1 21-28 43-3M141 416q36-14 64 0t63 0m202 33q32-14 59 0t57 0"/>
+      <g id="handles" fill="white" stroke="#155ae7" stroke-width="2">
+        <path d="M525 108H661V244H525z" fill="none"/>
+        <path d="M519 102h12v12h-12zM655 102h12v12h-12zM519 238h12v12h-12zM655 238h12v12h-12z"/>
+      </g>
+    </svg>
+  </figure>
+</main>
+<footer>Макет панелі. Перемикайте редактори й інструменти. Полотно не редагується.</footer>
+<script>
+const rail = document.querySelector('aside');
+const panel = document.querySelector('section');
+const paint = document.querySelector('#paint');
+const vector = document.querySelector('#vector');
+const colors = ['#212b48','#637085','#c3cbd7','#ffffff','#e25343','#f79c4d','#ffbf42','#8cca70','#11988e','#2478cf','#8558d8','#dd5891'];
+const tools = {
+  'Вибір':['square-dashed-mouse-pointer','Протягніть по зображенню, щоб виділити ділянку.', ['Прямокутник','Довільна']],
+  'Пензлик':['paintbrush','Ведіть по полотну, щоб малювати.', ['Олівець','Перо','Маркер','Аерозоль']],
+  'Гумка':['eraser','Зітріть частину активного шару.'],
+  'Заливка':['paint-bucket','Натисніть усередині замкненої ділянки.'],
+  'Піпетка':['pipette','Виберіть колір на малюнку.'],
+  'Фігури':['shapes','Оберіть фігуру і протягніть на полотні.', ['Прямокутник','Овал','Трикутник','Зірка']],
+  'Текст':['type','Натисніть там, де має починатися текст.', ['Звичайний','Жирний']],
+  'Штампи':['stamp','Виберіть штамп і натисніть на полотні.', ['Сонце','Зірка']],
+  'Олівець':['pencil','Ведіть по полотну, щоб створити лінію.'],
+  'Лінії':['minus','Протягніть від початку до кінця лінії.', ['Лінія','Стрілка']],
+  'Шари':['layers','Оберіть шар для роботи.', ['Вітрильник','Сонце','Море','Небо']],
+  'Полотно':['square','Параметри всього документа.', ['Розмір','Обрізання']]
+};
+let isVector = false;
+function make(tag, parent, text) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function press(button, on) { button.setAttribute('aria-pressed', String(on)); }
+function options(items, palette = false, initial = 0) {
+  const group = make('div', panel);
+  group.className = palette ? 'palette' : 'options';
+  items.forEach((name, i) => {
+    const btn = make('button', group, palette ? '' : name);
+    if (palette) {
+      btn.style.background = name;
+      btn.setAttribute('aria-label', 'Колір ' + name);
+    }
+    press(btn, i === initial);
+    btn.onclick = () => Array.from(group.children).forEach(el => press(el, el === btn));
+  });
+}
+function slider(title,value,unit,max) {
+  const label = make('label',panel,title);
+  const result = make('span',label);
+  const range = make('input',label);
+  range.type = 'range';
+  range.max = max;
+  range.value = value;
+  range.oninput = () => result.textContent = range.value + unit;
+  range.oninput();
+}
+function select(button, name) {
+  for (const el of rail.querySelectorAll('[aria-pressed]')) press(el, el === button);
+  panel.hidden = false;
+  document.getElementById('fold').textContent = 'Згорнути';
+  panel.replaceChildren();
+  const object = isVector && name === 'Вибір';
+  const [,hint,variants] = tools[name];
+  make('h2',panel,object ? 'Овал · Сонце' : name);
+  make('p',panel,object ? 'Тягніть за кути, щоб змінити розмір.' : hint);
+  if (object) make('b',panel,'136 × 136 px');
+  else if (variants) options(variants,false,name === 'Шари' && isVector ? 1 : 0);
+  if (['Шари','Полотно'].includes(name) || (!isVector && name === 'Вибір')) return;
+  if (['Пензлик','Гумка','Олівець','Лінії'].includes(name)) slider('Товщина',8,' px',64);
+  if (name === 'Текст') slider('Розмір',24,' pt',96);
+  if (name !== 'Гумка') {
+    if (object || name === 'Фігури') options(['Заливка','Контур']);
+    else make('b',panel,'Колір');
+    options(colors,true,object ? 6 : 0);
+  }
+  slider('Непрозорість',100,'%',100);
+}
+function switchEditor(vectorMode) {
+  isVector = vectorMode;
+  document.body.classList.toggle('vector',isVector);
+  press(paint,!isVector);
+  press(vector,isVector);
+  rail.replaceChildren();
+  const groups = isVector ? [['Вибір'],['Фігури','Лінії','Олівець','Текст'],['Шари']] :
+    [['Вибір'],['Пензлик','Гумка','Заливка','Піпетка'],['Фігури','Текст','Штампи'],['Полотно','Шари']];
+  for (const group of groups) {
+    group.forEach((name,i) => {
+      const button = make('button',rail);
+      if (!i && rail.children.length > 1) button.className = 'group';
+      make('i',button).className = 'oi oi-' + tools[name][0];
+      make('span',button,name);
+      press(button,false);
+      button.onclick = () => select(button,name);
+    });
+  }
+  const fold = make('button',rail,'Згорнути');
+  fold.id = 'fold';
+  fold.onclick = () => {
+    panel.hidden = !panel.hidden;
+    fold.textContent = panel.hidden ? 'Показати' : 'Згорнути';
+  };
+  rail.children[isVector ? 0 : 1].click();
+
+}
+paint.onclick = () => switchEditor(false);
+vector.onclick = () => switchEditor(true);
+switchEditor(false);
+</script>
+</html>

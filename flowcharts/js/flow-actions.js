@@ -10,6 +10,8 @@
       connectionYesBtn,
       connectionNoBtn,
       cancelConnBtn,
+      addArrow,
+      continueFrom,
       saveSnapshot,
       createShape,
       getBaseColor,
@@ -70,9 +72,11 @@
 
     function finishDecisionConnection(kind) {
       if (!state?.pendingConn) return;
-      const { fromEl, toEl } = state.pendingConn;
+      const { fromEl, toEl, nextType, converting } = state.pendingConn;
       state.pendingConn = null;
       closeModal?.(connectionModal);
+      if (nextType) return continueFrom(fromEl, nextType, kind);
+      if (addArrow) return addArrow(fromEl, toEl, kind, converting);
       saveSnapshot?.();
       connectShapes?.(fromEl, toEl, kind);
       scheduleRefresh?.();

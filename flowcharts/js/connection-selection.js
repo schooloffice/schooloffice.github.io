@@ -17,13 +17,13 @@
     modal.setAttribute('aria-labelledby', 'connection-label-modal-title');
     modal.innerHTML = `
       <div class="modal-content">
-        <h2 id="connection-label-modal-title"><i class="oi oi-tag"></i> Підпис стрілки</h2>
-        <p>Введіть довільний підпис для стрілки або залиште поле порожнім, щоб прибрати власний підпис.</p>
+        <h2 id="connection-label-modal-title"><i class="oi oi-tag"></i> Підпис з’єднання</h2>
+        <p>Введіть довільний підпис для з’єднання або залиште поле порожнім, щоб прибрати власний підпис.</p>
         <input id="connection-label-input" type="text" maxlength="40"
-          aria-label="Підпис стрілки"
+          aria-label="Підпис з’єднання"
           style="width:100%;padding:12px;border:2px solid var(--light-border);border-radius:10px;font-size:16px;font-family:var(--font);font-weight:800;margin-bottom:14px;display:block;">
         <div class="modal-buttons">
-          <button class="modal-btn cancel-btn" id="cancel-connection-label">Скасувати</button>
+          <button class="modal-btn cancel-btn" id="cancel-connection-label"><i class="oi oi-x" aria-hidden="true"></i> Скасувати</button>
           <button class="modal-btn ok-btn" id="save-connection-label"><i class="oi oi-check"></i> Зберегти</button>
         </div>
       </div>
@@ -45,6 +45,8 @@
       routeModeLabels,
       selectionStateEl,
       routeButton,
+      toggleTypeBtn,
+      reverseBtn,
       labelButton,
       editShapeButton,
       deleteButton,
@@ -73,7 +75,8 @@
           path.setAttribute('stroke', path._origStroke || '#555');
           path.setAttribute('stroke-width', '2.8');
           path.removeAttribute('stroke-dasharray');
-          path.setAttribute('marker-end', path._origMarker || 'url(#arrowhead)');
+          if (path._origMarker) path.setAttribute('marker-end', path._origMarker);
+          else path.removeAttribute('marker-end');
         }
       }
       if (state) state.selectedConnId = null;
@@ -98,9 +101,15 @@
         path.setAttribute('stroke', '#e91e63');
         path.setAttribute('stroke-width', '3.5');
         path.setAttribute('stroke-dasharray', '9 4');
-        path.setAttribute('marker-end', 'url(#arrowhead-selected)');
+        if (path._origMarker && path._origMarker !== 'none') path.setAttribute('marker-end', 'url(#arrowhead-selected)');
       }
       updateConnectionBar();
+      if (toggleTypeBtn && !toggleTypeBtn.hidden) {
+        const box = toggleTypeBtn.getBoundingClientRect();
+        if (box.left < 32 || box.right > window.innerWidth - 32) {
+          toggleTypeBtn.scrollIntoView({ block: 'nearest', inline: 'center' });
+        }
+      }
       onSelect?.(connId);
     }
 
@@ -112,10 +121,22 @@
       const hasShapeSelected = selectedShapeCount > 0;
       const hasAnySelection = hasSelectedConn || hasShapeSelected;
 
+      const conn = hasSelectedConn ? state.connections.find(c => c.id === state.selectedConnId) : null;
+      if (reverseBtn) reverseBtn.hidden = !conn || conn.type === 'line' || conn.type === 'branch';
+      if (toggleTypeBtn) {
+        toggleTypeBtn.hidden = !conn || conn.type === 'branch';
+        if (!toggleTypeBtn.hidden) {
+          const arrow = conn.type === 'line';
+          const icon = document.querySelector(arrow ? '#link-blocks i' : '#link-line svg');
+          toggleTypeBtn.firstElementChild.replaceWith(icon.cloneNode(true));
+          setButtonLabel(toggleTypeBtn, arrow ? 'Зробити стрілкою' : 'Зробити лінією');
+          const name = id => state.shapes.find(s => s.id === id)?.textRaw || 'Блок без підпису';
+          toggleTypeBtn.title = arrow ? name(conn.from) + ' → ' + name(conn.to) : 'Прибрати вістря стрілки';
+        }
+      }
       if (selectionStateEl) {
         if (hasSelectedConn) {
-          const conn = state.connections.find((c) => c.id === state.selectedConnId);
-          const label = conn?.type === 'yes' ? 'стрілка Так' : conn?.type === 'no' ? 'стрілка Ні' : 'стрілка';
+          const label = conn?.type === 'line' ? 'лінія' : conn?.type === 'yes' ? 'стрілка Так' : conn?.type === 'no' ? 'стрілка Ні' : 'стрілка';
           selectionStateEl.textContent = `Вибрано: ${label}`;
           selectionStateEl.classList.remove('is-empty');
         } else if (selectedShapeCount > 1) {
@@ -138,7 +159,6 @@
           setButtonLabel(routeButton, 'Маршрут');
         } else {
           routeButton.disabled = false;
-          const conn = state.connections.find((c) => c.id === state.selectedConnId);
           const mode = modes.includes(conn?.routeMode) ? conn.routeMode : 'auto';
           setButtonLabel(routeButton, `Маршрут: ${labels[mode]}`);
         }
@@ -146,7 +166,6 @@
 
       if (labelButton) {
         labelButton.disabled = !hasSelectedConn;
-        const conn = hasSelectedConn ? state.connections.find((c) => c.id === state.selectedConnId) : null;
         setButtonLabel(labelButton, conn?.label ? 'Підпис: змінити' : 'Підпис');
       }
 

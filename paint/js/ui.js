@@ -279,7 +279,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
     renderShapes() {
       this.elements.shapeGrid.innerHTML = Object.entries(constants.SHAPES).map(([key, shape]) => `
         <button type="button" class="shape-option ${state.currentShape === key ? 'active' : ''}" data-shape="${key}" title="${shape.label}">
-          <i class="${shape.icon}"></i>
+          ${shape.svg || `<i class="${shape.icon}" aria-hidden="true"></i>`}
           <span class="option-label">${shape.label}</span>
         </button>`).join('');
     },
@@ -307,6 +307,18 @@ window.ArtMalyunky = window.ArtMalyunky || {};
 
     updateToolUI() {
       const toolInfo = constants.TOOLS[state.currentTool];
+      const hints = {
+        select: 'Обведіть частину малюнка, яку хочете пересунути.',
+        brush: 'Виберіть пензлик і проведіть ним по полотну.',
+        eraser: 'Проведіть по тому, що треба стерти на цьому шарі.',
+        fill: 'Натисніть усередині замкненого контуру.',
+        eyedropper: 'Торкніться кольору на малюнку, щоб узяти його.',
+        shapes: 'Виберіть фігуру й протягніть по полотну.',
+        text: 'Натисніть на місце для напису.',
+        stamps: 'Виберіть штамп і поставте його на малюнок.'
+      };
+      utils.$('activeToolLabel').textContent = toolInfo.label;
+      utils.$('activeToolHint').textContent = hints[state.currentTool];
       this.elements.toolSwitches.forEach((button) => {
         button.classList.toggle('active', button.dataset.tool === state.currentTool);
       });
@@ -412,7 +424,11 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       const grid = this.elements.docPresetGrid;
       if (!grid) return;
       grid.innerHTML = constants.DOC_PRESETS
-        .map((preset, index) => `<button type="button" class="doc-preset-btn" data-preset="${index}">${preset.label}</button>`)
+        .map((preset, index) => {
+          const height = 16 * preset.height / Math.max(preset.width, preset.height);
+          const width = 16 * preset.width / Math.max(preset.width, preset.height);
+          return `<button type="button" class="doc-preset-btn" data-preset="${index}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><rect x="${10-width/2}" y="${10-height/2}" width="${width}" height="${height}" stroke="currentColor" stroke-width="1.5" fill="none"/></svg> ${preset.label}</button>`;
+        })
         .join('');
       grid.querySelectorAll('.doc-preset-btn').forEach((button) => {
         button.addEventListener('click', () => {
@@ -444,7 +460,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         const baseHeight = Number(height ?? state.document.height) || state.document.height;
         const aspect = baseHeight ? baseWidth / baseHeight : 1;
         this.elements.docDialogTitle.textContent = title;
-        this.elements.docDialogConfirm.textContent = confirmText;
+        this.elements.docDialogConfirm.replaceChildren(Object.assign(document.createElement('i'), { className: 'oi oi-check', ariaHidden: 'true' }), confirmText);
         this.elements.docWidthInput.value = String(baseWidth);
         this.elements.docHeightInput.value = String(baseHeight);
         this.elements.scaleOptions?.classList.toggle('hidden', !showScaleOptions);
@@ -517,7 +533,17 @@ window.ArtMalyunky = window.ArtMalyunky || {};
 
     // Панель має два режими: параметри інструмента й «Шари». Список живе в тій самій
     // панелі, тож на вузькому екрані він так само відкривається як drawer.
+    setCanvasMode(active) {
+      document.body.classList.toggle('panel-canvas', active);
+      const button = utils.$('canvasPanelBtn');
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      this.elements.propertiesPanel.setAttribute('aria-label', active ? 'Полотно' : 'Параметри інструмента');
+      this.elements.propertiesPanel.scrollTop = 0;
+    },
+
     setLayersMode(on) {
+      this.setCanvasMode(false);
       const active = !!on;
       document.body.classList.toggle('panel-layers', active);
       if (this.elements.layersPanel) this.elements.layersPanel.hidden = !active;
@@ -578,6 +604,10 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       select.dataset.layerAction = 'select';
       select.dataset.layerId = layer.id;
       select.textContent = layer.name;
+      const layerIcon = document.createElement('i');
+      layerIcon.className = 'oi oi-layers';
+      layerIcon.setAttribute('aria-hidden', 'true');
+      select.prepend(layerIcon);
       select.title = layer.id === activeId ? `${layer.name} — активний шар` : `Малювати в «${layer.name}»`;
       select.setAttribute('aria-pressed', layer.id === activeId ? 'true' : 'false');
 
@@ -661,7 +691,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         this.elements.modalTitle.textContent = title;
         this.elements.modalText.textContent = text;
         this.elements.modalCancel.classList.add('hidden');
-        this.elements.modalConfirm.textContent = 'Гаразд';
+        this.elements.modalConfirm.replaceChildren(Object.assign(document.createElement('i'), { className: 'oi oi-check', ariaHidden: 'true' }), 'Гаразд');
         this.elements.modalOverlay.classList.remove('hidden');
         this.elements.modalOverlay.classList.add('active');
         this.elements.modalOverlay.setAttribute('aria-hidden', 'false');
@@ -681,7 +711,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         this.elements.modalTitle.textContent = title;
         this.elements.modalText.textContent = text;
         this.elements.modalCancel.classList.remove('hidden');
-        this.elements.modalConfirm.textContent = confirmText;
+        this.elements.modalConfirm.replaceChildren(Object.assign(document.createElement('i'), { className: 'oi oi-check', ariaHidden: 'true' }), confirmText);
         this.elements.modalOverlay.classList.remove('hidden');
         this.elements.modalOverlay.classList.add('active');
         this.elements.modalOverlay.setAttribute('aria-hidden', 'false');
@@ -711,7 +741,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         input.setAttribute('aria-label', text || title);
         modalText.after(input);
         modalCancel.classList.remove('hidden');
-        modalConfirm.textContent = confirmText;
+        modalConfirm.replaceChildren(Object.assign(document.createElement('i'), { className: 'oi oi-check', ariaHidden: 'true' }), confirmText);
         modalOverlay.classList.remove('hidden');
         modalOverlay.classList.add('active');
         modalOverlay.setAttribute('aria-hidden', 'false');

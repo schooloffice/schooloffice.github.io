@@ -55,6 +55,8 @@
       fitDiagram,
       openTemplates,
       exportSvg,
+      autoLayout,
+      openMermaid,
       selectAllShapes,
       arrangeSelected,
       openStarter,
@@ -80,6 +82,12 @@
 
     function dispatchMenuAction(action) {
       switch (action) {
+        case 'auto-layout':
+          autoLayout?.();
+          break;
+        case 'mermaid':
+          openMermaid?.();
+          break;
         case 'new-project':
           (runOfficeCommand && runOfficeCommand('new')) || clearButton?.click();
           break;

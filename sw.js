@@ -1,6 +1,6 @@
 // Кінець версії — відбиток усіх файлів прекешу й цього файлу. Після їх зміни запустіть
 // tests/update-cache-version.ps1: без нової версії учні лишилися б на старих файлах.
-const CACHE_VERSION = 'office-plus-v87-1b009c35';
+const CACHE_VERSION = 'office-plus-v87-563bf685';
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_STATUS_CACHE = `${CACHE_VERSION}-offline-status`;
 const OFFLINE_STATUS_URL = new URL('./__offline_status__', self.registration.scope).href;
@@ -38,6 +38,7 @@ const ALL_LOCAL_ASSETS = [
   './flowcharts/js/templates.js',
   './flowcharts/js/templates-data.js',
   './flowcharts/js/validation.js',
+  './flowcharts/js/walkthrough.js',
   './flowcharts/js/shape-geometry.js',
   './flowcharts/js/shape-interactions.js',
   './flowcharts/js/shape-factory.js',
@@ -45,6 +46,7 @@ const ALL_LOCAL_ASSETS = [
   './flowcharts/js/shape-placement.js',
   './flowcharts/js/shape-selection.js',
   './flowcharts/js/shape-arrange.js',
+  './flowcharts/js/mermaid.js',
   './flowcharts/js/shape-text.js',
   './flowcharts/js/status.js',
   './flowcharts/style.css',
@@ -56,6 +58,7 @@ const ALL_LOCAL_ASSETS = [
   './office-storage.js',
   './office-shell.js',
   './office-ui.js',
+  './office-shapes.js',
   './offline.js',
   './previews/flowcharts.webp',
   './previews/itnauka-dark.webp',

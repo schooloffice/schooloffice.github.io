@@ -104,7 +104,7 @@ window.ArtMalyunky.constants = {
     stamps: { label: 'Штампи', icon: 'oi-stamp', cursor: 'copy' }
   },
   SHAPES: {
-    line: { label: 'Лінія', icon: 'oi-minus' },
+    line: { label: 'Лінія', icon: 'oi oi-minus' },
     rect: { label: 'Прямокутник', icon: 'oi oi-square' },
     'rect-filled': { label: 'Прямокутник із заливкою', icon: 'oi oi-square-filled' },
     circle: { label: 'Коло', icon: 'oi oi-circle' },
@@ -112,7 +112,8 @@ window.ArtMalyunky.constants = {
     triangle: { label: 'Трикутник', icon: 'oi oi-triangle' },
     star: { label: 'Зірка', icon: 'oi oi-star' },
     heart: { label: 'Серце', icon: 'oi oi-heart-filled' },
-    arrow: { label: 'Стрілка', icon: 'oi oi-arrow-up' }
+    arrow: { label: 'Стрілка', icon: 'oi oi-arrow-up' },
+    ...window.OfficeShapes
   },
   GUIDE_LABELS: {
     none: 'Немає',

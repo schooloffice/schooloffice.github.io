@@ -75,6 +75,22 @@
       ]),
     },
     {
+      id: 'classification',
+      title: 'Класифікація',
+      description: 'Пристрої введення й виведення. З’єднайте групи та приклади лініями без стрілок.',
+      build: () => project('Пристрої комп’ютера', [
+        { id: 'shape-1', type: 'rect', text: 'Пристрої', x: 420, y: 80, color: '#5631a6' },
+        { id: 'shape-2', type: 'rect', text: 'Введення', x: 220, y: 260, color: '#165bb1' },
+        { id: 'shape-3', type: 'rect', text: 'Виведення', x: 620, y: 260, color: '#077568' },
+        { id: 'shape-4', type: 'ellipse', text: 'Клавіатура', x: 120, y: 440, color: '#165bb1' },
+        { id: 'shape-5', type: 'ellipse', text: 'Миша', x: 320, y: 440, color: '#165bb1' },
+        { id: 'shape-6', type: 'ellipse', text: 'Монітор', x: 520, y: 440, color: '#077568' },
+        { id: 'shape-7', type: 'ellipse', text: 'Принтер', x: 720, y: 440, color: '#077568' },
+      ], [[1, 2], [1, 3], [2, 4], [2, 5], [3, 6], [3, 7]].map(([from, to]) => ({
+        from: 'shape-' + from, to: 'shape-' + to, type: 'line'
+      }))),
+    },
+    {
       id: 'blank',
       title: 'Порожня схема',
       description: 'Лише «Початок» і «Кінець» — каркас для власного алгоритму.',

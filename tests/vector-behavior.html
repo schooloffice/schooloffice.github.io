@@ -243,7 +243,7 @@
       };
       const layoutOk = layout.railOnLeft && layout.noTopToolbar && layout.noFloatingPickers
         && layout.railIsToolbar
-        && railTools.join(',') === 'Вибір,Олівець,Лінія,Фігури,Текст';
+        && railTools.join(',') === 'Вибір,Олівець,Лінії,Фігури,Текст';
 
       // --- Регресія: boot має відбутися РІВНО один раз ---
       // Раніше `bootEditor(...) ?? fallback` ініціалізував редактор двічі, тож
@@ -349,6 +349,20 @@
       const rectDrawn = dragTool('rect', { x: 103, y: 107 }, { x: 263, y: 267 });
       const shapeSnapsToGrid = rectDrawn?.type === 'rect'
         && [rectDrawn.x, rectDrawn.y, rectDrawn.w, rectDrawn.h].every(onGrid);
+      const presets = Object.keys(win.OfficeShapes);
+      const newShapesWork = presets.length >= 12 && presets.every(tool => {
+        const chip = doc.querySelector('#propShape [data-tool="' + tool + '"]');
+        if (!chip?.querySelector('svg polygon') || !chip.textContent.trim()) return false;
+        chip.click();
+        if (state.currentTool !== tool) return false;
+        const obj = dragTool(tool, { x: 100, y: 100 }, { x: 240, y: 260 });
+        if (obj?.type !== 'polygon' || obj.points.length < 3) return false;
+        const restored = projectIo.normalizeProject(editor.buildProjectPayload()).objects[0];
+        return restored?.type === 'polygon' && restored.points.length === obj.points.length
+          && editor.plainShapeNode(restored).localName === 'polygon';
+      });
+      state.currentTool = 'rect';
+      win.ArtVector.ui.updateToolUI();
 
       state.objects = [];
       state.selectedObjectId = null;
@@ -574,6 +588,7 @@
         check('editor boots once (one click = one action)', oneClickOneStep),
         check('rail group activates its default tool', groupPicksDefault),
         check('panel chip picks the concrete tool', chipPicksTool),
+        check('shape gallery draws and reopens editable SVG polygons', newShapesWork),
         check('rail group remembers the last sub-tool', groupRemembersTool),
         check('shape section shows only for shapes', shapeSectionShown),
         check('line section shows only for lines', lineSectionShown),

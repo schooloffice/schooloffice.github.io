@@ -224,9 +224,10 @@ body.panel-collapsed .properties-panel {
 :root[data-office-tools="large"] .stamp-option { min-height: 52px; font-size: 1.45rem; }
 @media (min-width: 761px) {
   :root[data-office-tools="large"] { --rail-w: 112px; }
-  :root[data-office-tools="large"] .tool-rail { padding: 8px; }
-  :root[data-office-tools="large"] .rail-btn { min-height: 56px; padding: 6px 4px; }
-  :root[data-office-tools="large"] .rail-tool { min-height: 60px; }
+  :root[data-office-tools="large"] .tool-rail { padding: 5px 8px; gap: 2px; }
+  :root[data-office-tools="large"] .rail-group { gap: 2px; }
+  :root[data-office-tools="large"] .rail-panel-toggle { padding-top: 4px; }
+  :root[data-office-tools="large"] .rail-btn { min-height: 56px; padding: 2px 4px; gap: 2px; }
 }
 @media (max-width: 760px) {
   :root[data-office-tools="large"] { --rail-h-mobile: 88px; }
@@ -1095,4 +1096,15 @@ button:focus-visible,
 
 @media (max-width: 480px) {
   .app-logo { display: none; }
+}
+
+body:not(.panel-canvas) .prop-document,
+body.panel-canvas .panel-tool-area,
+body.panel-canvas .prop-colors { display: none; }
+body.panel-canvas .panel-common { margin-top: 0; border: none; padding: 0; }
+.doc-preset-btn svg { vertical-align: middle; }
+.shape-grid .shape-option { height: auto; min-height: 58px; }
+body.panel-canvas .prop-document .prop-title:first-child {
+  font-size: 16px;
+  text-transform: none;
 }

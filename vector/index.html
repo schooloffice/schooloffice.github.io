@@ -27,8 +27,8 @@
         <textarea id="modalInput" class="modal-input" rows="5"></textarea>
       </div>
       <div class="modal-actions">
-        <button id="modalCancel" class="modal-btn secondary hidden">Скасувати</button>
-        <button id="modalConfirm" class="modal-btn primary">Гаразд</button>
+        <button id="modalCancel" class="modal-btn secondary hidden"><i class="oi oi-x" aria-hidden="true"></i> Скасувати</button>
+        <button id="modalConfirm" class="modal-btn primary"><i class="oi oi-check" aria-hidden="true"></i>Гаразд</button>
       </div>
     </div>
   </div>
@@ -59,7 +59,7 @@
 
   <nav class="menubar office-menubar" aria-label="Головне меню">
     <div class="menu-item-wrap">
-      <button class="menu-title" data-menu="file" aria-haspopup="true" aria-expanded="false">Файл</button>
+      <button class="menu-title" data-menu="file" aria-haspopup="true" aria-expanded="false"><i class="oi oi-file" aria-hidden="true"></i> Файл</button>
       <div class="menu-dropdown" data-menu="file" role="menu">
         <button class="menu-item" data-action="new-project"><span><i class="oi oi-file-plus"></i>
             Новий проєкт</span><span class="shortcut">Ctrl+N</span></button>
@@ -87,7 +87,7 @@
     </div>
 
     <div class="menu-item-wrap">
-      <button class="menu-title" data-menu="edit" aria-haspopup="true" aria-expanded="false">Редагування</button>
+      <button class="menu-title" data-menu="edit" aria-haspopup="true" aria-expanded="false"><i class="oi oi-pencil" aria-hidden="true"></i> Редагування</button>
       <div class="menu-dropdown" data-menu="edit" role="menu">
         <button class="menu-item" data-action="undo"><span><i class="oi oi-undo-2"></i>
             Скасувати</span><span class="shortcut">Ctrl+Z</span></button>
@@ -110,7 +110,7 @@
     </div>
 
     <div class="menu-item-wrap">
-      <button class="menu-title" data-menu="insert" aria-haspopup="true" aria-expanded="false">Вставка</button>
+      <button class="menu-title" data-menu="insert" aria-haspopup="true" aria-expanded="false"><i class="oi oi-square-plus" aria-hidden="true"></i> Вставка</button>
       <div class="menu-dropdown" data-menu="insert" role="menu">
         <button class="menu-item" data-action="set-tool-text"><span><i class="oi oi-type"></i> Текст</span></button>
         <button class="menu-item" data-action="set-tool-rect"><span><i class="oi oi-square"></i> Прямокутник</span></button>
@@ -123,7 +123,7 @@
     </div>
 
     <div class="menu-item-wrap">
-      <button class="menu-title" data-menu="format" aria-haspopup="true" aria-expanded="false">Формат</button>
+      <button class="menu-title" data-menu="format" aria-haspopup="true" aria-expanded="false"><i class="oi oi-palette" aria-hidden="true"></i> Формат</button>
       <div class="menu-dropdown" data-menu="format" role="menu">
         <button class="menu-item" data-action="bring-front"><span><i class="oi oi-bring-to-front"></i> На передній план</span></button>
         <button class="menu-item" data-action="send-back"><span><i class="oi oi-send-to-back"></i> На задній план</span></button>
@@ -147,7 +147,7 @@
     </div>
 
     <div class="menu-item-wrap">
-      <button class="menu-title" data-menu="view" aria-haspopup="true" aria-expanded="false">Перегляд</button>
+      <button class="menu-title" data-menu="view" aria-haspopup="true" aria-expanded="false"><i class="oi oi-eye" aria-hidden="true"></i> Перегляд</button>
       <div class="menu-dropdown" data-menu="view" role="menu">
         <button class="menu-item" data-action="guide-none"><span><i class="oi oi-square"></i> Підкладка:
             немає</span></button>
@@ -178,7 +178,7 @@
     </div>
 
     <div class="menu-item-wrap">
-      <button class="menu-title" data-menu="help" aria-haspopup="true" aria-expanded="false">Допомога</button>
+      <button class="menu-title" data-menu="help" aria-haspopup="true" aria-expanded="false"><i class="oi oi-circle-question-mark" aria-hidden="true"></i> Допомога</button>
       <div class="menu-dropdown" data-menu="help" role="menu">
         <button class="menu-item" data-action="show-help"><span><i class="oi oi-circle-question-mark"></i>
             Довідка та поради</span></button>
@@ -205,7 +205,7 @@
       <div class="rail-group rail-tools">
         <button class="rail-btn rail-tool active" type="button" data-tool="select" title="Вибір (V)"><i class="oi oi-mouse-pointer-2"></i><span>Вибір</span></button>
         <button class="rail-btn rail-tool" type="button" data-tool="pen" title="Олівець (P)"><i class="oi oi-pencil"></i><span>Олівець</span></button>
-        <button id="railLineBtn" class="rail-btn rail-tool" type="button" data-tool-group="line" title="Лінія та стрілка (L)"><i id="railLineIcon" class="oi oi-minus"></i><span>Лінія</span></button>
+        <button id="railLineBtn" class="rail-btn rail-tool" type="button" data-tool-group="line" title="Лінія та стрілка (L)"><i id="railLineIcon" class="oi oi-minus"></i><span>Лінії</span></button>
         <button id="railShapeBtn" class="rail-btn rail-tool" type="button" data-tool-group="shape" title="Фігури (R)"><i id="railShapeIcon" class="oi oi-square"></i><span>Фігури</span></button>
         <button class="rail-btn rail-tool" type="button" data-tool="text" title="Текст (T)"><i class="oi oi-type"></i><span>Текст</span></button>
       </div>
@@ -220,9 +220,7 @@
       <!-- Верхня зона змінюється разом з інструментом, нижня (кольори, контур,
            прозорість, підкладка) однакова завжди і притиснута до низу панелі. -->
       <div class="panel-tool-area">
-      <!-- Іконки геометричних примітивів самі є підписом; назву активного вибору
-           показує заголовок секції, тож підпис лишається видимим завжди. Назва в .chip-label
-           видима лише в режимі «Великі інструменти з підписами». -->
+        <div class="tool-intro"><strong id="activeToolLabel"></strong><p id="activeToolHint"></p></div>
       <div id="propLine" class="prop-section" data-tool-section="line">
         <div class="prop-title">Лінія <span id="lineToolName" class="prop-title-value">Лінія</span></div>
         <div class="chip-grid chip-grid-icons">
@@ -250,6 +248,8 @@
       <div id="propObject" class="prop-section prop-object">
         <div class="prop-title">Об'єкт <span id="selectionState" class="prop-title-value"></span></div>
         <div class="panel-actions-grid">
+          <button id="groupSelection" class="panel-action" type="button" data-action="group-objects" hidden><i class="oi oi-group" aria-hidden="true"></i>Згрупувати</button>
+          <button id="ungroupSelection" class="panel-action" type="button" data-action="ungroup-objects" hidden><i class="oi oi-ungroup" aria-hidden="true"></i>Розгрупувати</button>
           <button class="panel-action" type="button" data-action="bring-front" title="На передній план"><i class="oi oi-bring-to-front"></i><span>Вперед</span></button>
           <button class="panel-action" type="button" data-action="send-back" title="На задній план"><i class="oi oi-send-to-back"></i><span>Назад</span></button>
           <button class="panel-action" type="button" data-action="duplicate" title="Дублювати (Ctrl+D)"><i class="oi oi-copy"></i><span>Дублювати</span></button>
@@ -265,11 +265,11 @@
           <div class="prop-title">Кольори</div>
           <div class="color-targets">
             <button id="strokeTargetBtn" class="color-target active" type="button" title="Колір контуру">
-              <span id="strokePreview" class="color-chip stroke-chip"></span>
+              <i class="oi oi-square" aria-hidden="true"></i><span id="strokePreview" class="color-chip stroke-chip"></span>
               <span class="color-target-label">Контур</span>
             </button>
             <button id="fillTargetBtn" class="color-target" type="button" title="Колір заливки">
-              <span id="fillPreview" class="color-chip fill-chip"></span>
+              <i class="oi oi-paint-bucket" aria-hidden="true"></i><span id="fillPreview" class="color-chip fill-chip"></span>
               <span class="color-target-label">Заливка</span>
             </button>
           </div>
@@ -360,10 +360,10 @@
     <span id="statusZoom" class="status-hidden-metric" data-office-status-slot="zoom">Масштаб: 100%</span>
     <span id="statusCanvas" data-office-status-slot="canvas">Полотно: 1200 × 700</span>
     <span class="status-zoom office-zoom" role="group" aria-label="Масштаб">
-      <button class="zoom-btn" type="button" data-action="zoom-out" title="Зменшити масштаб (Ctrl+-)">−</button>
+      <button class="zoom-btn" type="button" data-action="zoom-out" title="Зменшити масштаб (Ctrl+-)"><i class="oi oi-zoom-out" aria-hidden="true"></i></button>
       <input type="range" data-office-zoom min="25" max="200" step="5" value="100" aria-label="Масштаб" title="Масштаб">
-      <button class="zoom-btn" type="button" data-action="zoom-in" title="Збільшити масштаб (Ctrl++)">+</button>
-      <button id="zoomValueBtn" class="zoom-btn office-zoom-value zoom-value" type="button" data-action="zoom-reset" title="Масштаб 100% (Ctrl+0)">100%</button>
+      <button class="zoom-btn" type="button" data-action="zoom-in" title="Збільшити масштаб (Ctrl++)"><i class="oi oi-zoom-in" aria-hidden="true"></i></button>
+      <button id="zoomValueBtn" class="zoom-btn office-zoom-value zoom-value" type="button" data-action="zoom-reset" title="Масштаб 100% (Ctrl+0)"><i class="oi oi-search" aria-hidden="true"></i><span>100%</span></button>
       <button class="zoom-btn" type="button" data-action="fit-canvas" title="Вмістити у вікно"><i class="oi oi-maximize"></i></button>
     </span>
   </footer>
@@ -387,6 +387,7 @@
     <button class="menu-item" data-context-action="edit-text"><span><i class="oi oi-type" aria-hidden="true"></i> Змінити текст</span></button>
   </div>
 
+  <script src="../office-shapes.js"></script>
   <script src="js/constants.js"></script>
   <script src="js/state.js"></script>
   <script src="js/utils.js"></script>

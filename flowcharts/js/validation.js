@@ -30,10 +30,10 @@
       const errors = issues.filter((issue) => issue.level === 'error').length;
       const warnings = issues.filter((issue) => issue.level === 'warning').length;
       if (issues.length === 0) {
-        return { ok: true, text: 'Схему перевірено — проблем не знайдено. 🎉' };
+        return { ok: true, text: 'У структурі блок-схеми помилок не знайдено. Перевірте зміст кожного кроку.' };
       }
       if (issues.every((issue) => issue.code === 'neutral-only')) {
-        return { ok: true, text: 'Помилок немає.' };
+        return { ok: false, text: 'Ця перевірка призначена для блок-схем алгоритмів.' };
       }
       const parts = [];
       if (errors) parts.push(`${errors} ${pluralize(errors, 'помилка', 'помилки', 'помилок')}`);

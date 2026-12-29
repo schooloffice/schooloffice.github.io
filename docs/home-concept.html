@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Офіс ПЛЮС · Макет головної</title>
+<link rel="stylesheet" href="../vendor/lucide/icons.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6fc;color:#142340;font:16px/1.4 "Segoe UI",sans-serif}
+main,header{width:min(1120px,92%);margin:auto}
+header,footer,a,summary{display:flex;align-items:center;gap:14px}
+header{padding:18px 0;border-bottom:1px solid #c7d2e2;font-size:21px}
+strong{color:#2456cc}
+small{margin-left:auto;font-size:14px;color:#495b74}
+h1{font-size:clamp(26px,3vw,40px);letter-spacing:-.035em;margin:26px 0 18px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+a{position:relative;flex-wrap:wrap;align-content:start;padding:22px;border:1px solid #d6dfed;
+ border-radius:20px;background:linear-gradient(145deg,white 35%,color-mix(in srgb,var(--c) 9%,white));
+ color:inherit;text-decoration:none;box-shadow:0 3px 5px #14234006}
+a:hover,a:focus-visible{outline:3px solid var(--c);outline-offset:1px}
+em{display:grid;place-items:center;background:var(--c);color:white;width:52px;height:52px;border-radius:15px;font-size:28px}
+b{font-size:25px;letter-spacing:-.02em}
+span{width:100%;font-size:18px;min-height:2.8em;color:#354963}
+a:after{content:'↗';margin-left:auto;color:var(--c);font-size:24px;position:absolute;top:26px;right:22px}
+footer{flex-wrap:wrap;margin:22px 0;color:#354963}
+details{margin-left:auto}
+summary{color:#204eac;cursor:pointer;text-decoration:underline;min-height:44px}
+details[open]{width:100%}
+@media(max-width:920px){nav{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){
+ header{font-size:18px;padding:12px 0}small{font-size:12px}
+ h1{margin:14px 0}nav{grid-template-columns:1fr;gap:8px}
+ a{display:grid;grid-template-columns:44px 1fr;gap:1px 12px;padding:10px 12px;border-radius:14px}
+ em{grid-row:span 2;width:44px;height:44px;font-size:23px;border-radius:12px}
+ b{font-size:19px}span{min-height:0;font-size:14px}a:after{top:6px;right:14px;font-size:18px}
+ footer{margin:14px 0;font-size:14px;gap:4px}details{margin:0}
+}
+</style>
+<header><div>Офіс <strong>ПЛЮС</strong></div><small>Макет · Для школи</small></header>
+<main>
+<h1>Що хочете створити?</h1>
+<nav aria-label="Виберіть редактор">
+  <a href="../text/index.html" style="--c:#2456cc"><em><i aria-hidden="true" class="oi oi-file-text"></i></em><b>Текст</b><span>Написати звіт або реферат</span></a>
+  <a href="../tables/index.html" style="--c:#137443"><em><i aria-hidden="true" class="oi oi-table"></i></em><b>Таблиці</b><span>Обчислити витрати й побудувати діаграму</span></a>
+  <a href="../slides/index.html" style="--c:#bc3036"><em><i aria-hidden="true" class="oi oi-presentation"></i></em><b>Слайди</b><span>Підготувати презентацію</span></a>
+  <a href="../flowcharts/index.html" style="--c:#703ac6"><em><i aria-hidden="true" class="oi oi-workflow"></i></em><b>Схеми</b><span>Скласти алгоритм або карту знань</span></a>
+  <a href="../paint/index.html" style="--c:#a34b06"><em><i aria-hidden="true" class="oi oi-palette"></i></em><b>Малюнки</b><span>Малювати пензлем або змінити фото</span></a>
+  <a href="../vector/index.html" style="--c:#08746c"><em><i aria-hidden="true" class="oi oi-pen-tool"></i></em><b>Вектор</b><span>Створити емблему з фігур</span></a>
+</nav>
+<footer>
+  <div>Маєте файл? Виберіть редактор і натисніть <b style="font-size:inherit">Файл → Відкрити</b>.</div>
+  <details><summary>Як зберегти роботу?</summary>
+  У редакторі виберіть «Файл» → «Зберегти» і перевірте, де лежить файл. Чернетка залишається в цьому браузері. На спільному комп’ютері після збереження файлу очистьте чернетки на головній сторінці.</details>
+</footer>
+</main>
+</html>

@@ -37,13 +37,14 @@ window.ArtVector.constants = {
     triangle: { label: 'Трикутник', icon: 'oi oi-triangle' },
     diamond: { label: 'Ромб', icon: 'oi oi-diamond' },
     star: { label: 'Зірка', icon: 'oi oi-star' },
+    ...window.OfficeShapes,
     text: { label: 'Текст', icon: 'oi oi-type' }
   },
   // Групи інструментів для лівої rail: кнопка групи вмикає останній обраний
   // підінструмент, а конкретний вибір робиться чипами в панелі параметрів.
   TOOL_GROUPS: {
     line: ['line', 'arrow'],
-    shape: ['rect', 'ellipse', 'triangle', 'diamond', 'star']
+    shape: ['rect', 'ellipse', 'triangle', 'diamond', 'star', ...Object.keys(window.OfficeShapes)]
   },
   getToolGroup(tool) {
     const groups = window.ArtVector.constants.TOOL_GROUPS;
@@ -54,7 +55,7 @@ window.ArtVector.constants = {
     grid: 'Сітка',
     lines: 'Рядки'
   },
-  RECT_LIKE_TYPES: ['rect', 'ellipse', 'triangle', 'diamond', 'star'],
+  RECT_LIKE_TYPES: ['rect', 'ellipse', 'triangle', 'diamond', 'star', ...Object.keys(window.OfficeShapes)],
   LINE_TYPES: ['line', 'arrow'],
   // Об'єкти з довільними вузлами: олівець (незамкнений контур) і багатокутник з імпорту SVG.
   POINT_TYPES: ['pen', 'polygon'],

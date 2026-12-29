@@ -128,6 +128,22 @@
       const railTools = doc.querySelectorAll('.tool-rail .rail-tool[data-tool]');
       const hasRail = railTools.length === 8 && doc.querySelector('.tool-rail.office-toolbar');
       const hasProps = !!doc.querySelector('.properties-panel');
+      const canvasMode = doc.getElementById('canvasPanelBtn');
+      canvasMode.click();
+      const canvasModeShown = doc.body.classList.contains('panel-canvas')
+        && doc.querySelector('.prop-document').getBoundingClientRect().height > 0;
+      canvasMode.click();
+      const newShapes = Object.keys(win.OfficeShapes);
+      const probe = doc.createElement('canvas').getContext('2d');
+      const galleryWorks = newShapes.length >= 12 && newShapes.every(shape => {
+        const button = doc.querySelector('#shapeGrid [data-shape="' + shape + '"]');
+        const obj = {shape, x: 4, y: 4, w: 80, h: 80, strokeWidth: 2, color: '#111111', opacity: 1};
+        probe.clearRect(0, 0, 100, 100);
+        canvasApi.drawCanvasShape(probe, obj);
+        return button?.querySelector('svg polygon') && button.textContent.trim()
+          && canvasApi.shapeSvgMarkup(obj).includes('<polygon')
+          && probe.getImageData(0, 0, 100, 100).data.some(value => value > 0);
+      });
 
       // Розкладка панелі: горизонтальна смуга з'їдає висоту всієї панелі, а
       // спільний блок унизу не має виштовхувати «Підкладку» за нижній край для
@@ -610,6 +626,8 @@
         check('undo restores document size', undoRestoresSize),
         check('tool rail rendered', hasRail),
         check('properties panel rendered', hasProps),
+        check('canvas controls have a dedicated mode', canvasModeShown && !doc.body.classList.contains('panel-canvas')),
+        check('shared shapes render icons, previews and raster strokes', galleryWorks),
         check('properties panel never scrolls sideways', panelHasNoSideScroll),
         check('properties panel fits for tools without large grids', panelFitsPerTool),
         check('shared panel block stays pinned at the bottom', commonZoneIsLast),

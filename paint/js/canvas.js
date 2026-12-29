@@ -1181,6 +1181,12 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       const x2 = obj.flipX ? 0 : 100;
       const y2 = obj.flipY ? 0 : 100;
       const arrowPath = this.buildArrowSvgPath(x1, y1, x2, y2);
+      const preset = window.OfficeShapes[obj.shape];
+      if (preset) {
+        const points = preset.points({ x: 4, y: 4, w: 92, h: 92, flipX: obj.flipX, flipY: obj.flipY });
+        const coords = points.map(p => p.x + ',' + p.y).join(' ');
+        return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${coords}" ${common} ${transparentFill}/></svg>`;
+      }
       const trianglePoints = obj.flipY ? '50,96 6,4 94,4' : '50,4 94,96 6,96';
 
       let inner = '';
@@ -1255,6 +1261,14 @@ window.ArtMalyunky = window.ArtMalyunky || {};
     },
 
     drawCanvasShape(ctx, obj) {
+      const preset = window.OfficeShapes[obj.shape];
+      if (preset) {
+        ctx.beginPath();
+        for (const p of preset.points(obj)) ctx.lineTo(p.x, p.y);
+        ctx.closePath();
+        ctx.stroke();
+        return;
+      }
       const left = obj.x;
       const top = obj.y;
       const right = obj.x + obj.w;
