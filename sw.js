@@ -1,6 +1,6 @@
 // Кінець версії — відбиток усіх файлів прекешу й цього файлу. Після їх зміни запустіть
 // tests/update-cache-version.ps1: без нової версії учні лишилися б на старих файлах.
-const CACHE_VERSION = 'office-plus-v87-563bf685';
+const CACHE_VERSION = 'office-plus-v87-638f0d6f';
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_STATUS_CACHE = `${CACHE_VERSION}-offline-status`;
 const OFFLINE_STATUS_URL = new URL('./__offline_status__', self.registration.scope).href;
@@ -55,6 +55,7 @@ const ALL_LOCAL_ASSETS = [
   './flowcharts/js/viewport.js',
   './index.html',
   './landing.js',
+  './teacher/index.html',
   './office-storage.js',
   './office-shell.js',
   './office-ui.js',

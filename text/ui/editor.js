@@ -115,7 +115,9 @@ const ArtEditor = (() => {
     _applyOrientation(ArtState.get('orientation'));
     _wasNarrow = _isNarrow();
     _applyView(_wasNarrow ? 'flow' : 'page');
-    window.OfficeUI?.bindZoom({ get: () => ArtState.get('zoom'), set: setZoom });
+    window.OfficeUI?.bindZoom({
+      get: () => ArtState.get('zoom'), set: setZoom, pinchSurface: _editor.closest('.editor-scroll')
+    });
     ArtState.set('spellcheck', _readSpellcheckPref());
     _applySpellcheck(ArtState.get('spellcheck'));
     _updateFileName();
@@ -258,7 +260,7 @@ const ArtEditor = (() => {
       ArtState.set('fileFormat', format);
       ArtHistory.markSaved(savedKey);
       _flashSaved();
-      _announce(`Збережено як ${ArtState.get('fileName')}.${format}`);
+      _announce(outcome === 'download' ? 'Перевірте файл у завантаженнях браузера.' : `Збережено як ${ArtState.get('fileName')}.${format}`);
     } catch (err) {
       ArtModals.info('Помилка збереження', err.message || String(err));
     }
@@ -2408,9 +2410,29 @@ const ArtEditor = (() => {
   }
 
   function _updateStatusBar() {
-    const text = _editor.textContent || '';
-    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-    const chars = text.replace(/\u200B/g, '').length;
+    // textContent склеює сусідні клітинки й абзаци. Межі розділяють
+    // слова, але не додають символів; зміна форматування слова не ділить.
+    let words = 0;
+    let chars = 0;
+    let inWord = false;
+    const boundary = /^(TD|TH|P|H[1-6]|LI|DIV|BLOCKQUOTE|BR|HR|IMG|FIGURE)$/;
+    function count(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.data.replace(/\u200B/g, '');
+        if (!text) return;
+        chars += text.length;
+        words += (text.match(/\S+/g) || []).length;
+        if (inWord && /^\S/.test(text)) words--;
+        inWord = /\S$/.test(text);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE || node.matches('tr[data-art-table-repeat], .art-sel-marker')) return;
+      const separates = boundary.test(node.tagName);
+      if (separates) inWord = false;
+      for (let child = node.firstChild; child; child = child.nextSibling) count(child);
+      if (separates) inWord = false;
+    }
+    ArtSelection.getPageContents(_editor).forEach(count);
     document.getElementById('statusWords').textContent = words;
     document.getElementById('statusChars').textContent = chars;
   }

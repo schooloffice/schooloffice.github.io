@@ -215,6 +215,52 @@
       check('зведення шарів: лишається один шар із тим самим зображенням',
         api.layerList().length === 1 && isColor(merged(210, 50), 0, 160, 0) && isColor(merged(20, 20), 255, 0, 0),
         JSON.stringify({ count: api.layerList().length, merged: merged(210, 50) }));
+      // 11. Фото — окремий шар. Перетягування й масштаб перевіряємо на верхньому canvas.
+      const photo = doc.createElement('canvas');
+      photo.width = 100;
+      photo.height = 60;
+      const photoCtx = photo.getContext('2d');
+      photoCtx.fillStyle = '#ff00ff';
+      photoCtx.fillRect(0, 0, 100, 60);
+      const photoBlob = await new Promise(resolve => photo.toBlob(resolve));
+      const file = new win.File([photoBlob], 'Квітка.png', { type: 'image/png' });
+      const insert = async () => {
+        const input = doc.getElementById('photoFileInput');
+        const transfer = new win.DataTransfer();
+        transfer.items.add(file);
+        input.files = transfer.files;
+        input.dispatchEvent(new win.Event('change', { bubbles: true }));
+        await waitFor(() => state.layers.length === 2, 'фото на новому шарі');
+      };
+      const historyBefore = state.undoStack.length;
+      await insert();
+      check('фото: окремий шар без заміни документа', names()[1] === 'Квітка'
+        && state.currentTool === 'select' && isColor(merged(200, 150), 255, 0, 255)
+        && isColor(merged(20, 20), 255, 0, 0) && state.undoStack.length === historyBefore + 1);
+      clickAction('undo');
+      check('фото: один крок скасовує вставлення', state.layers.length === 1 && isColor(merged(20, 20), 255, 0, 0));
+      await insert();
+      api.setZoom(1);
+      function drag(x, y, endX, endY) {
+        const start = api.docToClient(x, y);
+        const end = api.docToClient(endX, endY);
+        for (const [type, point] of [['pointerdown', start], ['pointermove', end], ['pointerup', end]]) {
+          api.canvas.dispatchEvent(new win.PointerEvent(type, { clientX: point.x, clientY: point.y, button: 0, bubbles: true }));
+        }
+      }
+      drag(200, 150, 100, 80);
+      drag(149, 109, 99, 79);
+      check('фото: переміщення та пропорційне масштабування', state.selection?.w === 50 && state.selection.h === 30
+        && isColor(pixel(api.canvas, 60, 60), 255, 0, 255) && isClear(pixel(api.canvas, 140, 100)));
+      clickAction('undo');
+      check('фото: скасування масштабу зберігає активний шар', api.activeLayerIndex() === 1
+        && isColor(pixel(api.canvas, 140, 100), 255, 0, 255));
+      clickAction('redo');
+      await api.restoreSerializable(api.toSerializable());
+      check('фото: після відкриття збережено масштаб, положення та нижній шар', names()[1] === 'Квітка'
+        && isColor(merged(60, 60), 255, 0, 255) && isClear(pixel(state.layers[1].canvas, 140, 100))
+        && isColor(merged(20, 20), 255, 0, 0));
+      api.flattenLayers();
       let added = 0;
       while (api.addLayer()) added += 1;
       const limit = win.ArtMalyunky.constants.MAX_LAYERS;

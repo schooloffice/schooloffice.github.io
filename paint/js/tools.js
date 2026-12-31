@@ -16,12 +16,13 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       begin(point) {
         if (state.selection && canvasApi.pointInSelection(point)) {
           state.isDrawing = true;
+          const { x, y, w, h } = state.selection;
+          const grip = canvasApi.selectionGripSize();
           selDrag = {
-            mode: 'move',
+            mode: point.x >= x + w - grip && point.y >= y + h - grip ? 'resize' : 'move',
             startX: point.x,
             startY: point.y,
-            origX: state.selection.x,
-            origY: state.selection.y,
+            origX: x, origY: y, origW: w, origH: h,
             lifted: false
           };
         } else {
@@ -43,15 +44,27 @@ window.ArtMalyunky = window.ArtMalyunky || {};
           canvasApi.drawSelectionOverlay();
           return;
         }
-        // Перше переміщення «піднімає» пікселі (з undo); далі лише рухаємо буфер.
+        const sel = state.selection;
+        const dx = point.x - selDrag.startX;
+        const dy = point.y - selDrag.startY;
+        const { origX: x, origY: y, origW: w, origH: h } = selDrag;
+        const next = { x, y, w, h };
+        if (selDrag.mode === 'resize') {
+          const scale = Math.min((state.document.width - x) / w, (state.document.height - y) / h,
+            Math.max(1 / Math.min(w, h), 1 + (dx * w + dy * h) / (w * w + h * h)));
+          next.w = Math.round(w * scale);
+          next.h = Math.round(h * scale);
+        } else {
+          next.x = utils.clamp(x + dx, 0, state.document.width - w);
+          next.y = utils.clamp(y + dy, 0, state.document.height - h);
+        }
+        if (sel.x === next.x && sel.y === next.y && sel.w === next.w && sel.h === next.h) return;
         if (!selDrag.lifted) {
           pushUndo();
           canvasApi.liftSelection();
           selDrag.lifted = true;
         }
-        const sel = state.selection;
-        sel.x = utils.clamp(selDrag.origX + (point.x - selDrag.startX), 0, state.document.width - sel.w);
-        sel.y = utils.clamp(selDrag.origY + (point.y - selDrag.startY), 0, state.document.height - sel.h);
+        Object.assign(sel, next);
         canvasApi.drawSelectionOverlay();
       },
       commit() {
@@ -63,12 +76,18 @@ window.ArtMalyunky = window.ArtMalyunky || {};
             state.selection = null;
             canvasApi.drawSelectionOverlay();
           }
-        } else if (selDrag && selDrag.mode === 'move' && selDrag.lifted) {
+        } else if (selDrag?.lifted && state.selection) {
+          // Чернетка та історія мають бачити нові пікселі відразу після жесту.
+          const { x, y, w, h } = state.selection;
+          canvasApi.flattenSelection();
+          state.selection = { x, y, w, h, floating: null };
+          canvasApi.drawSelectionOverlay();
           markDirty();
         }
         selDrag = null;
       },
       cancel() {
+        if (selDrag?.lifted) this.commit();
         state.isDrawing = false;
         selDrag = null;
       }

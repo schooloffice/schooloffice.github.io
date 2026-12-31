@@ -462,13 +462,16 @@ window.ArtVector = window.ArtVector || {};
     updateToolUI() {
       const activeGroup = constants.getToolGroup(state.currentTool);
       this.updateIntro();
+      const multi = utils.$('multiSelect');
+      multi.setAttribute('aria-pressed', String(!!state.multiSelect));
+      multi.classList.toggle('active', !!state.multiSelect);
 
       this.elements.railTools.forEach((button) => {
         const groupName = button.dataset.toolGroup;
         const isActive = groupName
           ? groupName === activeGroup
           : button.dataset.tool === state.currentTool;
-        button.classList.toggle('active', isActive);
+        button.classList.toggle('active', isActive && !state.multiSelect);
       });
 
       this.elements.toolChips.forEach((chip) => {
@@ -596,7 +599,9 @@ window.ArtVector = window.ArtVector || {};
         }
       }
       utils.$('activeToolLabel').textContent = title;
-      utils.$('activeToolHint').textContent = hint;
+      utils.$('activeToolHint').textContent = state.multiSelect
+        ? 'Торкайтеся об’єктів по черзі. Щоб пересунути вибране, вимкніть «Кілька».'
+        : hint;
     },
 
     updateSelectionStatus() {

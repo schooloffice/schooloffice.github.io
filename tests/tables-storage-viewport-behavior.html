@@ -127,8 +127,16 @@
         return event.defaultPrevented;
       };
       const selected = () => [...doc.querySelectorAll('td.in-range')].map(td => td.dataset.id).join();
+      const bar = doc.getElementById('formulaBar');
+      const originalValue = bar.value;
+      bar.focus();
+      checks.push(check('formula example is a placeholder only', bar.placeholder.includes('=SUM(A1:A5)') && bar.value === originalValue));
+      bar.blur();
+      checks.push(check('formula example clears on blur', !bar.placeholder && bar.value === originalValue));
+      const hint = doc.getElementById('rangeTouchHint');
       const before = selected();
       touch('touchstart', 'B8', center('B8'));
+      checks.push(check('first cell touch explains how to select a range', !hint.hidden && hint.textContent.includes('утримуйте') && win.getComputedStyle(hint).pointerEvents === 'none'));
       const scrollBlocked = ['B7', 'B5', 'B3'].map(id => touch('touchmove', 'B8', center(id))).some(Boolean);
       touch('touchend', 'B8', center('B3'));
       checks.push(check('finger swipe scrolls and keeps the selection', !scrollBlocked && selected() === before && before !== ''));
@@ -141,6 +149,7 @@
 
       const cellMenu = doc.getElementById('cellContextMenu');
       touch('touchstart', 'C3', center('C3'));
+      checks.push(check('range hint stays dismissed after long press', hint.hidden && localStorage.getItem('tables.rangeTouchHintSeen') === '1'));
       await wait(500);
       touch('touchend', 'C3', center('C3'));
       checks.push(check('long press inside a range opens the menu and keeps the range', !cellMenu.hidden && selected() === 'B3,C3,B4,C4'));

@@ -36,10 +36,13 @@
       const selected = typeof getSelectedShapes === 'function'
         ? getSelectedShapes()
         : (state.selectedShape ? [state.selectedShape] : []);
+      const sameColor = (color) => color?.toLowerCase() === hex.toLowerCase();
       if (selected.length) {
+        const shapes = selected.map((el) => state.shapes.find((item) => item.id === el.id));
+        if (shapes.every((shape) => sameColor(shape?.color))) return;
         saveSnapshot?.();
-        selected.forEach((el) => {
-          const shape = state.shapes.find((item) => item.id === el.id);
+        selected.forEach((el, index) => {
+          const shape = shapes[index];
           window.FlowchartsEditorUtils.paintShape(el, hex);
           if (shape) {
             shape.color = hex;
@@ -52,7 +55,8 @@
         return;
       }
 
-      if (state.baseColors[state.lastShapeType] !== hex) saveSnapshot?.();
+      if (sameColor(getBaseColor(state.lastShapeType))) return;
+      saveSnapshot?.();
       state.baseColors[state.lastShapeType] = hex;
     }
 

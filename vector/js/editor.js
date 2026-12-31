@@ -675,6 +675,7 @@ window.ArtVector = window.ArtVector || {};
       state.guideMode = payload.guideMode || 'grid';
       state.snapToGrid = typeof payload.snapToGrid === 'boolean' ? payload.snapToGrid : true;
       state.currentTool = payload.currentTool || 'select';
+      state.multiSelect = false;
       state.currentStroke = payload.currentStroke || '#1f2937';
       state.currentFill = payload.currentFill || 'none';
       state.currentStrokeWidth = Number(payload.currentStrokeWidth) || 3;

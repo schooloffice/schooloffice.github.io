@@ -277,6 +277,8 @@
       if (responses.some(response => !response.ok)) throw new Error('one or more editor pages are unavailable');
       // Стартові документи (E2) мають відкриватися й без мережі.
       if (phase === 'offline') {
+        const guide = await fetch('../teacher/', { cache: 'no-store' });
+        if (!guide.ok || !(await guide.text()).includes('id="teacher-guide"')) throw new Error('teacher guide unavailable offline');
         const starterResponses = await Promise.all(STARTERS.map(path => fetch(path).catch(() => null)));
         const missingStarters = STARTERS.filter((path, index) => !starterResponses[index]?.ok);
         if (missingStarters.length) throw new Error(`starter documents are unavailable offline: ${missingStarters.join(', ')}`);

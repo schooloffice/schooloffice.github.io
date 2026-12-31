@@ -73,6 +73,40 @@ h2 {
 .site-header .page-width { min-height: 64px; }
 .product-name { gap: 6px; font-size: 24px; font-weight: 700; letter-spacing: -.04em; text-decoration: none; }
 .product-name strong { color: var(--link); }
+.guide-link, #teacher-guide a { color: var(--link); text-underline-offset: 3px; }
+.site-header .guide-link { margin-left: auto; }
+.intro .guide-link { display: inline-block; }
+#teacher-guide {
+  max-width: 800px;
+  padding-block: 36px 64px;
+  font-size: 17px;
+  line-height: 1.55;
+}
+#teacher-guide h1 { font-size: clamp(28px, 5vw, 42px); line-height: 1.15; letter-spacing: -.035em; }
+#teacher-guide h2 { font-size: 1.25em; line-height: 1.25; }
+#teacher-guide section { margin-top: 24px; border-top: 1px solid var(--hairline); padding-top: 20px; }
+#teacher-guide p, #teacher-guide li { margin-top: 8px; }
+#teacher-guide ol { padding-left: 1.4em; }
+#teacher-guide li::marker { color: var(--link); font-weight: 600; }
+#teacher-guide table { margin-block: 16px; width: 100%; border-collapse: collapse; text-align: left; }
+#teacher-guide :is(th, td) { padding: 7px 10px; border-bottom: 1px solid var(--hairline); }
+#teacher-guide thead { background: var(--surface); }
+@media (max-width: 540px) {
+  #teacher-guide { font-size: 16px; padding-block: 24px; }
+  #teacher-guide table { font-size: 14px; overflow-wrap: anywhere; }
+  #teacher-guide :is(th, td) { padding: 6px 3px; }
+  .site-header .guide-link { font-size: 13px; }
+}
+@media print {
+  body:has(#teacher-guide) { display: block; background: white; color: black; --link: black; color-scheme: light; }
+  body:has(#teacher-guide) .site-header { display: none; }
+  #teacher-guide { padding: 0; font: 10pt/1.25 Arial, sans-serif; }
+  #teacher-guide h1 { font-size: 18pt; }
+  #teacher-guide section { margin-top: 8pt; padding-top: 4pt; break-inside: avoid; }
+  #teacher-guide :is(th, td) { padding: 2pt; }
+  #teacher-guide :is(p, li, table) { margin-block: 3pt; }
+  #teacher-guide a { text-decoration: none; }
+}
 .hero-badges { flex: 1; color: var(--text-secondary); font-size: 13px; }
 .hero-badges .office-offline-status { margin-left: auto; font-size: inherit; }
 body.dark-mode .hero-badges .office-offline-status[data-state="error"] { color: #fdba74; }

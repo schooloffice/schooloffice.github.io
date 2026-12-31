@@ -105,8 +105,8 @@
 
   function explainCopy(fileName) {
     window.OfficeStorage?.confirmAction?.({
-      title: 'Збережено копію в Завантаженнях',
-      message: `Не вдалося записати у вибраний файл: немає дозволу або файл недоступний. Останню версію завантажено окремим файлом «${fileName}». Наступне збереження знову запитає, куди писати.`,
+      title: 'Перевірте завантаження копії',
+      message: `Не вдалося записати зміни у вибраний файл. Розпочато завантаження копії «${fileName}». Перевірте її в завантаженнях браузера. Наступного разу виберіть місце збереження ще раз.`,
       confirmText: 'Зрозуміло',
       cancelText: '',
       danger: false
@@ -188,7 +188,10 @@
       return 'download';
     });
     writing = job.catch(() => undefined);
-    return job;
+    const outcome = await job;
+    target.outcome = outcome;
+    if (target === place && !hasUnsavedChanges?.()) window.OfficeUI?.setSaveState(false, { saved: true });
+    return outcome;
   }
 
   // Одне попередження перед закриттям вкладки для всіх редакторів. Чернетка в браузері лишається,
@@ -210,7 +213,7 @@
   async function askBeforeLeaving(url) {
     const answer = await window.OfficeStorage.confirmAction({
       title: 'Зберегти документ перед виходом?',
-      message: 'Останніх змін ще немає у файлі. Якщо вийти без збереження, на цьому комп’ютері залишиться лише чернетка.',
+      message: 'Останніх змін ще немає у файлі. Збережіть файл перед виходом. Чернетка в браузері може зникнути.',
       confirmText: 'Зберегти й вийти',
       extraText: 'Вийти без збереження',
       cancelText: 'Залишитися',

@@ -1105,7 +1105,9 @@ function bindMenus() {
 }
 
 function bindToolbar() {
-  window.OfficeUI?.bindZoom({ get: () => stageZoom * 100, set: percent => setZoom(percent / 100) });
+  window.OfficeUI?.bindZoom({
+    get: () => stageZoom * 100, set: percent => setZoom(percent / 100), pinchSurface: dom.workspace
+  });
   $$('[data-action]').forEach(button => {
     if (button.closest('.menu-dropdown')) return;
     button.addEventListener('click', event => dispatchAction(button.dataset.action, event.currentTarget));
@@ -1833,7 +1835,7 @@ async function saveProjectFile({ saveAs = false } = {}) {
   }
   if (!state.unsavedChanges) invalidateAutosave();
   updateDirtyUi();
-  setStatusRight('Файл збережено');
+  setStatusRight(outcome === 'download' ? 'Перевірте файл у завантаженнях браузера.' : 'Файл збережено');
 }
 
 function confirmClearDraft() {

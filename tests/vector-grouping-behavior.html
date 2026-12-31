@@ -140,6 +140,18 @@
         clickShape('a', { shiftKey: true });
         return (state.selectedIds.join() === 'b' && state.undoStack.length === 0 && !state.unsavedChanges) || [state.selectedIds, state.undoStack.length];
       });
+      await check('touch selection toggles individual shapes without a keyboard or history changes', () => {
+        load(two());
+        const button = doc.getElementById('multiSelect');
+        button.click();
+        clickShape('a', { pointerType: 'touch' });
+        clickShape('b', { pointerType: 'touch' });
+        const both = state.selectedIds.join() === 'a,b' && button.getAttribute('aria-pressed') === 'true';
+        clickShape('a', { pointerType: 'touch' });
+        button.click();
+        return (both && state.selectedIds.join() === 'b' && button.getAttribute('aria-pressed') === 'false'
+          && !state.undoStack.length && !state.unsavedChanges) || [both, state.selectedIds];
+      });
       await check('a frame dragged on empty canvas selects the shapes inside it', () => {
         load(two());
         drag(svgNode, { x: 60, y: 60 }, { x: 320, y: 260 });

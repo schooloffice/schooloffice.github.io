@@ -326,6 +326,16 @@
       addCheck(checks, 'colors apply to selected shape', colorState.shapes[0].color === '#123456' && to.style.backgroundColor);
       addCheck(checks, 'colors sync selected swatch', colorButton.classList.contains('selected'));
       addCheck(checks, 'colors schedule selected shape refresh', colorSnapshots === 1 && colorRefreshes === 1);
+      colors.applyColor('#123456');
+      addCheck(checks, 'reselecting a color preserves undo and skips refresh', colorSnapshots === 1 && colorRefreshes === 1);
+      colorState.shapes.push({ id: from.id, type: 'process', color: '#03a9f4' });
+      const groupColors = win.FlowchartsColors.createColorController({
+        state: colorState, getSelectedShapes: () => [to, from],
+        saveSnapshot: () => { colorSnapshots += 1; }
+      });
+      groupColors.applyColor('#123456');
+      groupColors.applyColor('#123456');
+      addCheck(checks, 'mixed selection changes only once', colorSnapshots === 2 && colorState.shapes.every(s => s.color === '#123456'));
 
       const textModal = doc.createElement('div');
       const textArea = doc.createElement('textarea');

@@ -206,6 +206,8 @@
       const boot = Object.keys(win).filter(name => /App$/.test(name)).map(name => win[name]?.ready).find(ready => typeof ready?.then === 'function');
       if (boot) await Promise.race([boot.catch(() => {}), wait(10000)]);
       await waitForQuietDom(doc);
+      // Статична пам’ятка не має переходів і забороняє вбудовані стилі.
+      if (doc.getElementById('teacher-guide')) return frame;
       // Заміряємо кінцеві кольори, а не середину CSS transition; getComputedStyle застосовує стиль одразу.
       const freeze = doc.createElement('style');
       freeze.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
@@ -252,6 +254,15 @@
       expect('landing 683x384: no horizontal overflow', doc.documentElement.scrollWidth <= zoom200.width + 2, `${doc.documentElement.scrollWidth}px`);
       expectContrast('landing 683x384', frame);
       expectReachable('landing 683x384: every editor link reachable', frame.contentWindow, [...doc.querySelectorAll('.btn-office')], zoom200.width, zoom200.height);
+      const guideUrl = doc.querySelector('.guide-link').href;
+      frame.remove();
+      frame = await loadFrame(guideUrl, { width: 360, height: 800 });
+      const guide = frame.contentDocument;
+      expect('teacher guide: all six file formats at 360px', guide.querySelectorAll('#teacher-guide tbody tr').length === 6
+        && guide.documentElement.scrollWidth <= 362, guide.documentElement.scrollWidth);
+      expectContrast('teacher guide 360px', frame);
+      guide.body.classList.toggle('dark-mode');
+      expectContrast('teacher guide alternate theme 360px', frame);
       frame.remove();
     }
 
@@ -261,7 +272,7 @@
       expectContrast(`${service} 1366x768`, frame);
 
       frame.contentWindow.OfficeUI.setSaveState(true);
-      expect(`${service}: save state shown`, doc.querySelector('[data-office-save-state]')?.textContent === 'Не збережено');
+      expect(`${service}: save state shown`, doc.querySelector('[data-office-save-state]')?.textContent === 'Збережіть файл');
       expectContrast(`${service}: save state shown`, frame);
       const storageStatus = doc.querySelector('[data-office-storage-status]');
       // Кожен редактор показує статус сховища; без нього перевірки контрасту станів мовчки пропускалися б.

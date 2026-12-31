@@ -317,6 +317,19 @@
       const scalePx = canvasApi.ctx.getImageData(150, 120, 1, 1).data;
       const scaleWorks = canvasApi.canvas.width === 200 && canvasApi.canvas.height === 160
         && scalePx[1] > 120 && scalePx[0] < 120;
+      const dialogUi = win.ArtMalyunky.ui;
+      async function escapeDialog(promise, target) {
+        let result = 'pending';
+        promise.then(value => { result = value; });
+        target.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await Promise.resolve();
+        return result;
+      }
+      const docEscape = await escapeDialog(dialogUi.showDocumentDialog(), doc.getElementById('docWidthInput'));
+      const confirmEscape = await escapeDialog(dialogUi.showConfirmModal('Дія', 'Продовжити?'), doc.getElementById('modalConfirm'));
+      const promptEscape = await escapeDialog(dialogUi.showPromptModal('Шар', 'Назва'), doc.querySelector('#modalOverlay input'));
+      const promptRemoved = !doc.querySelector('#modalOverlay input');
+      const infoEscape = await escapeDialog(dialogUi.showInfoModal('Готово', 'Готово'), doc.getElementById('modalConfirm'));
       const scaleDialogPromise = win.ArtMalyunky.ui.showDocumentDialog({
         title: 'Scale test',
         width: 100,
@@ -647,6 +660,8 @@
         check('marquee created via pointer drag', marqueeCreated),
         check('crop to selection resizes and keeps pixels', cropWorks),
         check('image scaling resizes content', scaleWorks),
+        check('Escape settles document and confirmation dialogs as cancelled', docEscape === null && confirmEscape === false),
+        check('Escape removes prompt input and settles prompt and info dialogs', promptRemoved && promptEscape === null && infoEscape === true),
         check('scale dialog keeps aspect and pixel mode', scaleDialogOptionsWork),
         check('draft storage layer wired (IndexedDB + reconciliation)', storageWired && storageReconciles),
         check('transparent document shows checkerboard stage', stageTransparentClass && stageOpaqueClass),

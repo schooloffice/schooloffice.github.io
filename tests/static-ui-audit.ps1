@@ -35,6 +35,7 @@ $requiredRootFiles = @(
   '_headers',
   'office-storage.js',
   'landing.js',
+  'teacher/index.html',
   'text/core/storage.js',
   'tables/js/grid-viewport.js',
   'office-shell.js',
@@ -401,6 +402,7 @@ function Assert-ServiceWorkerPrecache {
   foreach ($asset in @(
     './index.html',
     './landing.js',
+    './teacher/index.html',
     './office-storage.js',
     './office-shell.js',
     './office-ui.js',
@@ -532,6 +534,8 @@ if (Test-Path $rootIndexPath) {
   $rootHtml = Get-Content -Raw -Encoding UTF8 $rootIndexPath
   Assert-ProductionHtmlSecurityBaseline $rootHtml 'index.html'
   Assert-NoExternalHtmlAssets $rootHtml 'index.html'
+  Assert-True ($rootHtml.Contains('href="./teacher/"')) 'Landing page must link to the teacher guide'
+  Assert-NoExternalHtmlAssets (Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'teacher/index.html')) 'teacher/index.html'
   Assert-True ($rootHtml -notmatch '/office/art-') "Root index still contains old /office/art-* links"
   Assert-True ($rootHtml -notmatch '/office/office-') "Root index contains invalid /office/office-* links"
   Assert-True ($rootHtml -notmatch "pathname\.endsWith\('/office'\)") "Standalone root index should not contain the old /office redirect"

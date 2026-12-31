@@ -667,7 +667,9 @@
           A1: '=IFNA(VLOOKUP(5,E1:F4,2,FALSE),"IFNA(x)")',
           A2: '=TEXTJOIN(", ",TRUE,C1:C3)',
           A3: '=RANK.EQ(B1,B1:B4)+COUNTIFS(C1:C4,"a")',
-          A4: '=SUMPRODUCT(B1:B4,B1:B4)'
+          A4: '=SUMPRODUCT(B1:B4,B1:B4)',
+          A5: '=_xlfn.XLOOKUP(A1,B1:B3,C1:C3)',
+          A6: '=IFNA(_xlfn._xlws.FILTER(B1:B3,C1:C3),"_xlfn.IFNA(x)")'
         };
         const xlsxPayload = {
           type: 'art-tables-workbook', version: 4, name: 'Формули', activeSheet: 0,
@@ -681,6 +683,10 @@
         checks.push(assertEqual('XLSX export keeps classic functions plain', xlsxText.includes('<f>SUMPRODUCT(B1:B4,B1:B4)</f>'), true));
         const imported = await xlsxApi.importArrayBuffer(xlsxBytes, 'Формули.xlsx');
         const importedData = imported.payload.sheets[0].cellData;
+        const reexported = new TextDecoder().decode(xlsxApi.exportArrayBuffer(imported.payload));
+        checks.push(assertEqual('unknown functions keep their Excel prefixes on re-export',
+          reexported.includes('<f>_xlfn.XLOOKUP(A1,B1:B3,C1:C3)</f>') &&
+          reexported.includes('<f>_xlfn.IFNA(_xlfn._xlws.FILTER(B1:B3,C1:C3),&quot;_xlfn.IFNA(x)&quot;)</f>'), true));
         for (const key of Object.keys(fileFormulas)) {
           checks.push(assertEqual(`XLSX round-trip keeps ${key}`, importedData[key], fileFormulas[key]));
         }

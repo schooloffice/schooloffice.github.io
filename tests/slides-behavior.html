@@ -243,7 +243,7 @@
         check('stage elements rendered', doc.querySelectorAll('#stage .stage-element').length >= 1),
         check('image transparency field defaults to zero percent', doc.querySelector('#imageOpacityInput').value === '0'),
         check('standard commands exported', ['new', 'open', 'save', 'undo', 'redo'].every(command => !!doc.querySelector(`[data-office-command="${command}"]`))),
-        check('shared storage status uses a known label', ['Збережено локально', 'Зберігається…', 'Не вдалося зберегти — завантажте файл'].includes(doc.querySelector('[data-office-storage-status]')?.textContent)),
+        check('shared storage status uses a known label', ['', 'Чернетка в браузері', 'Зберігаємо чернетку…', 'Чернетка недоступна. Збережіть файл.'].includes(doc.querySelector('[data-office-storage-status]')?.textContent)),
         check('end-session command is available', doc.querySelectorAll('[data-office-end-session]').length === 1),
         check('end-session warns to download the file first', endSessionWarningIsClear),
         check('project normalize keeps file name', normalized?.fileName === 'Шкільна презентація'),
@@ -536,14 +536,14 @@
       checks.push(check('Undo restores placeholder styling (is-placeholder)', !!restoredPh && restoredPh.classList.contains('is-placeholder')));
 
       // Автозбереження ЧЕРНЕТКИ асинхронне — чекаємо його завершення, а не
-      // фіксовану паузу. Після нього стан ФАЙЛА має лишатися «Не збережено».
+      // фіксовану паузу. Після нього стан ФАЙЛА має лишатися «Збережіть файл».
       await waitFor(() => /Чернетку збережено/.test(doc.querySelector('#statusRight').textContent), 'autosave persists draft', 5000);
       checks.push(check('autosave reports draft (not file) saved', /Чернетку збережено/.test(doc.querySelector('#statusRight').textContent)));
-      checks.push(check('autosave keeps the file marked dirty', doc.querySelector('[data-office-save-state]').textContent === 'Не збережено'));
+      checks.push(check('autosave keeps the file marked dirty', doc.querySelector('[data-office-save-state]').textContent === 'Збережіть файл'));
       clickAction('insert-rect');
       clickAction('save-project');
       await wait(500);
-      checks.push(check('stale autosave completion does not overwrite file-saved status', doc.querySelector('#statusRight').textContent === 'Файл збережено'));
+      checks.push(check('stale autosave completion does not overwrite the download notice', doc.querySelector('#statusRight').textContent === 'Перевірте файл у завантаженнях браузера.'));
 
       // Мультивибір: Ctrl+A обирає всі об'єкти, Delete видаляє всіх вибраних
       // одним кроком історії, Undo повертає; shift-клік перемикає об'єкт у вибірці.

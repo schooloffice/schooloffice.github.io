@@ -298,11 +298,12 @@
       // Таблиця на кількох сторінках: повторений заголовок і сусідні клітинки.
       win.art.modals.close('modalFind');
       const rows = Array.from({ length: 50 }, (_, index) => `<tr><td>${index === 0 ? 'кі' : `Рядок ${index + 1}`}</td><td>${index === 0 ? 'т' : index === 40 ? 'кіт у клітинці' : 'дані'}</td></tr>`).join('');
-      await load(`<p>кіт кіт кіт</p><table><thead><tr><th>Заголовок</th><th>Колонка</th></tr></thead><tbody>${rows}</tbody></table>`);
+      await load(`<p>кіт кіт кіт</p><table><thead><tr><th>За<strong>головок</strong></th><th>Колонка</th></tr></thead><tbody>${rows}</tbody></table>`);
       const repeatedHeaders = doc.querySelectorAll('#editor tr[data-art-table-repeat]').length;
       const headerCount = find.collect('Заголовок').length;
       const catCount = find.collect('кіт').length;
-      diagnostics.table = { repeatedHeaders, headerCount, catCount };
+      const tableWords = Number(doc.getElementById('statusWords').textContent);
+      diagnostics.table = { repeatedHeaders, headerCount, catCount, tableWords };
 
       setCaretAtStart(win, pageContents(doc)[0].firstElementChild);
       editor.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'h', ctrlKey: true, bubbles: true, cancelable: true }));
@@ -350,6 +351,8 @@
           check('search leaves no markup in the file or draft', noSearchMarkupInFile),
           check('repeated table headers are not searched', repeatedHeaders > 0 && headerCount === 1),
           check('a match does not join neighbouring table cells', catCount === 4),
+          // 3 слова в абзаці, 2 в шапці, 2 в першому рядку, решта по 3, а в «кіт у клітинці» ще 2.
+          check('word count separates cells and counts the formatted table header once', tableWords === 156),
           check('Ctrl+H opens find and replace with the replace field focused', ctrlHOpensReplace),
           check('Replace first shows the match, then replaces it and moves on', firstPressOnlySelects && secondPressReplaces && replaceContinuesAfterPagination),
           check('editing the document resets the current match', editResetsCurrentMatch),

@@ -151,6 +151,13 @@
       const longText = 'Довгий текст, який не вміщується в один рядок клітинки';
       await open([sheet({ cellData: { A1: longText, B1: 'низ', D1: '5' } })]);
       select('A1');
+      const centerButton = doc.querySelector('.tb-btn[data-action="align-center"]');
+      check('automatic alignment leaves center off', centerButton.getAttribute('aria-pressed') === 'false' && !centerButton.classList.contains('active'));
+      action('align-center');
+      check('explicit center lights up the button', centerButton.getAttribute('aria-pressed') === 'true' && centerButton.classList.contains('active'));
+      select('B1');
+      check('moving to an unformatted cell clears center', centerButton.getAttribute('aria-pressed') === 'false');
+      select('A1');
       oneStep('wrap text', () => model().cellStyles, () => action('wrap-text'));
       const wrapped = input('A1');
       check('wrapped text fits its row', wrapped.tagName === 'TEXTAREA' && wrapped.scrollHeight <= wrapped.clientHeight + 1 && rect(cell('A1')).height > 60, json([wrapped.scrollHeight, wrapped.clientHeight, rect(cell('A1')).height]));

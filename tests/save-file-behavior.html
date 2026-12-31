@@ -137,6 +137,8 @@
       check(label('five Ctrl+S write one file'), first.writes === 5 && downloads.length === 0, `writes=${first.writes} downloads=${downloads.length}`);
       check(label('the file holds the last content'), await holds(win, first.blob, 'версія-5'));
       await wait(50);
+      const fileBadge = doc.querySelector('[data-office-save-state]');
+      check(label('direct write confirms the file'), fileBadge.textContent === 'Збережено у файл', fileBadge.textContent);
       check(label('a saved document closes silently'), !warns());
 
       editor.edit(win, 'скасовано');
@@ -232,6 +234,7 @@
       await until(() => downloads.length === 1, 3000);
       check(label('without the API the file is downloaded'), downloads.length === 1 && await holds(win, downloads[0].blob, 'завантаження'), `downloads=${downloads.length}`);
       await wait(50);
+      check(label('download does not claim a completed write'), fileBadge.textContent === 'Завантаження розпочато', fileBadge.textContent);
       check(label('and the document counts as saved'), !warns() && !doc.querySelector('.office-storage-confirm'));
 
       // Вихід стрілкою в шапці: власне вікно з трьома діями замість вікна браузера.

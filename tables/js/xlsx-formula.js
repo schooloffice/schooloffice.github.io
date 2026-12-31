@@ -8,7 +8,7 @@
 
   // Функції, які Excel зберігає у файлі з префіксом _xlfn. (додані після Excel 2007).
   // Без префікса Excel показує #NAME? до повторного введення формули.
-  const XLFN_FUNCTIONS = /(^|[^A-Za-z0-9_.])(IFNA|CONCAT|TEXTJOIN|MAXIFS|MINIFS|RANK\.EQ|STDEV\.S|STDEV\.P|VAR\.S|VAR\.P|MODE\.SNGL|QUARTILE\.INC|PERCENTILE\.INC|DAYS)(?=\s*\()/gi;
+  const XLFN_FUNCTIONS = /(^|[^A-Za-z0-9_.])(?:_xlfn\.)?(IFNA|CONCAT|TEXTJOIN|MAXIFS|MINIFS|RANK\.EQ|STDEV\.S|STDEV\.P|VAR\.S|VAR\.P|MODE\.SNGL|QUARTILE\.INC|PERCENTILE\.INC|DAYS)(?=\s*\()/gi;
 
   const MANY = 255;
   // Кількість аргументів, яку приймає Excel 16: [найменше, найбільше, які аргументи мають бути посиланнями, крок].
@@ -215,7 +215,9 @@
   }
 
   function fromFileFormula(formula) {
-    return String(formula).split(/("[^"]*")/).map((part, i) => (i % 2 ? part : part.replace(/_xlfn\./gi, ''))).join('');
+    // Знімаємо лише ті префікси, які зможемо відновити під час експорту.
+    return String(formula).split(/("[^"]*"|'[^']*')/).map((part, i) => (i % 2 ? part
+      : part.replace(XLFN_FUNCTIONS, '$1$2'))).join('');
   }
 
   window.TablesXlsxFormula = { toFileFormula, fromFileFormula };

@@ -5,7 +5,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
 (() => {
   const { constants, state, utils, canvasApi, ui } = window.ArtMalyunky;
 
-  function createPaintDocument({ markDirty, markSaved, pushUndo, discardActiveText }) {
+  function createPaintDocument({ markDirty, markSaved, pushUndo, discardActiveText, insertPhoto }) {
     const autosaveDraft = utils.debounce(() => {
       if (state.suppressAutosave) return;
       // Вибір інструмента на чистому аркуші — ще не робота, яку варто пропонувати відновити.
@@ -81,13 +81,15 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       );
     }
 
-    function handleImportedFile(file) {
+    function handleImportedFile(file, { asLayer = false } = {}) {
       if (!file) return;
       if (file.size > constants.MAX_IMPORT_BYTES) {
         ui.showInfoModal('Завеликий файл', 'Файл зображення перевищує допустимий розмір.', '⚠️');
         return;
       }
       const reader = new FileReader();
+      const targetLayer = canvasApi.activeLayer();
+      reader.onerror = () => ui.showInfoModal('Помилка імпорту', 'Не вдалося прочитати зображення.', '⚠️');
       reader.onload = async (event) => {
         let image;
         try {
@@ -95,6 +97,11 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         } catch (error) {
           console.error(error);
           ui.showInfoModal('Помилка імпорту', 'Не вдалося відкрити зображення.', '⚠️');
+          return;
+        }
+        if (asLayer) {
+          if (targetLayer === canvasApi.activeLayer()) insertPhoto(image, file.name);
+          else ui.showInfoModal('Шар змінився', 'Виберіть потрібний шар і вставте фото ще раз.');
           return;
         }
         const plan = canvasApi.planImageImport(image);

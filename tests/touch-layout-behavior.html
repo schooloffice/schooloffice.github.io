@@ -70,6 +70,32 @@
 
     const workspaceSelectors = { text: '.editor-scroll', slides: '#workspace' };
 
+    function checkPinch(frame, service) {
+      const doc = frame.contentDocument;
+      const win = frame.contentWindow;
+      const target = doc.querySelector(service === 'text' ? '.page-content' : '#stage');
+      const slider = doc.querySelector('[data-office-zoom]');
+      const zoom = () => parseInt(slider.getAttribute('aria-valuetext'), 10);
+      const touch = (type, ...xs) => {
+        const event = new win.Event(type, { bubbles: true, cancelable: true });
+        event.touches = xs.map(clientX => ({ target, clientX, clientY: 100 }));
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const before = zoom();
+      const single = !touch('touchstart', 20) && !touch('touchmove', 30);
+      const grabbed = touch('touchstart', 30, 130) && touch('touchmove', 30, 180);
+      const enlarged = zoom();
+      touch('touchmove', 30, 80);
+      const reduced = zoom();
+      touch('touchcancel');
+      const released = !touch('touchstart', 10) && !touch('touchmove', 20);
+      touch('touchend');
+      check(`${service}: pinch zooms document and keeps one-finger scrolling`,
+        single && grabbed && enlarged > before && reduced < enlarged && released && zoom() === reduced,
+        [before, enlarged, reduced]);
+    }
+
     async function checkTouchLayout(frame, service, viewport) {
       const doc = frame.contentDocument;
       const win = frame.contentWindow;
@@ -315,6 +341,7 @@
             const zoom = frame.contentWindow.art.state.get('zoom');
             check('text 360: text is large enough to read', zoom >= 80, [`${zoom}%`]);
           }
+          if (workspaceSelectors[service]) checkPinch(frame, service);
           const desktop = { width: 1366, height: 768 };
           resize(frame, desktop);
           await waitForQuietDom(frame.contentDocument, 200, 3000);

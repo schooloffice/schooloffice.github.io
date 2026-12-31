@@ -708,17 +708,19 @@
     }
     if (!badge || (!unsaved && !saved && !badge.dataset.state)) return;
     const state = unsaved ? 'unsaved' : 'saved';
-    if (badge.dataset.state === state) return;
+    const download = window.OfficeShell?.currentFile()?.outcome === 'download';
+    const label = unsaved ? 'Збережіть файл' : download ? 'Завантаження розпочато' : 'Збережено у файл';
+    if (badge.dataset.state === state && badge.textContent === label) return;
     badge.dataset.state = state;
-    badge.textContent = unsaved ? 'Не збережено' : 'Збережено';
+    badge.textContent = label;
     badge.title = unsaved
-      ? 'Останніх змін ще немає у файлі. Чернетка зберігається в цьому браузері.'
-      : 'Усі зміни є у файлі.';
+      ? 'Останніх змін ще немає у файлі. Щоб зберегти їх, натисніть Ctrl+S.'
+      : download ? 'Перевірте файл у завантаженнях браузера.' : 'Усі зміни є у файлі.';
   }
 
   // Повзунок масштабу в рядку стану. Редактор дає поточне значення й спосіб його змінити (у відсотках).
   let zoomBinding = null;
-  function bindZoom({ get, set }) {
+  function bindZoom({ get, set, pinchSurface }) {
     const slider = qs('.office-statusbar [data-office-zoom]');
     if (!slider) return;
     zoomBinding = { slider, get };
@@ -726,7 +728,46 @@
     qsa('[data-office-zoom-step]', slider.closest('.office-zoom')).forEach(button => {
       button.addEventListener('click', () => set(Math.round(get() / 10) * 10 + Number(button.dataset.officeZoomStep)));
     });
+    if (pinchSurface) bindPinchZoom(pinchSurface, get, set);
     syncZoom();
+  }
+
+  function bindPinchZoom(surface, get, set) {
+    let active = false;
+    let fingersOnSurface = 0;
+    let initialDistance = 0;
+    let initialZoom = 0;
+    const distance = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const capture = { capture: true, passive: false };
+
+    // Перший палець може вже тримати об'єкт. Не тягнути його під час
+    // масштабування, але пропустити pointerup/cancel для очищення стану.
+    surface.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' && fingersOnSurface && !event.isPrimary) event.stopPropagation();
+    }, true);
+    surface.addEventListener('pointermove', event => {
+      if (active && event.pointerType === 'touch') event.stopPropagation();
+    }, true);
+
+    function reset(event) {
+      const touches = Array.from(event.touches).filter(touch => surface.contains(touch.target));
+      fingersOnSurface = touches.length;
+      if (!touches.length) active = false;
+      initialDistance = 0;
+      if (touches.length !== 2 || event.touches.length !== 2) return;
+      active = true;
+      initialDistance = distance(touches);
+      initialZoom = get();
+      if (event.cancelable) event.preventDefault();
+    }
+    surface.addEventListener('touchstart', reset, capture);
+    surface.addEventListener('touchend', reset, capture);
+    surface.addEventListener('touchcancel', reset, capture);
+    surface.addEventListener('touchmove', event => {
+      if (!active || event.touches.length !== 2 || !initialDistance) return;
+      if (event.cancelable) event.preventDefault();
+      set(Math.max(1, Math.round(initialZoom * distance(event.touches) / initialDistance)));
+    }, capture);
   }
 
   function syncZoom() {

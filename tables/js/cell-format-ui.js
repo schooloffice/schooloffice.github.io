@@ -196,7 +196,7 @@ function updateToolbarState() {
   setPressed('style-underline', td.classList.contains('style-text-underline'));
   setPressed('style-strike', td.classList.contains('style-text-strike'));
   setPressed('align-left', td.classList.contains('style-align-left'));
-  setPressed('align-center', !td.classList.contains('style-align-left') && !td.classList.contains('style-align-right') || td.classList.contains('style-align-center'));
+  setPressed('align-center', td.classList.contains('style-align-center'));
   setPressed('align-right', td.classList.contains('style-align-right'));
   const layout = describeCellLayout(cellStyles[activeId]);
   const valign = layout.valign || (td.classList.contains('merged-cell') ? 'middle' : 'bottom');

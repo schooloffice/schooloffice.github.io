@@ -524,6 +524,10 @@
       return null;
     }
 
+    function reportDraft() {
+      updateStatus(app, degraded ? 'error' : 'saved', hasRecord ? '' : 'empty');
+    }
+
     function load() {
       return enqueue(async () => {
         // Сторінка, яка ще нічого не зберегла, бачить уже очищений стан і може працювати далі.
@@ -544,7 +548,7 @@
           pendingPayload = undefined;
           if (payload === null && pending !== undefined) save(pending).catch(() => {});
         }
-        updateStatus(app, degraded ? 'error' : 'saved');
+        reportDraft();
         return payload === null ? null : clonePayload(payload);
       });
     }
@@ -573,7 +577,7 @@
         if (!docId) await useNewDocument();
         if (config.isEmpty?.(snapshot)) {
           if (hasRecord) await buryRecord();
-          updateStatus(app, degraded ? 'error' : 'saved');
+          reportDraft();
           return null;
         }
         const record = { ...makeRecord(nextRevision(), snapshot), title: titleOf(snapshot) };
@@ -584,7 +588,7 @@
           throw error;
         }
         markSaved();
-        updateStatus(app, degraded ? 'error' : 'saved');
+        reportDraft();
         return record;
       });
     }
@@ -607,7 +611,7 @@
           updateStatus(app, 'error', 'draft-clear-failed');
           return false;
         }
-        updateStatus(app, degraded ? 'error' : 'saved');
+        reportDraft();
         return true;
       });
     }
@@ -615,7 +619,10 @@
     // Редактор уже має інший документ і не показує вибрану чернетку: вона лишається як була,
     // а робота на екрані отримує власну.
     function startNew() {
-      return enqueue(useNewDocument);
+      return enqueue(async () => {
+        await useNewDocument();
+        reportDraft();
+      });
     }
 
     function flush() {
@@ -638,7 +645,7 @@
         hasRecord = false;
       }
     });
-    if (!statuses.has(app)) updateStatus(app, 'saved');
+    if (!statuses.has(app)) reportDraft();
     return api;
   }
 
@@ -678,10 +685,10 @@
     return icon;
   }
 
-  function storageStatusLabel(state) {
-    if (state === 'saving') return 'Зберігається…';
-    if (state === 'error') return 'Не вдалося зберегти — завантажте файл';
-    return 'Збережено локально';
+  function storageStatusLabel({ state, message }) {
+    if (state === 'saving') return 'Зберігаємо чернетку…';
+    if (state === 'error') return 'Чернетка недоступна. Збережіть файл.';
+    return message === 'empty' ? '' : 'Чернетка в браузері';
   }
 
   function renderStorageStatus(status) {
@@ -696,7 +703,7 @@
       statusbar.appendChild(badge);
     }
     badge.dataset.state = status.state;
-    badge.textContent = storageStatusLabel(status.state);
+    badge.textContent = storageStatusLabel(status);
   }
 
   function formatSavedAt(savedAt) {

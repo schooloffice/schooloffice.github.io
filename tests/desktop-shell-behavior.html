@@ -118,7 +118,7 @@
       check(`${service}: untouched document claims nothing`, state?.textContent === '', state?.textContent);
       if (state && change[service]) {
         change[service](win);
-        check(`${service}: a change is reported as not saved`, await waitUntil(() => state.textContent === 'Не збережено', 4000), state.textContent);
+        check(`${service}: a change is reported as not saved`, await waitUntil(() => state.textContent === 'Збережіть файл', 4000), state.textContent);
       }
       // Українська розкладка: клавіша B дає «и».
       const pressBold = () => (doc.activeElement || doc.body).dispatchEvent(new win.KeyboardEvent('keydown', { key: 'и', code: 'KeyB', ctrlKey: true, bubbles: true, cancelable: true }));

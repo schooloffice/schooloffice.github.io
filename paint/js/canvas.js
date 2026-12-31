@@ -370,6 +370,11 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       this.clearRegion(sel.x, sel.y, sel.w, sel.h);
     },
 
+    selectionGripSize() {
+      const sel = state.selection;
+      return sel ? Math.min(14 / state.viewport.zoom, sel.w / 3, sel.h / 3) : 0;
+    },
+
     drawSelectionOverlay() {
       const ctx = this.selectionCtx;
       if (!ctx) return;
@@ -380,12 +385,15 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       const y = Math.round(sel.y);
       const w = Math.round(sel.w);
       const h = Math.round(sel.h);
-      if (sel.floating) ctx.drawImage(sel.floating, x, y);
+      if (sel.floating) ctx.drawImage(sel.floating, x, y, w, h);
       ctx.save();
       ctx.strokeStyle = 'rgba(37, 99, 235, .95)';
       ctx.lineWidth = 1;
       ctx.setLineDash([5, 4]);
       ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1));
+      const grip = this.selectionGripSize();
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(x + w - grip, y + h - grip, grip, grip);
       ctx.restore();
     },
 
@@ -394,7 +402,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       const sel = state.selection;
       let changed = false;
       if (sel && sel.floating) {
-        this.ctx.drawImage(sel.floating, Math.round(sel.x), Math.round(sel.y));
+        this.ctx.drawImage(sel.floating, Math.round(sel.x), Math.round(sel.y), sel.w, sel.h);
         changed = true;
       }
       state.selection = null;
@@ -412,7 +420,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       if (!sel || sel.w < 1 || sel.h < 1) return null;
       const buffer = utils.createCanvas(sel.w, sel.h);
       const ctx = buffer.getContext('2d');
-      if (sel.floating) ctx.drawImage(sel.floating, 0, 0);
+      if (sel.floating) ctx.drawImage(sel.floating, 0, 0, sel.w, sel.h);
       else ctx.drawImage(this.canvas, sel.x, sel.y, sel.w, sel.h, 0, 0, sel.w, sel.h);
       return buffer;
     },
@@ -873,6 +881,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       const layers = Array.isArray(snapshot.layers) ? snapshot.layers : null;
       if (layers) {
         this._rebuildLayers(layers.map((layer) => ({
+          id: layer.id,
           name: layer.name,
           visible: layer.visible,
           draw: (ctx) => { if (layer.raster) ctx.drawImage(layer.raster, 0, 0); }
@@ -902,6 +911,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         state.layers.push(layer);
       });
       state.layers.forEach((layer, index) => {
+        if (list[index].id) layer.id = list[index].id;
         layer.canvas.width = state.document.width;
         layer.canvas.height = state.document.height;
         if (index === 0 && !list[0].draw) this.fillBackground();

@@ -17,6 +17,7 @@ window.PaintApp = window.PaintApp || {};
     markDirty,
     markSaved,
     pushUndo,
+    insertPhoto,
     discardActiveText: () => paintText.discardActiveText()
   });
   const objectInteractions = window.ArtMalyunky.objectInteractions.createPaintObjectInteractions({ markDirty, pushUndo });
@@ -114,6 +115,29 @@ window.PaintApp = window.PaintApp || {};
       return;
     }
     pushUndo();
+    refreshLayers();
+    markDirty();
+  }
+
+  function insertPhoto(image, fileName) {
+    if (state.layers.length >= constants.MAX_LAYERS) {
+      ui.showInfoModal('Більше шарів не можна', `У малюнку може бути не більше ${constants.MAX_LAYERS} шарів.`, '🗂️');
+      return;
+    }
+    commitPending();
+    pushUndo();
+    canvasApi.addLayer(fileName.replace(/\.[^.]+$/, '') || 'Фото');
+    const { naturalW, naturalH } = canvasApi.planImageImport(image);
+    const { width, height } = state.document;
+    const scale = Math.min(1, width / naturalW, height / naturalH);
+    const w = Math.max(1, Math.round(naturalW * scale));
+    const h = Math.max(1, Math.round(naturalH * scale));
+    const x = Math.floor((width - w) / 2);
+    const y = Math.floor((height - h) / 2);
+    canvasApi.ctx.drawImage(image, x, y, w, h);
+    state.selection = { x, y, w, h, floating: null };
+    setTool('select');
+    canvasApi.drawSelectionOverlay();
     refreshLayers();
     markDirty();
   }
@@ -501,6 +525,9 @@ window.PaintApp = window.PaintApp || {};
       case 'import-image':
         paintDocument.importImage();
         break;
+      case 'insert-photo':
+        window.OfficeShell?.openFilePicker?.(ui.elements.photoFileInput) || ui.elements.photoFileInput.click();
+        break;
       case 'save-project':
         commitProjectTransientState();
         runOfficeCommand('save') || paintDocument.saveProject();
@@ -645,7 +672,8 @@ window.PaintApp = window.PaintApp || {};
   }
 
   function bindCanvas() {
-    const canvas = ui.elements.drawingCanvas;
+    // Вказівник потрапляє на верхній видимий шар, який змінюється під час роботи.
+    const canvas = ui.elements.canvasStage;
     const objectLayer = ui.elements.objectLayer;
     const stageWrap = ui.elements.canvasStageWrap;
     let spacePanning = false;
@@ -654,6 +682,7 @@ window.PaintApp = window.PaintApp || {};
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
     canvas.addEventListener('pointerdown', (event) => {
+      if (!event.target.matches('.drawing-canvas')) return;
       if (event.button === 1) return; // середня кнопка — панорамування
       if (event.button !== 0 && event.button !== 2) return;
       if (spacePanning) return;
@@ -670,6 +699,7 @@ window.PaintApp = window.PaintApp || {};
     });
 
     canvas.addEventListener('pointermove', (event) => {
+      if (!event.target.matches('.drawing-canvas')) return;
       const point = canvasApi.getPointerPosition(event);
       state.lastPointer = point;
       ui.updateCoords(point.x, point.y);
@@ -877,6 +907,11 @@ window.PaintApp = window.PaintApp || {};
 
     ui.elements.importFileInput.addEventListener('change', (event) => {
       paintDocument.handleImportedFile(event.target.files[0]);
+      event.target.value = '';
+    });
+
+    ui.elements.photoFileInput.addEventListener('change', (event) => {
+      paintDocument.handleImportedFile(event.target.files[0], { asLayer: true });
       event.target.value = '';
     });
 

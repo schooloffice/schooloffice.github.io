@@ -154,6 +154,8 @@
       await waitFor(() => shown[app](second.frame.contentWindow).includes('Робота-Б'), 'reloaded', 3000).catch(() => {});
       check(`${app}: reload continues the same document`, !askedAfterReload && shown[app](second.frame.contentWindow).includes('Робота-Б'),
         { askedAfterReload, shown: shown[app](second.frame.contentWindow) });
+      const status = second.frame.contentDocument.querySelector('[data-office-storage-status]');
+      check(`${app}: restored work is a browser draft`, status.textContent === 'Чернетка в браузері', status.textContent);
       first.frame.remove();
       second.frame.remove();
       await wait(300);

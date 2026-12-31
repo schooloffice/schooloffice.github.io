@@ -5,6 +5,18 @@ window.ArtMalyunky = window.ArtMalyunky || {};
 (() => {
   const { utils, constants, state } = window.ArtMalyunky;
 
+  // Escape і клік на тлі обробляє OfficeUI ще до обробників самого вікна.
+  function bindDialogActions(overlay, confirm, cancel, onConfirm, onCancel) {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    confirm.addEventListener('click', onConfirm, options);
+    cancel?.addEventListener('click', onCancel, options);
+    document.addEventListener('office:overlayclose', (event) => {
+      if (event.detail?.modal === overlay) onCancel();
+    }, options);
+    return () => controller.abort();
+  }
+
   const ui = {
     elements: {},
     openMenuName: null,
@@ -88,6 +100,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         fileName: utils.$('fileName'),
         dirtyDot: utils.$('dirtyDot'),
         importFileInput: utils.$('importFileInput'),
+        photoFileInput: utils.$('photoFileInput'),
         projectFileInput: utils.$('projectFileInput'),
 
         layersPanel: utils.$('layersPanel'),
@@ -325,7 +338,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       this.elements.statusTool.textContent = `Інструмент: ${toolInfo.label}`;
       this.updateToolSections();
       this.updateDetailStatus();
-      this.elements.drawingCanvas.style.cursor = toolInfo.cursor;
+      this.elements.canvasStage.style.cursor = toolInfo.cursor;
     },
 
     updateShapeUI() {
@@ -482,8 +495,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
           overlay.classList.add('hidden');
           overlay.classList.remove('active');
           overlay.setAttribute('aria-hidden', 'true');
-          this.elements.docDialogConfirm.removeEventListener('click', onConfirm);
-          this.elements.docDialogCancel.removeEventListener('click', onCancel);
+          unbind();
           overlay.removeEventListener('keydown', onKey);
           this.elements.docWidthInput.removeEventListener('input', onWidthInput);
           this.elements.docHeightInput.removeEventListener('input', onHeightInput);
@@ -523,8 +535,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
           if (event.key === 'Enter' && event.target.tagName !== 'BUTTON') onConfirm();
         };
 
-        this.elements.docDialogConfirm.addEventListener('click', onConfirm);
-        this.elements.docDialogCancel.addEventListener('click', onCancel);
+        const unbind = bindDialogActions(overlay, this.elements.docDialogConfirm, this.elements.docDialogCancel, onConfirm, onCancel);
         this.elements.docWidthInput.addEventListener('input', onWidthInput);
         this.elements.docHeightInput.addEventListener('input', onHeightInput);
         overlay.addEventListener('keydown', onKey);
@@ -654,7 +665,7 @@ window.ArtMalyunky = window.ArtMalyunky || {};
       } else if (state.currentTool === 'eyedropper') {
         this.elements.statusDetail.textContent = 'Режим: піпетка (клік бере колір)';
       } else if (state.currentTool === 'select') {
-        this.elements.statusDetail.textContent = 'Режим: виділення (перетягніть рамку; Del — видалити, Ctrl+C/V — копіювати/вставити)';
+        this.elements.statusDetail.textContent = 'Перетягніть виділення, щоб перемістити, або потягніть за синій кут, щоб змінити розмір.';
       } else if (state.currentTool === 'text') {
         this.elements.statusDetail.textContent = 'Режим: текст (клацніть на полотні й введіть текст)';
       }
@@ -696,12 +707,13 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         this.elements.modalOverlay.classList.add('active');
         this.elements.modalOverlay.setAttribute('aria-hidden', 'false');
         const close = () => {
+          unbind();
           this.elements.modalOverlay.classList.add('hidden');
           this.elements.modalOverlay.classList.remove('active');
           this.elements.modalOverlay.setAttribute('aria-hidden', 'true');
           resolve(true);
         };
-        this.elements.modalConfirm.addEventListener('click', close, { once: true });
+        const unbind = bindDialogActions(this.elements.modalOverlay, this.elements.modalConfirm, null, close, close);
       });
     },
 
@@ -716,13 +728,14 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         this.elements.modalOverlay.classList.add('active');
         this.elements.modalOverlay.setAttribute('aria-hidden', 'false');
         const cleanup = (result) => {
+          unbind();
           this.elements.modalOverlay.classList.add('hidden');
           this.elements.modalOverlay.classList.remove('active');
           this.elements.modalOverlay.setAttribute('aria-hidden', 'true');
           resolve(result);
         };
-        this.elements.modalConfirm.addEventListener('click', () => cleanup(true), { once: true });
-        this.elements.modalCancel.addEventListener('click', () => cleanup(false), { once: true });
+        const unbind = bindDialogActions(this.elements.modalOverlay, this.elements.modalConfirm, this.elements.modalCancel,
+          () => cleanup(true), () => cleanup(false));
       });
     },
 
@@ -746,14 +759,15 @@ window.ArtMalyunky = window.ArtMalyunky || {};
         modalOverlay.classList.add('active');
         modalOverlay.setAttribute('aria-hidden', 'false');
         const cleanup = (result) => {
+          unbind();
           input.remove();
           modalOverlay.classList.add('hidden');
           modalOverlay.classList.remove('active');
           modalOverlay.setAttribute('aria-hidden', 'true');
           resolve(result);
         };
-        modalConfirm.addEventListener('click', () => cleanup(input.value.trim()), { once: true });
-        modalCancel.addEventListener('click', () => cleanup(null), { once: true });
+        const unbind = bindDialogActions(modalOverlay, modalConfirm, modalCancel,
+          () => cleanup(input.value.trim()), () => cleanup(null));
         input.addEventListener('keydown', (event) => {
           if (event.key === 'Enter') {
             event.preventDefault();

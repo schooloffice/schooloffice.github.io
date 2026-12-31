@@ -86,6 +86,7 @@ window.VectorApp = window.VectorApp || {};
     if (!Object.prototype.hasOwnProperty.call(constants.TOOLS, toolName)) return;
     const group = constants.getToolGroup(toolName);
     if (group) lastGroupTool[group] = toolName;
+    state.multiSelect = false;
     state.currentTool = toolName;
     ui.updateToolUI();
     autosaveDraft();
@@ -387,6 +388,7 @@ window.VectorApp = window.VectorApp || {};
     state.draftObject = null;
     state.undoStack.length = 0;
     state.redoStack.length = 0;
+    state.multiSelect = false;
     state.currentTool = 'select';
     editor.resizeArtboard(state.canvasWidth, state.canvasHeight);
     editor.renderAll();
@@ -1258,6 +1260,11 @@ window.VectorApp = window.VectorApp || {};
   }
 
   function bindUi() {
+    utils.$('multiSelect').addEventListener('click', () => {
+      if (state.currentTool !== 'select') setTool('select');
+      state.multiSelect = !state.multiSelect;
+      ui.updateToolUI();
+    });
     window.OfficeUI?.bindZoom({ get: () => state.zoom * 100, set: percent => setZoom(percent / 100) });
     document.addEventListener('click', (event) => {
       const actionButton = event.target.closest('[data-action]');
@@ -1331,7 +1338,7 @@ window.VectorApp = window.VectorApp || {};
       const id = control?.closest('[data-object-id]')?.dataset.objectId;
       if (!control || !id) return;
       const action = control.dataset.objectAction;
-      if (action === 'select' && (event.shiftKey || event.ctrlKey)) toggleSelected(id);
+      if (action === 'select' && (state.multiSelect || event.shiftKey || event.ctrlKey)) toggleSelected(id);
       else if (action === 'select') selectObject(id);
       else if (action === 'toggle-hidden') toggleObjectFlag(id, 'hidden');
       else if (action === 'toggle-lock') toggleObjectFlag(id, 'locked');
@@ -1364,7 +1371,7 @@ window.VectorApp = window.VectorApp || {};
       state.pointer = point;
       ui.updateCoords(point.x, point.y);
 
-      const additive = event.shiftKey || event.ctrlKey;
+      const additive = state.multiSelect || event.shiftKey || event.ctrlKey;
       const handle = hitHandleNode(event.target);
       if (handle && state.currentTool === 'select') {
         event.preventDefault();
@@ -1551,6 +1558,8 @@ window.VectorApp = window.VectorApp || {};
         return;
       }
       if (event.key === 'Escape') {
+        state.multiSelect = false;
+        ui.updateToolUI();
         clearSelection();
         ui.closeMenus();
         return;

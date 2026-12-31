@@ -416,12 +416,28 @@ body {
 }
 
 .workspace {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
   padding: 0;
   display: flex;
+}
+
+#rangeTouchHint {
+  position: absolute;
+  z-index: 36;
+  inset: auto 12px 12px;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  background: var(--text);
+  color: var(--panel);
+  border-radius: var(--office-radius-sm);
+  font-size: 14px;
+  pointer-events: none;
 }
 
 .sheet-shell {

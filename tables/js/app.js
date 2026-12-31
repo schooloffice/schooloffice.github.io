@@ -59,6 +59,8 @@ async function initTablesEditor() {
   // formula bar
   const fb = document.getElementById('formulaBar');
   if (fb) {
+    fb.addEventListener('focus', () => { fb.placeholder = 'Наприклад, =SUM(A1:A5)'; });
+    fb.addEventListener('blur', () => { fb.removeAttribute('placeholder'); });
     fb.addEventListener('input', (e) => {
       const v = String(e.target.value || '');
       if (v.length > MAX_CELL_LEN) e.target.value = v.substring(0, MAX_CELL_LEN);
@@ -337,6 +339,9 @@ function initTouchSupport() {
   // Рух пальцем прокручує аркуш (це робить браузер), утримання починає виділення діапазону.
   const LONG_PRESS_MS = 400;
   const MOVE_THRESHOLD_PX = 10;
+  const hint = document.getElementById('rangeTouchHint');
+  const hintKey = 'tables.rangeTouchHintSeen';
+  let showHint = hint && !safeGetItem(hintKey);
   let press = null;      // дотик, що ще може стати натисканням або утриманням
   let selecting = null;  // виділення після утримання: { c, r, moved, x, y }
   let tapTimer = null;
@@ -352,6 +357,7 @@ function initTouchSupport() {
   }
 
   function startLongPress() {
+    if (hint) hint.hidden = true;
     const { c, r, id, x, y } = press;
     press = null;
     selecting = { c, r, moved: false, x, y };
@@ -375,7 +381,16 @@ function initTouchSupport() {
       x: touch.clientX, y: touch.clientY, timer: null
     };
     // У клітинці, яку вже редагують, утримання лишається за браузером: курсор, вставка, лупа.
-    if (!td.contains(document.activeElement)) press.timer = setTimeout(startLongPress, LONG_PRESS_MS);
+    if (!td.contains(document.activeElement)) {
+      press.timer = setTimeout(startLongPress, LONG_PRESS_MS);
+      if (showHint) {
+        showHint = false;
+        hint.hidden = false;
+        announce(hint.textContent);
+        safeSetItem(hintKey, '1');
+        setTimeout(() => { hint.hidden = true; }, 6000);
+      }
+    }
   }, { passive: true });
 
   tableEl.addEventListener('touchmove', (e) => {
